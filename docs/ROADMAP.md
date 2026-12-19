@@ -1,0 +1,50 @@
+# Roadmap
+
+## Phase 1: editor core (P0)
+1. ✅ Page tree store, renderer, selection
+2. ✅ Grid, drag and drop, resize: sections are 24 square cells (2 per column of 12); blocks snap to cells, move between sections, resize by the corner; mobile stacks in reading order
+3. ✅ Span per breakpoint, device preview
+4. ✅ Layers tree (hide, lock, rename), undo/redo, multi-select, copy/paste
+5. ✅ Text styles and rich text: double-click a Heading or Text block; bold (Text only), italic, links. Kept as light markup in the `text` prop (src/lib/richtext.ts)
+6. ✅ Free layers: overlap on cells (z-index follows order); sections can stick to the top or bottom of the window
+7. ✅ Command palette (⌘K) and keyboard shortcuts
+8. ✅ Error, empty and loading states for the builder itself: empty page (editor, viewer, Preview), opening page, unreadable page and project saves (old copy kept), failed save, canvas error boundary, app error, not-found and loading pages
+
+9. ✅ Multiple pages per project: own name, address, history and comments; shared theme and reusable blocks
+10. ✅ Editor look matched to the design boards (wireframe library, tokens), then moved towards Framer: dark neutral panels, tabs on the left, filled inspector fields, floating canvas toolbar
+
+Without Supabase, one project saves in this browser. With Supabase set up (docs/SUPABASE.md), projects live in the database.
+
+## Phase 2: workflow
+1. ✅ Accounts: email sign-in link, projects list; project settings and editor light/dark theme
+2. ✅ "Save as preset" (Add → Saved; kept in the project in this browser)
+3. ✅ Reusable blocks: linked copies, "Update all copies" on every page, variants, detach
+4. ✅ Version history: autosave every 5 minutes, named versions, restore (undoable; current page kept first)
+5. ✅ Code export to Next.js: Export downloads a zip (App Router, one CSS class per block with tablet/mobile media queries, uploaded files in public/assets, CMS items in content/*.json). Styles come from src/lib/styles.ts, shared with the editor renderer
+
+## Phase 3: live collaboration
+1. ✅ Share dialog: add by email, roles (owner, can edit, can comment, can view), link access, leave project
+2. ✅ Live editing (Yjs over private Supabase Realtime channels, one entry per block), presence avatars, cursors, others' selections
+3. 🟡 Comments pinned to blocks, replies, resolve, @mentions (done); notifications for mentions (to do, needs email)
+
+Branches, staging and publish approvals moved to Phase 5: they need a publishing target first.
+
+Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested against Postgres with the migrations.
+
+## Phase 4: data and apps
+1. ✅ App workspace (Site/App switch): connect the site's own Supabase project for Dev and Prod with its publishable key; pick tables and columns
+2. ✅ Table block (columns, search, sort, filter, paging) and Form block (saves a row); "New page from table" for lists and forms; both export as small components reading `.env.local`
+3. 🟡 Detail pages (`/clients/:id`: the param names the column matched) and bindings of heading, text, button and image to the page's row (done, src/lib/data/app.ts); variables (to do)
+4. 🟡 Actions: buttons go to a page or delete the page's row (asks twice); forms save a new row or changes to the page's row, then go to a page (done). Message/toast and validation rules (to do)
+5. Auth, protected pages, preview as a role
+6. CMS collections and list blocks (done); detail pages per item (to do)
+
+## Phase 5: motion and integrations
+1. ✅ Motion workspace: presets (built in and your own), timeline with draggable clips and keyframes, easing curve, five triggers; plays in Preview and in the exported site
+   Still to do: text effects (per letter or word), page transitions, video options
+2. GitHub, Vercel, Supabase integrations with vault; staging and publish approvals
+3. SEO, redirects, accessibility checker, performance report
+
+## Phase 6: team workspace
+1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects
+2. ✅ Projects home: grid with page thumbnails, search, sort, folders, archive, New project

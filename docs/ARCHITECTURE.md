@@ -1,0 +1,47 @@
+# Architecture
+
+## Page tree
+A page is a tree of `Block` (see `src/lib/schema.ts`). Each block has `type`, `span` per breakpoint, `props`, `bindings`, `actions`, `motion`, `visibility`, `children`. Stored in `pages.tree` (jsonb).
+
+## Renderer
+One React renderer takes the tree and a mode (edit, preview, export). Edit mode adds selection, handles and guides. Export mode compiles the same tree to Next.js files.
+
+## State
+Zustand stores hold the open page (`src/store/editor.ts`) and project (`src/store/project.ts`). Without Supabase they save to localStorage; the cloud editor (`src/components/cloud/CloudEditor.tsx`) swaps in database savers, a version backend and a Storage backend for files.
+
+## Pages
+A project has many pages, one open at a time in the editor store. `src/store/pages.ts` lists, opens and changes them through a swappable backend (this browser, or the `pages` table). Opening a page saves the current one first and stays put if that fails. History and comments follow the open page. Live editing uses one Yjs document per project with a `nodes:<pageId>` map per page.
+
+Reusable block definitions carry a revision. A copy that is behind is refreshed when its page opens and on export, so one update reaches every page.
+
+## Site data
+`project.data` holds the site's own Supabase connections (Dev, Prod: URL and publishable key) and the tables it uses. Secret keys are refused (`connectionProblem`). Table and Form blocks read and write with the publishable key through REST, so the site's row level security decides access. Preview sends forms to Dev only. Exports write the URL to `.env.example` and never the key.
+
+## Live editing
+`src/lib/cloud/live.ts` mirrors the tree in a Yjs document: a map of block id → block JSON with child ids (`src/lib/cloud/nodes.ts`). People editing different blocks merge cleanly; the same block edited at once keeps one version. Updates travel as Yjs binary over a private Supabase Realtime channel `project:<id>` (members only, by policy on `realtime.messages`), batched and retried. A newcomer asks peers for their copy before falling back to the saved one. Collaborators' changes are replayed onto local undo history, so undo never reverts someone else's edit. The same channel carries who is here (presence, sent once per connection) and cursors and selections (broadcasts, only when someone else is there): Supabase closes a channel that updates presence often. A channel the server closes is reopened with backoff. The database stays the saved copy.
+
+Known gap: any member can send on the channel, so a viewer with a modified client could push edits that editors' tabs then save. Fine for an internal tool; checking the sender's role server-side needs a relay.
+
+## Presets
+`presets` table holds saved selections of any kind (motion, section, template, theme) as a tree plus tags and a version. "Save as preset" writes a row. Seed it from past projects.
+
+## Integrations and secrets
+Integrations store a `secret_ref`, never the secret. A server-side vault encrypts values with `VAULT_ENCRYPTION_KEY`. The builder calls integrations through server routes only.
+
+## Theme
+Tokens in `src/styles/tokens.css`, switched by `data-theme` on `<html>`.
+
+## Permissions
+Roles live in `project_members` (owner, editor, commenter, viewer). Row level security (`supabase/migrations/0002_accounts_collab.sql`) enforces: members read; owners and editors write pages, versions and files; commenters comment; only owners share, change link access or delete. Policies use the security-definer `project_role()` so they don't recurse. Tables not used yet have RLS on and no policies (closed). Table and column grants (`0003_table_grants.sql`) are explicit: a new table or column the app writes needs its own grant. Publish permissions and approvals are a later layer.
+
+## Workspaces
+Every project is in one workspace (`projects.workspace_id`). `supabase/migrations/0004_team_workspaces.sql` makes `project_role()` return the stronger of a person's own share and their workspace role, so every existing rule (pages, versions, comments, files, live channels) covers workspace members without changes. The workspace's owner and admins count as owners of each project in it. Someone who leaves loses access, and projects they made go to the workspace's owner. Invites by email wait in `workspace_invites` until that person signs in with a confirmed address (`accept_invites()`); no email is sent. There is one invite link per workspace, and making a new one stops the old one.
+
+`src/lib/cloud/workspaces.ts` holds the calls and `src/components/cloud/ProjectsHome.tsx` the page. Thumbnails aren't stored images: `ProjectThumb` draws the first sections of the Home page with `PreviewBlock`. Blocks read their project through `useSite()`, and `SiteScope` points it at a project other than the open one. Before the migration has run, the page lists projects as before and says what is missing.
+
+## Motion
+- `block.motion` (see `Motion` in `src/lib/schema.ts`): trigger, duration, delay, stagger, easing and `tracks`, one per property (opacity, x, y, scale, rotate, blur). Key times run 0 to 1 within the clip, so changing the duration keeps their spacing.
+- `src/lib/motion/model.ts` turns that into CSS keyframes (`channels`, `clipOf`). The timeline, Preview and the export all use it, so they move the same way. Transforms use the separate `translate`, `scale` and `rotate` properties, so they never replace a block's own `transform`.
+- `src/lib/motion/player.ts` plays clips in Preview. `src/lib/export/motion.ts` holds the same logic as a string for exported sites: change both together.
+- Export: "on load" is plain CSS. The other triggers add `components/Motion.tsx`. Without scripts, or with reduced motion, every block shows in its final place.
+- Saved presets live in `project.motions`. The playhead (`src/store/motion.ts`) is never saved.

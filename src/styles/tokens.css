@@ -1,0 +1,46 @@
+/* Theme tokens. Same names as the design canvas, so boards map 1:1 to code. */
+:root,
+[data-theme="light"] {
+  --bgapp: #f7f7f7; --panel: #ffffff; --canvas: #ececec; --sunken: #f1f1f1; --raised: #ffffff;
+  --line: #e4e4e4; --line2: #eaeaea; --line3: #f2f2f2; --dot: #d0d0d0;
+  --w1: #b5b5b5; --w2: #d2d2d2; --w3: #e3e3e3;
+  --ink: #111111; --muted: #5c5c5c; --text2: #3a3a3a;
+  --accent: #0068c9; --accentbg: #e3f1ff; --accentink: #0059ad; --accentbar: #b5dafc; --accentrow: #eef7ff;
+  /* Filled buttons and labels: --onaccent is the text on them. */
+  --accentfill: #0074de; --accentfill2: #0062bd; --onaccent: #ffffff;
+  /* Canvas element buttons, three shades of the accent: Duplicate light, Move medium (accentfill), Squares deep. */
+  --accentlight: #4d9ff0; --accentdeep: #003f80;
+  /* Alignment guides on the canvas: a colour no site element uses. */
+  --guide: #e5398f;
+  --okbg: #e6f3ea; --ok: #1d6b3a; --warnbg: #fdf0d5; --warn: #7a4b00; --danger: #a3261f; --dangerbg: #fbe9e7; --playhead: #d3302a;
+  --img: #dfe5f7; --imgink: #2c3a6b;
+  --colguide: rgb(0 116 222 / 0.07);
+  --shadow-frame: 0 2px 16px rgb(20 22 29 / 0.14);
+  --shadow-chip: 0 1px 2px rgb(0 0 0 / 0.12);
+  --shadow-pop: 0 8px 24px rgb(20 22 29 / 0.18);
+  /* Collaborators: one colour per person (cursors, selections, avatars). White text sits on them. */
+  --who-1: #d1343a; --who-2: #0b74d6; --who-3: #23804f; --who-4: #c4540e;
+  --who-5: #7c3fb5; --who-6: #c02c87; --who-7: #0d7f75; --who-8: #8a6a00;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bgapp: #171717; --panel: #111111; --canvas: #1b1b1b; --sunken: #222222; --raised: #3a3a3a;
+  --line: #262626; --line2: #222222; --line3: #1c1c1c; --dot: #2b2b2b;
+  --w1: #555555; --w2: #3d3d3d; --w3: #303030;
+  --ink: #f5f5f5; --muted: #9a9a9a; --text2: #cccccc;
+  --accent: #2ea3ff; --accentbg: #0c2a42; --accentink: #85c8ff; --accentbar: #14507d; --accentrow: #10273a;
+  --accentfill: #0077e3; --accentfill2: #0a6ac4; --onaccent: #ffffff;
+  --accentlight: #4fa6f5; --accentdeep: #004a94;
+  --guide: #ff5aa8;
+  --okbg: #17301f; --ok: #7fd39b; --warnbg: #3a2d10; --warn: #f0c36b; --danger: #ff8a80; --dangerbg: #3a1a18; --playhead: #ff6b61;
+  --img: #232b4a; --imgink: #cdd7fb;
+  --colguide: rgb(46 163 255 / 0.09);
+  --shadow-frame: 0 2px 16px rgb(0 0 0 / 0.5);
+  --shadow-chip: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
+  --who-1: #e5484d; --who-2: #0090ff; --who-3: #2f9d5f; --who-4: #e2621b;
+  --who-5: #8e4ec6; --who-6: #d6409f; --who-7: #12a594; --who-8: #a88300;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; }
+body { background: var(--bgapp); color: var(--ink); font-family: var(--font-ui), Inter, system-ui, sans-serif; }

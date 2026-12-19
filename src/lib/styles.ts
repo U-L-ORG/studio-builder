@@ -1,0 +1,437 @@
+import type { CSSProperties } from "react";
+import type { Block, Breakpoint, Cell } from "./schema";
+import { gridCols, isContainer, usesCells } from "./blocks";
+import { CELL_COLS, CELL_GAP, FULL_FRAME, colsOf, isNarrow, sectionFrame, type Frame } from "./cells";
+import { colorValue, colorVar, fontStack, luminance, type SiteTheme } from "./theme";
+import { spanAt } from "./tree";
+
+/**
+ * Every style the page uses, as plain functions of (block, breakpoint, theme).
+ * The editor renderer applies them inline; the Next.js export turns them into CSS.
+ * One source, so the exported site looks like the canvas.
+ */
+
+export const GRID_GAP = 16;
+
+export const HEADING_SIZE: Record<string, Record<Breakpoint, number>> = {
+  h1: { desktop: 52, tablet: 42, mobile: 34 },
+  h2: { desktop: 36, tablet: 32, mobile: 27 },
+  h3: { desktop: 26, tablet: 23, mobile: 21 },
+  h4: { desktop: 19, tablet: 18, mobile: 17 },
+};
+const TEXT_SCALE: Record<string, number> = { sm: 0.875, md: 1, lg: 1.2 };
+
+export const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+export const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
+
+export type Style = Record<string, unknown>;
+export type Vars = CSSProperties & Record<string, string | number | undefined>;
+
+export const styleOf = (b: Block): Style => {
+  const s = (b.props.style && typeof b.props.style === "object" ? b.props.style : {}) as Style;
+  // Pages saved before the Style tab used a "surface" preset.
+  const legacy: Record<string, string> = { panel: "theme:background", sunken: "theme:surface", accent: "theme:accent", ink: "theme:dark" };
+  const surface = str(b.props.surface);
+  return legacy[surface] && !s.bg ? { ...s, bg: legacy[surface] } : s;
+};
+
+/** Fonts used anywhere in the tree, so the page can load them. */
+export function fontsInTree(root: Block): string[] {
+  const out: string[] = [];
+  const walk = (b: Block) => {
+    const f = str(styleOf(b).font);
+    if (f && !f.startsWith("theme:")) out.push(f);
+    b.children.forEach(walk);
+  };
+  walk(root);
+  return out;
+}
+
+function fontValue(v: string): string | undefined {
+  if (!v) return undefined;
+  if (v === "theme:heading") return "var(--site-font-heading)";
+  if (v === "theme:body") return "var(--site-font-body)";
+  return fontStack(v, "Inter");
+}
+
+/** Background, border, corners, shadow; plus foreground swaps so text stays readable on dark fills. */
+export function boxStyle(s: Style, theme: SiteTheme, fallbackRadius?: string): Vars {
+  const out: Vars = {};
+  const bg = colorVar(s.bg);
+  if (bg) out.background = bg;
+  if (typeof s.radius === "number") out.borderRadius = s.radius;
+  else if (bg && fallbackRadius) out.borderRadius = fallbackRadius;
+  const bw = num(s.borderWidth, 0);
+  if (bw > 0) out.border = `${bw}px solid ${colorVar(s.borderColor) ?? "var(--site-muted)"}`;
+  if (s.shadow === "sm") out.boxShadow = "0 1px 3px rgb(0 0 0 / 0.12)";
+  if (s.shadow === "md") out.boxShadow = "0 6px 20px rgb(0 0 0 / 0.14)";
+  if (s.shadow === "lg") out.boxShadow = "0 16px 40px rgb(0 0 0 / 0.18)";
+  if (typeof s.opacity === "number" && s.opacity < 100) out.opacity = s.opacity / 100;
+  if (s.bg === "theme:accent") {
+    out["--fg"] = "var(--site-onAccent)";
+    out["--fg2"] = "var(--site-onAccent)";
+    out["--btn-bg"] = "var(--site-onAccent)";
+    out["--btn-fg"] = "var(--site-accent)";
+  } else if (bg) {
+    const l = luminance(colorValue(s.bg, theme));
+    if (l !== null && l < 0.3) {
+      out["--fg"] = "var(--site-onDark)";
+      out["--fg2"] = "color-mix(in srgb, var(--site-onDark) 78%, transparent)";
+    }
+  }
+  return out;
+}
+
+/** Typography overrides. On containers they are inherited by every child. */
+export function textStyle(s: Style, container: boolean): Vars {
+  const out: Vars = {};
+  const font = fontValue(str(s.font));
+  if (font) {
+    if (container) {
+      out["--site-font-heading"] = font;
+      out["--site-font-body"] = font;
+    } else out.fontFamily = font;
+  }
+  const color = colorVar(s.color);
+  if (color) {
+    if (container) {
+      out["--fg"] = color;
+      out["--fg2"] = color;
+    } else out.color = color;
+  }
+  if (!container) {
+    if (typeof s.size === "number") out.fontSize = s.size;
+    if (typeof s.weight === "number") out.fontWeight = s.weight;
+    if (typeof s.lineHeight === "number") out.lineHeight = s.lineHeight;
+    if (typeof s.letterSpacing === "number") out.letterSpacing = `${s.letterSpacing}em`;
+    if (s.transform === "uppercase") out.textTransform = "uppercase";
+    if (s.italic) out.fontStyle = "italic";
+  }
+  return out;
+}
+
+export function gridStyle(rowGap: number, cols = 12): CSSProperties {
+  return {
+    display: "grid",
+    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+    columnGap: GRID_GAP,
+    rowGap,
+    alignItems: "start",
+  };
+}
+
+/** A container's own box. Sections: fill and full bleed (their squares are in sectionGrid). Others: padding too. */
+export function containerStyle(b: Block, bp: Breakpoint, theme: SiteTheme): CSSProperties {
+  const s = styleOf(b);
+  const padding = num(b.props.padding, 0);
+  const box = boxStyle(s, theme, b.type === "card" ? "var(--site-radius)" : undefined);
+  const text = textStyle(s, true);
+  if (b.type === "section") {
+    // Squares are sized from the page's width (the page root is the size container), so a narrowed
+    // section's squares are the same size as everyone else's.
+    const outer: CSSProperties = { ...box, ...text, display: "block" };
+    // Sections sit edge to edge on one continuous grid of squares, so they take no padding:
+    // every section's squares line up with the ones above and below it.
+    const frame = sectionFrame(b);
+    if (isNarrow(frame)) {
+      // Narrowed from a side: the box takes only its columns of the page (see sectionPlacement). Its grid
+      // reaches across the whole page so blocks keep page columns; the part past the box is cut off.
+      return { ...outer, borderRadius: 0, padding: 0, overflowX: "clip" };
+    }
+    if (b.props.fullBleed) {
+      // Run the background to the page edges while the squares stay on the page grid.
+      // --page-bleed is set by the exported site (0 in the editor, where the page is the device width).
+      return { ...outer, borderRadius: 0, padding: "0 calc(var(--page-margin) + var(--page-bleed, 0px))", margin: "0 calc(-1 * (var(--page-margin) + var(--page-bleed, 0px)))" };
+    }
+    // Sections are flat bands: square corners, so a filled one meets the page edges with no white gaps.
+    return { ...outer, borderRadius: 0, padding: 0 };
+  }
+  const gap = num(b.props.gap, 12);
+  // Content packs at the top; a taller box (e.g. a card sized on squares) leaves the space below.
+  const base: CSSProperties =
+    b.type === "grid" ? { ...gridStyle(gap, gridCols(b, bp)), columnGap: gap, alignItems: "stretch", alignContent: "start" } : { ...gridStyle(gap), alignContent: "start" };
+  const align = str(b.props.align);
+  if (align && align !== "stretch") base.justifyItems = align;
+  return { ...base, ...box, ...text, padding };
+}
+
+/** A section kept on screen while the page scrolls. It needs a fill, or the page shows through it. */
+export function pinStyle(b: Block): CSSProperties {
+  const pin = str(b.props.pin);
+  if (b.type !== "section" || (pin !== "top" && pin !== "bottom")) return {};
+  return { position: "sticky", [pin]: 0, zIndex: 20, ...(colorVar(styleOf(b).bg) ? {} : { background: "var(--site-background)" }) };
+}
+
+/** Square cell size: the page's width split into `cols` (18, or 6 on mobile), minus the gaps. The page root is the size container. */
+const cellSize = (cols: number) => `calc((100cqi - ${(cols - 1) * CELL_GAP}px) / ${cols})`;
+
+/** One square plus its gap, as a fraction of the page width (100cqi of the page root). */
+const pitch = (n: number) => `${n} * (100cqi + ${CELL_GAP}px) / ${CELL_COLS}`;
+
+/**
+ * The inner grid of a section: the page's 18 square columns; rows are squares too and grow only if
+ * content needs it. A narrowed section's grid still spans the whole page (it reaches out past the box),
+ * so its blocks keep page columns and the squares beside it stay visible.
+ */
+export function sectionGrid(rows: number, bp: Breakpoint, frame: Frame = FULL_FRAME): CSSProperties {
+  const cols = colsOf(bp);
+  // On mobile every section is full width with 6 squares across; a narrowed one stops reaching out.
+  const reach: CSSProperties =
+    bp === "mobile" ? (isNarrow(frame) ? { width: "auto", marginLeft: 0 } : {}) : isNarrow(frame) ? { width: "100cqi", marginLeft: frame.col <= 1 ? 0 : `calc(-1 * ${pitch(frame.col - 1)})` } : {};
+  return {
+    ...reach,
+    display: "grid",
+    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+    gridTemplateRows: `repeat(${rows}, minmax(${cellSize(cols)}, auto))`,
+    gridAutoRows: `minmax(${cellSize(cols)}, auto)`,
+    gap: CELL_GAP,
+    position: "relative",
+  };
+}
+
+/** Where a child of a section sits: its squares (18 across, or 6 on mobile). */
+export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block): CSSProperties {
+  if (!cell) return { minWidth: 0 };
+  const place: CSSProperties = { gridColumn: `${cell.col} / span ${cell.w}`, gridRow: `${cell.row} / span ${cell.h}`, minWidth: 0, minHeight: 0, maxWidth: "100%", overflowWrap: "anywhere", position: "relative", zIndex: 1 };
+  if (isContainer(b) || fills(b, bp)) return place;
+  // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
+  // (text spans the width and follows its own Align, which defaults to centre).
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: b.type === "button" ? "center" : "stretch" };
+}
+
+/**
+ * The page itself: the same 18 square columns as every section, so a narrowed section takes its own
+ * columns and the next section can sit beside it in the space left over.
+ */
+export function pageGridStyle(): CSSProperties {
+  return { ...gridStyle(CELL_GAP, CELL_COLS), columnGap: CELL_GAP };
+}
+
+/**
+ * Where a section sits on the page: its columns (all 18 unless narrowed). Sections follow each other
+ * left to right, so one that starts right of the previous one's columns shares its row. Sections that
+ * share a row are as tall as the tallest. On mobile every section takes the full width, stacked.
+ */
+export function sectionPlacement(b: Block, bp: Breakpoint): CSSProperties {
+  const f = sectionFrame(b);
+  if (bp === "mobile" || !isNarrow(f)) return { gridColumn: "1 / -1", minWidth: 0, alignSelf: "stretch" };
+  return { gridColumn: `${f.col} / span ${f.w}`, minWidth: 0, alignSelf: "stretch" };
+}
+
+/** Grid children take one cell; others span columns of 12. */
+export function spanPlacement(b: Block, bp: Breakpoint, parent: Block | null, live: number | null): CSSProperties {
+  // Children never run past their container: they shrink to it and long words wrap.
+  if (usesCells(parent)) return { minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" };
+  if (parent?.type === "page") {
+    if (b.type === "section") return sectionPlacement(b, bp);
+    // A loose block on the page (older pages): its span of 12 on the page's 18 columns.
+    return { gridColumn: `span ${Math.max(1, Math.min(CELL_COLS, Math.round((live ?? spanAt(b, bp)) * 1.5)))}`, minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" };
+  }
+  return { gridColumn: `span ${live ?? spanAt(b, bp)}`, minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" };
+}
+
+/** On a section's squares, media fills its block's area. */
+export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video";
+
+const textAlign = (b: Block) => str(b.props.align, "center") as CSSProperties["textAlign"];
+
+export function headingLevel(b: Block): "h1" | "h2" | "h3" | "h4" {
+  const l = str(b.props.level);
+  return (["h1", "h2", "h3", "h4"].includes(l) ? l : "h2") as "h1";
+}
+
+export function headingStyle(b: Block, bp: Breakpoint, theme: SiteTheme): CSSProperties {
+  const s = styleOf(b);
+  const box = boxStyle(s, theme);
+  const level = headingLevel(b);
+  return {
+    margin: 0,
+    fontFamily: "var(--site-font-heading)",
+    fontSize: HEADING_SIZE[level][bp],
+    lineHeight: 1.12,
+    fontWeight: 700,
+    letterSpacing: level === "h1" ? "-0.02em" : "-0.01em",
+    color: "var(--fg)",
+    textAlign: textAlign(b),
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    ...box,
+    ...(box.background ? { padding: "4px 8px" } : {}),
+    ...textStyle(s, false),
+  };
+}
+
+export function paragraphStyle(b: Block, theme: SiteTheme): CSSProperties {
+  const s = styleOf(b);
+  const box = boxStyle(s, theme);
+  return {
+    margin: 0,
+    fontFamily: "var(--site-font-body)",
+    fontSize: `calc(var(--site-base) * ${TEXT_SCALE[str(b.props.size, "md")] ?? 1})`,
+    lineHeight: 1.6,
+    color: "var(--fg2)",
+    textAlign: textAlign(b),
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    ...box,
+    ...(box.background ? { padding: "8px 12px" } : {}),
+    ...textStyle(s, false),
+  };
+}
+
+export function buttonStyle(b: Block, theme: SiteTheme): CSSProperties {
+  const s = styleOf(b);
+  const variant = str(b.props.variant, "primary");
+  const base: CSSProperties =
+    variant === "text"
+      ? { color: "var(--fg)", textDecoration: "underline", textUnderlineOffset: 3, padding: "0 2px" }
+      : variant === "secondary"
+        ? { color: "var(--fg)", border: "1.5px solid currentColor", padding: "0 20px", borderRadius: "calc(var(--site-radius) - 2px)" }
+        : { background: "var(--btn-bg)", color: "var(--btn-fg)", padding: "0 22px", borderRadius: "calc(var(--site-radius) - 2px)" };
+  return {
+    display: b.props.fullWidth ? "flex" : "inline-flex",
+    width: b.props.fullWidth ? "100%" : undefined,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    fontFamily: "var(--site-font-body)",
+    fontSize: "calc(var(--site-base) * 0.9)",
+    fontWeight: 600,
+    textDecoration: base.textDecoration ?? "none",
+    boxSizing: "border-box",
+    ...base,
+    ...boxStyle(s, theme),
+    ...textStyle(s, false),
+  };
+}
+
+const radiusOf = (b: Block) => {
+  const r = styleOf(b).radius;
+  return typeof r === "number" ? r : undefined;
+};
+
+/** The box around an image. */
+export function imageFrameStyle(b: Block, theme: SiteTheme, fill: boolean): CSSProperties {
+  const r = radiusOf(b);
+  return { ...boxStyle(styleOf(b), theme), background: undefined, borderRadius: r, ...(fill ? { height: "100%" } : {}) };
+}
+
+/** The <img> itself. On squares it fills its block: auto-fit shows all of it, otherwise it is cropped to fill. */
+export function imgStyle(b: Block, fill: boolean): CSSProperties {
+  const r = radiusOf(b) ?? "var(--site-radius)";
+  const fit = b.props.fit !== false;
+  const focus = str(b.props.focus, "center");
+  const height = num(b.props.height, 320);
+  if (fill) return { display: "block", width: "100%", height: "100%", objectFit: fit ? "contain" : "cover", objectPosition: focus, borderRadius: r };
+  if (fit) return { display: "block", width: "100%", height: "auto", maxWidth: "100%", borderRadius: r };
+  return { display: "block", width: "100%", height, objectFit: "cover", objectPosition: focus, borderRadius: r };
+}
+
+/** Grey box shown where an image has no source yet. */
+export function imagePlaceholderStyle(b: Block, fill: boolean): CSSProperties {
+  const r = radiusOf(b) ?? "var(--site-radius)";
+  const fit = b.props.fit !== false;
+  const height = num(b.props.height, 320);
+  return {
+    height: fill ? "100%" : fit ? Math.min(height, 240) : height,
+    minHeight: fill ? 40 : undefined,
+    borderRadius: r,
+    background: "color-mix(in srgb, var(--site-accent) 12%, var(--site-surface))",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 12,
+    textAlign: "center",
+  };
+}
+
+export function videoShellStyle(b: Block, fill: boolean): CSSProperties {
+  const ratio = str(b.props.ratio, "16 / 9");
+  return {
+    ...(fill ? { height: "100%", minHeight: 80 } : { aspectRatio: ratio }),
+    width: "100%",
+    borderRadius: radiusOf(b) ?? "var(--site-radius)",
+    overflow: "hidden",
+    background: "var(--site-dark)",
+    position: "relative",
+  };
+}
+
+export const iframeStyle: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 };
+export const videoStyle: CSSProperties = { width: "100%", height: "100%", objectFit: "cover", display: "block" };
+
+export const spacerStyle = (b: Block): CSSProperties => ({ height: num(b.props.height, 32) });
+export const dividerStyle = (b: Block): CSSProperties => ({
+  margin: 0,
+  border: 0,
+  borderTop: `${num(b.props.thickness, 1)}px solid ${colorVar(styleOf(b).bg) ?? "color-mix(in srgb, var(--fg) 18%, transparent)"}`,
+});
+
+/** Collection list: card grid and the parts of each card. */
+export const collectionStyles = {
+  grid: (b: Block, bp: Breakpoint): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(${gridCols(b, bp)}, minmax(0, 1fr))`, gap: 16 }),
+  card: { display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: "var(--site-radius)", background: "var(--site-surface)", position: "relative" } as CSSProperties,
+  title: { margin: 0, fontFamily: "var(--site-font-heading)", fontSize: 19, fontWeight: 700, color: "var(--site-text)" } as CSSProperties,
+  text: { margin: 0, fontFamily: "var(--site-font-body)", fontSize: 14, lineHeight: 1.55, color: "var(--site-muted)" } as CSSProperties,
+  image: { display: "block", width: "100%", height: 180, objectFit: "cover", borderRadius: "calc(var(--site-radius) - 4px)" } as CSSProperties,
+};
+
+const line = "1px solid color-mix(in srgb, var(--fg) 16%, transparent)";
+const control: CSSProperties = {
+  width: "100%",
+  minHeight: 44,
+  padding: "10px 12px",
+  border: "1px solid color-mix(in srgb, var(--fg) 45%, transparent)",
+  borderRadius: "calc(var(--site-radius) - 4px)",
+  background: "var(--site-background)",
+  color: "var(--site-text)",
+  font: "inherit",
+  boxSizing: "border-box",
+};
+
+/** Table block: search box, table and pager. */
+export const tableStyles = (_b: Block) => ({
+  search: { ...control, maxWidth: 320, marginBottom: 12, display: "block" } as CSSProperties,
+  wrap: { overflowX: "auto", border: line, borderRadius: "var(--site-radius)" } as CSSProperties,
+  table: { width: "100%", borderCollapse: "collapse", fontFamily: "var(--site-font-body)", fontSize: "calc(var(--site-base) * 0.9)", color: "var(--fg)" } as CSSProperties,
+  th: { textAlign: "left", padding: "12px 14px", fontWeight: 600, whiteSpace: "nowrap", borderBottom: line, color: "var(--fg2)" } as CSSProperties,
+  td: { padding: "12px 14px", borderBottom: line, verticalAlign: "top" } as CSSProperties,
+  empty: { padding: "28px 14px", textAlign: "center", color: "var(--fg2)" } as CSSProperties,
+  pager: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 12, fontFamily: "var(--site-font-body)", fontSize: "calc(var(--site-base) * 0.85)", color: "var(--fg2)" } as CSSProperties,
+  pagerButton: { minHeight: 44, padding: "0 16px", border: "1px solid color-mix(in srgb, var(--fg) 45%, transparent)", borderRadius: "calc(var(--site-radius) - 4px)", background: "transparent", color: "var(--fg)", font: "inherit" } as CSSProperties,
+});
+
+export const formStyles = (_b: Block) => ({
+  form: { display: "grid", gap: 16, fontFamily: "var(--site-font-body)", fontSize: "var(--site-base)", color: "var(--fg)" } as CSSProperties,
+  label: { display: "grid", gap: 6, fontWeight: 500 } as CSSProperties,
+  check: { display: "flex", alignItems: "center", gap: 10, minHeight: 44 } as CSSProperties,
+  input: { ...control, fontWeight: 400 } as CSSProperties,
+  button: { justifySelf: "start", minHeight: 44, padding: "0 22px", border: 0, borderRadius: "calc(var(--site-radius) - 2px)", background: "var(--btn-bg)", color: "var(--btn-fg)", font: "inherit", fontWeight: 600 } as CSSProperties,
+  status: { margin: 0, color: "var(--fg)" } as CSSProperties,
+});
+
+/** YouTube and Vimeo pages become their privacy-friendly embed URLs. */
+export function embedUrl(src: string): string | null {
+  const yt = src.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`;
+  const vm = src.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
+  return null;
+}
+
+/** Query string for an embedded player from the video block's options. */
+export function embedQuery(b: Block, autoplay: boolean): string {
+  const q = new URLSearchParams();
+  if (autoplay) q.set("autoplay", "1");
+  if (b.props.muted || autoplay) {
+    q.set("mute", "1");
+    q.set("muted", "1");
+  }
+  if (b.props.loop) q.set("loop", "1");
+  if (!b.props.controls) q.set("controls", "0");
+  return q.toString();
+}
+
+/** Page frame: margins per device and the site's base styles. */
+/** Space at the page sides. None: sections run edge to edge, so the site has no white band around it. */
+export const PAGE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile: 0 };

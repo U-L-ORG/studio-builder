@@ -1,0 +1,671 @@
+"use client";
+
+import { create } from "zustand";
+import { BlockSchema, PageSchema, type Block, type Breakpoint, type Cell, type Page } from "@/lib/schema";
+import { emptyRoot, makeBlock } from "@/lib/blocks";
+import { fillCopy, refreshCopies } from "@/lib/components";
+import type { SavedBlock } from "@/lib/project";
+import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
+import type { Motion } from "@/lib/motion/model";
+import { useVersions } from "./versions";
+import {
+  cloneWithNewIds,
+  findBlock,
+  findParent,
+  flatten,
+  insertBlock,
+  isAncestor,
+  mapBlock,
+  moveBlock,
+  removeBlock,
+} from "@/lib/tree";
+
+/** Where a page is kept in this browser. */
+export const pageKey = (id: string) => `sb:page:${id}`;
+const STORAGE_KEY = pageKey("home");
+const CLIPBOARD_KEY = "sb:clipboard";
+const HISTORY_LIMIT = 100;
+
+/**
+ * Live state of a resize handle being dragged; committed once on release.
+ * `rows` and `cells`: a section's height and its blocks' rescaled positions.
+ * `blocked`: this size isn't allowed (the blocks inside can't fit); shown red and not applied.
+ */
+export type Resizing = { id: string; span?: number; cell?: Cell; rows?: number; cells?: Map<string, Cell>; frame?: Frame; blocked?: boolean };
+
+export type SaveState = "idle" | "saving" | "saved" | "error";
+
+type EditorState = {
+  page: Page;
+  selection: string[];
+  breakpoint: Breakpoint;
+  past: Block[];
+  future: Block[];
+  saveState: SaveState;
+  savedAt: number | null;
+  /** Set when stored data could not be read. Shown as a banner, never silently dropped. */
+  loadError: string | null;
+  loaded: boolean;
+  /** Live size while a resize handle is dragged; committed once on release. */
+  resizing: Resizing | null;
+  preview: boolean;
+  /** Viewers and commenters can look but not change the page. */
+  readOnly: boolean;
+
+  /** Open a page loaded from elsewhere (the database), with fresh history. */
+  hydrate: (page: Page, opts: { readOnly: boolean }) => void;
+  /**
+   * A collaborator changed the page. Applied without an undo step; `rebase` replays their change on
+   * each step of local history, so undo never brings back what they changed.
+   */
+  applyRemote: (root: Block, rebase: (b: Block) => Block) => void;
+  /** The open page's name or address changed (already saved elsewhere). */
+  setMeta: (meta: { name: string; route: string }) => void;
+  setResizing: (r: Resizing | null) => void;
+  /**
+   * Set a section's height in rows (and, with `frame`, the page columns its box covers), with its
+   * blocks at the given (rescaled) positions. Undoable.
+   */
+  resizeSection: (id: string, rows: number, cells: Map<string, Cell>, frame?: Frame) => void;
+  setPreview: (on: boolean) => void;
+  load: () => void;
+  setBreakpoint: (bp: Breakpoint) => void;
+  select: (id: string | null, additive?: boolean) => void;
+  /** Select these blocks (a box drawn on the canvas); `additive` keeps the current selection too. */
+  selectMany: (ids: string[], additive?: boolean) => void;
+  selectAll: () => void;
+
+  /** `cell` places the block on a section's squares at the current breakpoint. */
+  insert: (block: Block, parentId: string, index: number, cell?: Cell, offset?: number) => void;
+  move: (id: string, parentId: string, index: number, cell?: Cell, offset?: number) => void;
+  setCell: (id: string, bp: Breakpoint, cell: Cell) => void;
+  /**
+   * Put a block (new, or moved by id) in a section of its own beside other sections, at `cell` in page
+   * columns. With `apart.shrink`, that section first gives up the columns (its blocks rescale); if they
+   * can't, nothing changes.
+   */
+  placeApart: (src: Block | string, apart: Apart, cell: Cell) => void;
+  /** Forget a block's own tablet or mobile position, so it follows desktop (tablet) or restacks (mobile) again. */
+  resetCell: (id: string, bp: "tablet" | "mobile") => void;
+  updateProps: (id: string, props: Record<string, unknown>) => void;
+  setSpan: (id: string, bp: Breakpoint, span: number) => void;
+  replaceSpan: (id: string, span: Block["span"]) => void;
+  patch: (id: string, patch: Partial<Pick<Block, "name" | "hidden" | "locked" | "component" | "componentRev" | "variant" | "motion" | "bindings" | "actions">>) => void;
+  /** Set or clear the animation of these blocks (locked ones are skipped). One undo step. */
+  setMotion: (ids: string[], motion: Motion | undefined) => void;
+  /** The definition was just updated from this copy: mark it current and refresh the other copies on the page. */
+  syncComponent: (sourceId: string, saved: SavedBlock) => void;
+  /** Show another variant in this copy. */
+  setVariant: (id: string, saved: SavedBlock, variant: string | undefined) => void;
+  /** Definitions changed elsewhere (a collaborator): refresh linked copies, without an undo step. */
+  refreshComponents: (components: SavedBlock[]) => void;
+  /** Replace the page (restoring a version). Undoable. */
+  restoreRoot: (root: Block) => void;
+  removeSelected: () => void;
+  duplicateSelected: () => void;
+  nudgeSelected: (dir: -1 | 1) => void;
+  /** Move the selected blocks on squares by (dx, dy) squares together; refused where one would leave its section or hit a block. */
+  nudgeBy: (dx: number, dy: number) => void;
+  /** Line the selected blocks on squares up with each other (per section), on the edge or centre given. */
+  alignSelected: (to: "left" | "center" | "right" | "top" | "middle" | "bottom") => void;
+  copySelected: () => void;
+  paste: () => void;
+  undo: () => void;
+  redo: () => void;
+  dismissLoadError: () => void;
+  /** Blank page with fresh history (used by Settings → Reset project). */
+  resetPage: () => void;
+};
+
+export function blankPage(): Page {
+  return { id: "home", name: "Home", route: "/", access: "public", roles: [], root: emptyRoot() };
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let runSave: (() => Promise<void>) | null = null;
+
+/** Save a waiting change now instead of after the autosave delay (leaving the project, closing the tab). */
+export async function flushPage(): Promise<void> {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer);
+    void runSave?.();
+  }
+  await inflight;
+}
+let inflight: Promise<void> | null = null;
+
+/** Where the page is saved. Default: this browser. The cloud editor swaps in a database saver. */
+type PageSaver = { save: (page: Page) => Promise<void>; delay: number };
+let saver: PageSaver | null = null;
+export function setPageSaver(s: PageSaver | null) {
+  saver = s;
+}
+
+/** Re-settle the cell layout of these parents (positions written, reading order sorted). */
+function settle(root: Block, parentIds: (string | undefined)[]): Block {
+  let next = root;
+  for (const id of new Set(parentIds)) {
+    if (!id) continue;
+    const parent = findBlock(next, id);
+    if (isCellParent(parent)) next = mapBlock(next, id, settleSection);
+  }
+  return next;
+}
+
+/** Set a block's position at a breakpoint (tablet keeps its own copy; mobile edits are not stored). */
+function withCell(b: Block, bp: Breakpoint, cell: Cell): Block {
+  const c = clampCell(cell, { col: 1, w: colsOf(bp) });
+  const key = placeKey(bp);
+  // Mobile positions are on 6 squares, so they never stand in for a missing desktop position.
+  if (key === "mobile") return { ...b, place: { ...b.place, mobile: c } };
+  return { ...b, place: { ...b.place, [key]: c, ...(key === "desktop" ? {} : { desktop: b.place?.desktop ?? c }) } };
+}
+
+/** Bring a section saved on an older grid onto the 18-square grid before writing a position into it. */
+function migrated(root: Block, id: string | undefined): Block {
+  const s = id ? findBlock(root, id) : null;
+  return s && isCellParent(s) ? mapBlock(root, s.id, migrateSection) : root;
+}
+
+/**
+ * Pages hold sections. A loose block dropped on the page gets a section of its own;
+ * with `cell` (dropped on the squares below the last section) it sits at that spot.
+ */
+function wrapForPage(b: Block, cell?: Cell): Block {
+  if (b.type === "section") return b;
+  if (!cell) return makeBlock("section", { children: [{ ...b, place: undefined }] });
+  const c = clampCell(cell);
+  const section = makeBlock("section");
+  return { ...section, props: { ...section.props, rows: Math.max(6, c.row + c.h - 1) }, children: [{ ...b, place: { desktop: c } }] };
+}
+
+export const useEditor = create<EditorState>((set, get) => {
+  /** Apply a tree change as one undoable step, then autosave. */
+  const commit = (next: Block, selection?: string[]) => {
+    const { page, past, readOnly } = get();
+    if (next === page.root || readOnly) return;
+    set({
+      page: { ...page, root: next },
+      past: [...past, page.root].slice(-HISTORY_LIMIT),
+      future: [],
+      ...(selection ? { selection } : {}),
+    });
+    scheduleSave();
+  };
+
+  const scheduleSave = () => {
+    set({ saveState: "saving" });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void runSave?.(), saver?.delay ?? 400);
+  };
+
+  runSave = () => (inflight = saveNow());
+  const saveNow = async () => {
+    saveTimer = undefined;
+    const to = saver;
+    const page = get().page;
+    try {
+      if (to) await to.save(page);
+      else localStorage.setItem(pageKey(page.id), JSON.stringify(page));
+      // Another project was opened meanwhile, or there's a newer change still waiting to be saved.
+      if (saver !== to || saveTimer !== undefined || get().page.id !== page.id) return;
+      set({ saveState: "saved", savedAt: Date.now() });
+      void useVersions.getState().maybeAuto(page.root);
+    } catch {
+      if (saver === to) set({ saveState: "error" });
+    }
+  };
+
+  /** Selected blocks that can be edited structurally (not root, not locked, no selected ancestor). */
+  const editableSelection = (): string[] => {
+    const { page, selection } = get();
+    return selection.filter((id) => {
+      const b = findBlock(page.root, id);
+      if (!b || id === page.root.id || b.locked) return false;
+      return !selection.some((other) => other !== id && isAncestor(page.root, other, id));
+    });
+  };
+
+  return {
+    page: blankPage(),
+    selection: [],
+    breakpoint: "desktop",
+    past: [],
+    future: [],
+    saveState: "idle",
+    savedAt: null,
+    loadError: null,
+    loaded: false,
+    resizing: null,
+    preview: false,
+    readOnly: false,
+
+    hydrate: (page, { readOnly }) =>
+      set({ page, readOnly, loaded: true, loadError: null, past: [], future: [], selection: [], saveState: "saved", savedAt: null }),
+
+    applyRemote: (root, rebase) => {
+      const { page, past, future, selection } = get();
+      const ids = new Set(flatten(root).map((b) => b.id));
+      set({
+        page: { ...page, root },
+        past: past.map(rebase),
+        future: future.map(rebase),
+        selection: selection.filter((id) => ids.has(id)),
+      });
+      // Save it here too, in case its author closes their tab before their own save runs.
+      if (!get().readOnly) scheduleSave();
+    },
+
+    setMeta: ({ name, route }) => {
+      const { page } = get();
+      if (page.name !== name || page.route !== route) set({ page: { ...page, name, route } });
+    },
+
+    setResizing: (resizing) => set({ resizing }),
+    setPreview: (preview) => set({ preview, selection: preview ? [] : get().selection }),
+
+    load: () => {
+      if (get().loaded) return;
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        set({ loaded: true, loadError: "This browser blocked local storage, so changes won't be kept after a reload." });
+        return;
+      }
+      if (!raw) return set({ loaded: true });
+      try {
+        const page = PageSchema.parse(JSON.parse(raw));
+        set({ page, loaded: true, saveState: "saved" });
+      } catch {
+        // Keep the unreadable copy so nothing is lost, then start blank.
+        try {
+          localStorage.setItem(`${STORAGE_KEY}:unreadable:${Date.now()}`, raw);
+        } catch {}
+        set({
+          loaded: true,
+          loadError: "The saved page couldn't be read, so a blank page was opened. The old copy is kept in local storage.",
+        });
+      }
+    },
+
+    setBreakpoint: (breakpoint) => set({ breakpoint }),
+
+    select: (id, additive = false) => {
+      if (!id) return set({ selection: [] });
+      const { selection } = get();
+      if (!additive) return set({ selection: [id] });
+      set({ selection: selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id] });
+    },
+
+    selectMany: (ids, additive = false) => {
+      const base = additive ? get().selection : [];
+      set({ selection: [...base, ...ids.filter((id) => !base.includes(id))] });
+    },
+
+    selectAll: () => {
+      const { page } = get();
+      set({ selection: page.root.children.map((c) => c.id) });
+    },
+
+    insert: (block, parentId, index, cell, offset) => {
+      const { page, breakpoint } = get();
+      const toPage = parentId === page.root.id;
+      let b = toPage ? wrapForPage(block, breakpoint === "mobile" ? undefined : cell) : block;
+      if (toPage && offset && b.type === "section") b = shiftSection(b, offset);
+      const start = migrated(page.root, parentId);
+      const parent = findBlock(start, parentId);
+      if (!isCellParent(parent)) b = toPage ? b : { ...b, place: undefined };
+      else if (cell) b = withCell(b, breakpoint, cell);
+      const root = settle(insertBlock(start, parentId, index, b), [parentId]);
+      commit(root, [toPage && b !== block ? block.id : b.id]);
+    },
+
+    move: (id, parentId, index, cell, offset) => {
+      const { page, breakpoint } = get();
+      const b = findBlock(page.root, id);
+      const from = findParent(page.root, id)?.parent.id;
+      if (!b || b.locked) return;
+      let root = migrated(migrated(page.root, from), parentId);
+      const target = findBlock(root, parentId);
+      if (parentId === root.id && b.type !== "section") {
+        // A loose block moved onto the page: give it its own section there.
+        root = insertBlock(removeBlock(root, id), parentId, Math.min(index, root.children.length), wrapForPage(findBlock(root, id) ?? b, breakpoint === "mobile" ? undefined : cell));
+      } else {
+        root = moveBlock(root, id, parentId, index);
+        if (offset && parentId === root.id && b.type === "section") root = mapBlock(root, id, (s) => shiftSection(s, offset));
+        if (isCellParent(target)) {
+          // A new section starts the block over (packed below); a drop point places it exactly.
+          root = mapBlock(root, id, (blk) =>
+            cell ? withCell(from === parentId ? blk : { ...blk, place: undefined }, breakpoint, cell) : from === parentId ? blk : { ...blk, place: undefined },
+          );
+        } else if (b.place) root = mapBlock(root, id, (blk) => ({ ...blk, place: undefined }));
+      }
+      commit(settle(root, [from, parentId]), [id]);
+    },
+
+    resetCell: (id, bp) => {
+      const b = findBlock(get().page.root, id);
+      if (!b || b.locked || !b.place?.[bp]) return;
+      const place = { ...b.place };
+      delete place[bp];
+      commit(mapBlock(get().page.root, id, (blk) => ({ ...blk, place })), [id]);
+    },
+
+    placeApart: (src, apart, cell) => {
+      const { page, breakpoint } = get();
+      if (breakpoint === "mobile") return;
+      let root = page.root;
+      let block: Block;
+      let from: string | undefined;
+      if (typeof src === "string") {
+        const b = findBlock(root, src);
+        const at = findParent(root, src);
+        if (!b || b.locked || !at || b.type === "section") return;
+        from = at.parent.id;
+        root = removeBlock(migrated(root, from), src);
+        block = b;
+      } else {
+        if (src.type === "section") return;
+        block = src;
+      }
+      const shrink = apart.shrink;
+      if (shrink) {
+        root = migrated(root, shrink.id);
+        const sec = findBlock(root, shrink.id);
+        if (!sec || sec.locked || !isCellParent(sec)) return;
+        const old = sectionFrame(sec);
+        const desk = fitCols(layoutCells(sec, "desktop"), old, shrink.frame, shrink.side);
+        if (!desk) return;
+        const tab = fitCols(layoutCells(sec, "tablet"), old, shrink.frame, shrink.side);
+        root = mapBlock(root, sec.id, (s) => ({
+          ...s,
+          props: { ...s.props, frame: shrink.frame },
+          children: s.children.map((c) => {
+            const d = desk.get(c.id);
+            const t = c.place?.tablet ? tab?.get(c.id) : undefined;
+            return d ? { ...c, place: { ...c.place, desktop: d, ...(t ? { tablet: t } : {}) } } : c;
+          }),
+        }));
+      }
+      const c = clampCell(cell, apart.frame);
+      const base = makeBlock("section");
+      const section: Block = {
+        ...base,
+        props: { ...base.props, rows: Math.max(apart.rows, c.row + c.h - 1), ...(isNarrow(apart.frame) ? { frame: apart.frame } : {}) },
+        children: [{ ...block, place: { desktop: c } }],
+      };
+      root = insertBlock(root, root.id, Math.min(apart.index, root.children.length), section);
+      commit(settle(root, [from, shrink?.id, section.id]), [block.id]);
+    },
+
+    setCell: (id, bp, cell) => {
+      const first = findParent(get().page.root, id);
+      if (!first || !isCellParent(first.parent)) return;
+      const root = migrated(get().page.root, first.parent.id);
+      const b = findBlock(root, id);
+      const at = findParent(root, id);
+      if (!b || b.locked || !at) return;
+      // Blocks never share a square: a spot that is taken moves down to the first free one.
+      const others = [...layoutCells(at.parent, bp)].filter(([k]) => k !== id).map(([, c]) => c);
+      commit(settle(mapBlock(root, id, (blk) => withCell(blk, bp, freeCell(cell, others, frameFor(at.parent, bp)))), [at.parent.id]));
+    },
+
+    updateProps: (id, props) =>
+      commit(mapBlock(get().page.root, id, (b) => ({ ...b, props: { ...b.props, ...props } }))),
+
+    setSpan: (id, bp, span) => {
+      const n = Math.max(1, Math.min(12, Math.round(span)));
+      const b = findBlock(get().page.root, id);
+      if (!b || b.locked) return;
+      commit(mapBlock(get().page.root, id, (blk) => ({ ...blk, span: { ...blk.span, [bp]: n } })));
+    },
+
+    replaceSpan: (id, span) => commit(mapBlock(get().page.root, id, (b) => ({ ...b, span }))),
+
+    patch: (id, patch) => commit(mapBlock(get().page.root, id, (b) => ({ ...b, ...patch }))),
+
+    setMotion: (ids, motion) => {
+      const { page } = get();
+      const root = ids.reduce((r, id) => (id === r.id ? r : mapBlock(r, id, (b) => (b.locked ? b : { ...b, motion }))), page.root);
+      if (root !== page.root) commit(root);
+    },
+
+    syncComponent: (sourceId, saved) => {
+      const root = mapBlock(get().page.root, sourceId, (b) => ({ ...b, componentRev: saved.rev }));
+      commit(refreshCopies(root, [saved]));
+    },
+
+    setVariant: (id, saved, variant) => commit(mapBlock(get().page.root, id, (b) => fillCopy(b, saved, variant))),
+
+    refreshComponents: (components) => {
+      const { page, readOnly } = get();
+      const root = refreshCopies(page.root, components);
+      if (root === page.root) return;
+      set({ page: { ...page, root } });
+      if (!readOnly) scheduleSave();
+    },
+
+    restoreRoot: (next) => commit(next, []),
+
+    resizeSection: (id, rows, cells, frame) => {
+      const root = migrated(get().page.root, id);
+      const sec = findBlock(root, id);
+      if (!sec || sec.locked || !isCellParent(sec) || get().breakpoint === "mobile") return;
+      const bp = get().breakpoint;
+      // A new width applies on desktop and tablet alike, so the other breakpoint's own positions
+      // are rescaled into the new columns too (when they can be; otherwise they are fitted on read).
+      const other = bp === "tablet" ? "desktop" : "tablet";
+      const otherCells = frame ? scaleCols(layoutCells(sec, other), sectionFrame(sec), frame) : null;
+      const next = mapBlock(root, id, (s) => ({
+        ...s,
+        props: frame ? { ...s.props, rows, frame: isNarrow(frame) ? frame : undefined } : { ...s.props, rows },
+        children: s.children.map((c) => {
+          const cell = cells.get(c.id);
+          let out = cell && !c.locked ? withCell(c, bp, cell) : c;
+          const moved = otherCells?.get(c.id);
+          if (moved && !c.locked && (other === "desktop" || c.place?.tablet)) out = { ...out, place: { ...out.place, [other]: moved } };
+          return out;
+        }),
+      }));
+      commit(settle(next, [id]), [id]);
+    },
+
+    removeSelected: () => {
+      const ids = editableSelection();
+      if (!ids.length) return;
+      commit(
+        ids.reduce((root, id) => removeBlock(root, id), get().page.root),
+        [],
+      );
+    },
+
+    duplicateSelected: () => {
+      const ids = editableSelection();
+      if (!ids.length) return;
+      let root = get().page.root;
+      const fresh: string[] = [];
+      for (const id of ids) {
+        root = migrated(root, findParent(root, id)?.parent.id);
+        const b = findBlock(root, id);
+        const at = findParent(root, id);
+        if (!b || !at) continue;
+        let copy = cloneWithNewIds(b);
+        if (isCellParent(at.parent)) {
+          // The copy goes right beside the original if there is room, else on the first free spot below.
+          const cells = layoutCells(at.parent, "desktop");
+          const c = cells.get(id);
+          const frame = sectionFrame(at.parent);
+          const taken = [...cells.values()];
+          const beside = c && c.col + c.w * 2 <= frame.col + frame.w ? { ...c, col: c.col + c.w } : null;
+          const spot = beside && !taken.some((t) => overlaps(t, beside)) ? beside : c ? freeCell({ ...c, row: c.row + c.h }, taken, frame) : null;
+          copy = spot ? { ...copy, place: { desktop: spot } } : { ...copy, place: undefined };
+        }
+        fresh.push(copy.id);
+        root = settle(insertBlock(root, at.parent.id, at.index + 1, copy), [at.parent.id]);
+      }
+      commit(root, fresh);
+    },
+
+    nudgeBy: (dx, dy) => {
+      const { breakpoint: bp } = get();
+      const ids = editableSelection();
+      let root = get().page.root;
+      const moves: { id: string; parent: string; cell: Cell }[] = [];
+      for (const id of ids) {
+        const at = findParent(root, id);
+        if (!at || !isCellParent(at.parent)) continue;
+        const cells = layoutCells(at.parent, bp);
+        const c = cells.get(id);
+        if (!c) continue;
+        const f = frameFor(at.parent, bp);
+        const next = { ...c, col: c.col + dx, row: c.row + dy };
+        if (next.col < f.col || next.col + next.w > f.col + f.w || next.row < 1) return;
+        // Blocks moving together don't block each other.
+        const others = [...cells].filter(([k]) => !ids.includes(k)).map(([, o]) => o);
+        if (others.some((o) => overlaps(o, next))) return;
+        moves.push({ id, parent: at.parent.id, cell: next });
+      }
+      if (!moves.length) return;
+      for (const m of moves) root = mapBlock(migrated(root, m.parent), m.id, (blk) => withCell(blk, bp, m.cell));
+      commit(settle(root, moves.map((m) => m.parent)), get().selection);
+    },
+
+    alignSelected: (to) => {
+      const { breakpoint: bp } = get();
+      const ids = editableSelection();
+      let root = get().page.root;
+      const bySection = new Map<string, string[]>();
+      for (const id of ids) {
+        const at = findParent(root, id);
+        if (at && isCellParent(at.parent)) bySection.set(at.parent.id, [...(bySection.get(at.parent.id) ?? []), id]);
+      }
+      const touched: string[] = [];
+      for (const [sid, group] of bySection) {
+        if (group.length < 2) continue;
+        root = migrated(root, sid);
+        const sec = findBlock(root, sid)!;
+        const cells = layoutCells(sec, bp);
+        const mine = group.map((id) => ({ id, c: cells.get(id)! })).filter((x) => x.c);
+        const left = Math.min(...mine.map((x) => x.c.col));
+        const right = Math.max(...mine.map((x) => x.c.col + x.c.w));
+        const top = Math.min(...mine.map((x) => x.c.row));
+        const bottom = Math.max(...mine.map((x) => x.c.row + x.c.h));
+        const frame = frameFor(sec, bp);
+        // Blocks that aren't moving stay put; a block that would land on another goes to the first free spot below.
+        const taken = [...cells].filter(([k]) => !group.includes(k)).map(([, c]) => c);
+        for (const { id, c } of mine.sort((a, b) => a.c.row - b.c.row || a.c.col - b.c.col)) {
+          const want =
+            to === "left" ? { ...c, col: left }
+            : to === "right" ? { ...c, col: right - c.w }
+            : to === "center" ? { ...c, col: Math.round((left + right - c.w) / 2) }
+            : to === "top" ? { ...c, row: top }
+            : to === "bottom" ? { ...c, row: bottom - c.h }
+            : { ...c, row: Math.round((top + bottom - c.h) / 2) };
+          const cell = freeCell(want, taken, frame);
+          taken.push(cell);
+          root = mapBlock(root, id, (blk) => withCell(blk, bp, cell));
+        }
+        touched.push(sid);
+      }
+      if (touched.length) commit(settle(root, touched), get().selection);
+    },
+
+    nudgeSelected: (dir) => {
+      const ids = editableSelection();
+      if (ids.length !== 1) return;
+      const root = get().page.root;
+      const at = findParent(root, ids[0]);
+      if (!at) return;
+      if (isCellParent(at.parent)) {
+        // On squares, up and down move the block one row.
+        const bp = get().breakpoint;
+        const c = layoutCells(at.parent, bp).get(ids[0]);
+        if (!c || (dir === -1 && c.row === 1)) return;
+        return get().setCell(ids[0], bp, { ...c, row: c.row + dir });
+      }
+      const to = at.index + dir;
+      if (to < 0 || to >= at.parent.children.length) return;
+      // moveBlock counts the index before removal, so moving down needs +2.
+      commit(moveBlock(root, ids[0], at.parent.id, dir === 1 ? at.index + 2 : to), ids);
+    },
+
+    copySelected: () => {
+      const { page } = get();
+      const blocks = editableSelection()
+        .map((id) => findBlock(page.root, id))
+        .filter(Boolean);
+      if (!blocks.length) return;
+      // localStorage, so blocks can be pasted into another page or tab.
+      try {
+        localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(blocks));
+      } catch {}
+    },
+
+    paste: () => {
+      let blocks: Block[] = [];
+      try {
+        const raw = localStorage.getItem(CLIPBOARD_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        blocks = Array.isArray(parsed) ? parsed.map((b) => BlockSchema.parse(b)) : [];
+      } catch {
+        return;
+      }
+      if (!blocks.length) return;
+      const { page, selection } = get();
+      // Paste after the selected block, or at the end of the page.
+      const anchor = selection.length ? findParent(page.root, selection[selection.length - 1]) : null;
+      let parentId = anchor ? anchor.parent.id : page.root.id;
+      let index = anchor ? anchor.index + 1 : page.root.children.length;
+      let root = page.root;
+      const fresh: string[] = [];
+      const pageLevel = parentId === root.id;
+      for (const b of blocks) {
+        // Pasted blocks are packed below what is already there.
+        const copy = { ...cloneWithNewIds(pageLevel ? wrapForPage(b) : b), place: undefined };
+        fresh.push(copy.id);
+        root = insertBlock(root, parentId, index++, copy);
+      }
+      commit(settle(root, [parentId]), fresh);
+    },
+
+    undo: () => {
+      const { past, future, page, readOnly } = get();
+      if (readOnly) return;
+      const prev = past[past.length - 1];
+      if (!prev) return;
+      const ids = new Set(flatten(prev).map((b) => b.id));
+      set({
+        page: { ...page, root: prev },
+        past: past.slice(0, -1),
+        future: [page.root, ...future],
+        selection: get().selection.filter((id) => ids.has(id)),
+      });
+      scheduleSave();
+    },
+
+    redo: () => {
+      const { past, future, page, readOnly } = get();
+      if (readOnly) return;
+      const next = future[0];
+      if (!next) return;
+      const ids = new Set(flatten(next).map((b) => b.id));
+      set({
+        page: { ...page, root: next },
+        past: [...past, page.root],
+        future: future.slice(1),
+        selection: get().selection.filter((id) => ids.has(id)),
+      });
+      scheduleSave();
+    },
+
+    dismissLoadError: () => set({ loadError: null }),
+
+    resetPage: () => {
+      if (get().readOnly) return;
+      set({ page: { ...get().page, root: emptyRoot() }, selection: [], past: [], future: [] });
+      scheduleSave();
+    },
+  };
+});

@@ -1,0 +1,769 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Block, Breakpoint } from "@/lib/schema";
+import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
+import { blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
+import { FIELD_TYPE_LABELS } from "@/lib/project";
+import { findBlock, findParent, flatten, spanAt } from "@/lib/tree";
+import { useEditor } from "@/store/editor";
+import { useProject } from "@/store/project";
+import { usePages } from "@/store/pages";
+import { pageName } from "@/lib/pages";
+import { INPUT_TYPES, humanize, inputFor, type FormField } from "@/lib/data/types";
+import { fieldsFor, formFields, tableColumns } from "@/lib/data/blocks";
+import { useUi } from "@/store/ui";
+import { ColorField, FontField, MediaField, NumberField, Segmented, Toggle } from "./controls";
+import { Icon } from "./icons";
+import { MotionTab } from "./MotionTab";
+import { styleOf } from "./Renderer";
+import { AppSection, PageRowSettings } from "./AppSettings";
+import { clickAction } from "@/lib/data/app";
+
+const BPS: { bp: Breakpoint; label: string }[] = [
+  { bp: "desktop", label: "Desktop" },
+  { bp: "tablet", label: "Tablet" },
+  { bp: "mobile", label: "Mobile" },
+];
+type Tab = "content" | "style" | "layout" | "motion";
+
+export function Inspector() {
+  const selection = useEditor((s) => s.selection);
+  const root = useEditor((s) => s.page.root);
+  const [tab, setTab] = useState<Tab>("content");
+  const motionMode = useUi((s) => s.mode === "motion");
+  useEffect(() => setTab((t) => (motionMode ? "motion" : t === "motion" ? "content" : t)), [motionMode]);
+  const blocks = selection.map((id) => findBlock(root, id)).filter((b): b is Block => !!b);
+  const single = blocks.length === 1 ? blocks[0] : null;
+
+  return (
+    <div className="sb-panel">
+      {single ? (
+        <div className="sb-tabs" role="tablist" aria-label="Inspector">
+          {(["content", "style", "layout", "motion"] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+              {t === "content" ? "Content" : t === "style" ? "Style" : t === "layout" ? "Layout" : "Motion"}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="sb-panel-head">
+          <h2 className="sb-panel-title">Inspector</h2>
+        </div>
+      )}
+      <div className="sb-panel-body" style={{ padding: 16 }}>
+        {blocks.length === 0 && (
+          <>
+            <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
+            <PageRowSettings />
+          </>
+        )}
+        {blocks.length > 1 && <Multi count={blocks.length} />}
+        {single && <Single key={single.id} block={single} tab={tab} />}
+      </div>
+    </div>
+  );
+}
+
+function Multi({ count }: { count: number }) {
+  const { duplicateSelected, removeSelected, alignSelected } = useEditor.getState();
+  const aligns: { to: Parameters<typeof alignSelected>[0]; label: string }[] = [
+    { to: "left", label: "Left" },
+    { to: "center", label: "Centre" },
+    { to: "right", label: "Right" },
+    { to: "top", label: "Top" },
+    { to: "middle", label: "Middle" },
+    { to: "bottom", label: "Bottom" },
+  ];
+  return (
+    <div className="sb-stack">
+      <div className="sb-title">{count} blocks selected</div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="sb-btn" onClick={duplicateSelected}>Duplicate</button>
+        <button className="sb-btn sb-btn--danger" onClick={removeSelected}>Delete</button>
+      </div>
+      <div className="sb-section-title">Align</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+        {aligns.map((a) => (
+          <button key={a.to} className="sb-btn" onClick={() => alignSelected(a.to)}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <p className="sb-hint">
+        Drag any of them to move them together, or use the arrow keys (Shift for three squares). Shift-click adds or removes a block; drag a box on empty
+        squares (or hold Shift and drag anywhere) to select several.
+      </p>
+    </div>
+  );
+}
+
+function Single({ block: b, tab }: { block: Block; tab: Tab }) {
+  const label = useEditor((s) => labelsFor(s.page.root).get(b.id) ?? b.type);
+  const def = blockDef(b.type);
+  return (
+    <div className="sb-stack" style={{ gap: 20 }}>
+      <div className="sb-block-head">
+        <span className="sb-layer-icon" data-container={def?.container || undefined}>
+          <Icon name={b.type} size={16} />
+        </span>
+        <div style={{ minWidth: 0 }}>
+          <div className="sb-title">{label}</div>
+          <div className="sb-hint">
+            {def?.label ?? b.type}
+            {b.locked ? " · locked" : ""}
+          </div>
+        </div>
+      </div>
+      {tab === "content" && <ContentTab b={b} />}
+      {tab === "style" && <StyleTab b={b} />}
+      {tab === "layout" && <LayoutTab b={b} />}
+      {tab === "motion" && <MotionTab b={b} />}
+    </div>
+  );
+}
+
+function ContentTab({ b }: { b: Block }) {
+  const updateProps = useEditor((s) => s.updateProps);
+  const def = blockDef(b.type);
+  // A button with an action doesn't use its link.
+  const fields = (def?.fields ?? []).filter((f) => !(b.type === "button" && (f.key === "href" || f.key === "newTab") && clickAction(b).kind !== "link"));
+  if (!fields.length) return <p className="sb-hint">This block has no content settings. Use the Style and Layout tabs.</p>;
+  return (
+    <div className="sb-stack">
+      {fields.map((f) => (
+        <Field key={f.key} b={b} field={f} disabled={!!b.locked} onChange={(v) => updateProps(b.id, { [f.key]: v })} />
+      ))}
+      <AppSection b={b} />
+    </div>
+  );
+}
+
+function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField; disabled: boolean; onChange: (v: unknown) => void }) {
+  const value = b.props[f.key];
+  const onSquares = useEditor((s) => isCellParent(findParent(s.page.root, b.id)?.parent));
+  const collections = useProject((s) => s.project.collections);
+  const tables = useProject((s) => s.project.data.tables);
+  const pages = usePages((s) => s.list);
+  const updateProps = useEditor((s) => s.updateProps);
+  const table = tables.find((t) => t.name === b.props.table);
+  // The condition only matters once a column is chosen.
+  if (b.type === "table" && (f.key === "filterOp" || f.key === "filterValue") && !b.props.filterColumn) return null;
+  switch (f.kind) {
+    case "table":
+      return (
+        <div className="sb-field">
+          <label className="sb-field">
+            <span>{f.label}</span>
+            <select
+              value={String(value ?? "")}
+              disabled={disabled}
+              onChange={(e) => {
+                const t = tables.find((x) => x.name === e.target.value);
+                // Settings that name columns of the old table don't carry over.
+                updateProps(b.id, b.type === "form" ? { table: e.target.value, fields: t ? fieldsFor(t) : [] } : { table: e.target.value, columns: [], sort: "", filterColumn: "", filterValue: "" });
+              }}
+            >
+              <option value="">{tables.length ? "Choose a table" : "No tables yet"}</option>
+              {tables.map((t) => (
+                <option key={t.name} value={t.name}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!tables.length && (
+            <button className="sb-link" style={{ alignSelf: "flex-start" }} onClick={() => useUi.getState().setPanel("data")}>
+              Connect a database
+            </button>
+          )}
+        </div>
+      );
+    case "tableColumn":
+      return table ? (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <select value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+            <option value="">{f.none}</option>
+            {table.columns.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null;
+    case "tableColumns": {
+      if (!table) return null;
+      const shown = tableColumns(b, table);
+      return (
+        <fieldset className="sb-field sb-plain-fieldset" disabled={disabled}>
+          <legend>{f.label}</legend>
+          {table.columns.map((c) => (
+            <label key={c.name} className="sb-check">
+              <input
+                type="checkbox"
+                checked={shown.includes(c.name)}
+                onChange={(e) => onChange(e.target.checked ? [...shown, c.name] : shown.length > 1 ? shown.filter((x) => x !== c.name) : shown)}
+              />
+              {c.name}
+            </label>
+          ))}
+        </fieldset>
+      );
+    }
+    case "formFields":
+      return table ? <FormFields key={b.id} b={b} disabled={disabled} onChange={onChange} /> : null;
+    case "toggle": {
+      const hint = b.type === "image" && f.key === "fit" && onSquares ? "On: the whole picture fits inside the block. Off: it fills the block and crops the edges." : f.hint;
+      return <Toggle label={f.label} hint={hint} checked={!!value} disabled={disabled} onChange={onChange} />;
+    }
+    case "media":
+      return <MediaField label={f.label} accept={f.accept} value={value} disabled={disabled} onChange={onChange} />;
+    case "number":
+      // On squares an image's height is its block's height, set by resizing.
+      if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
+      if (b.type === "image" && f.key === "focus") return null;
+      return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
+    case "select":
+      if (f.options.length <= 4) {
+        return <Segmented label={f.label} value={String(value ?? f.options[0])} disabled={disabled} options={f.options.map((o, i) => ({ value: o, label: f.labels?.[i] ?? cap(o) }))} onChange={onChange} />;
+      }
+      if (b.type === "image" && f.key === "focus" && b.props.fit !== false) return null;
+      return (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <select value={String(value ?? f.options[0])} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+            {f.options.map((o, i) => (
+              <option key={o} value={o}>
+                {f.labels?.[i] ?? cap(o)}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    case "collection":
+      return (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <select value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+            <option value="">{collections.length ? "Choose a collection" : "No collections yet: create one in CMS"}</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.items.length})
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    case "collectionField": {
+      const col = collections.find((c) => c.id === b.props.collectionId);
+      if (!col) return null;
+      const opts = col.fields.filter((fl) => !f.fieldTypes || f.fieldTypes.includes(fl.type));
+      return (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <select value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+            <option value="">Don&apos;t show</option>
+            {opts.map((fl) => (
+              <option key={fl.id} value={fl.id}>
+                {fl.name} · {FIELD_TYPE_LABELS[fl.type]}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    }
+    default: {
+      return (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <DraftText
+            key={b.id}
+            kind={f.kind === "textarea" ? "textarea" : "text"}
+            value={typeof value === "string" ? value : ""}
+            placeholder={"placeholder" in f ? f.placeholder : undefined}
+            disabled={disabled}
+            onChange={onChange}
+            list={f.kind === "url" ? "sb-inspector-pages" : undefined}
+          />
+          {f.kind === "url" && (
+            <datalist id="sb-inspector-pages">
+              {pages.map((p) => (
+                <option key={p.id} value={p.route}>
+                  {pageName(p)}
+                </option>
+              ))}
+            </datalist>
+          )}
+          {f.kind === "textarea" && (b.type === "text" || b.type === "heading") && (
+            <small className="sb-hint">
+              {b.type === "text" ? "**bold**, " : ""}_italic_, [link](/page). Or double-click the text on the canvas.
+            </small>
+          )}
+        </label>
+      );
+    }
+  }
+}
+
+/** Text that applies shortly after typing stops (one undo step per pause), and at once on blur or when it closes. */
+function DraftText({
+  kind,
+  value,
+  placeholder,
+  disabled,
+  onChange,
+  list,
+}: {
+  list?: string;
+  kind: "textarea" | "text";
+  value: string;
+  placeholder?: string;
+  disabled?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; apply: () => void } | null>(null);
+  const apply = () => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    p.apply();
+  };
+  useEffect(() => apply, []);
+  const common = {
+    disabled,
+    placeholder,
+    value: draft ?? value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const next = e.target.value;
+      setDraft(next);
+      if (pending.current) clearTimeout(pending.current.timer);
+      pending.current = { timer: setTimeout(apply, 500), apply: () => onChange(next) };
+    },
+    onBlur: () => {
+      apply();
+      setDraft(null);
+    },
+  };
+  return kind === "textarea" ? <textarea rows={3} {...common} /> : <input type={kind} list={list} {...common} />;
+}
+
+/** The inputs of a Form block, one per table column it fills. */
+function FormFields({ b, disabled, onChange }: { b: Block; disabled: boolean; onChange: (v: FormField[]) => void }) {
+  const table = useProject((s) => s.project.data.tables.find((t) => t.name === b.props.table));
+  const fields = formFields(b);
+  const put = (i: number, patch: Partial<FormField>) => onChange(fields.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const left = (table?.columns ?? []).filter((c) => !fields.some((f) => f.column === c.name));
+  return (
+    <div className="sb-field">
+      <span>Fields</span>
+      {fields.map((f, i) => (
+        <div key={f.column} className="sb-form-field">
+          <div className="sb-form-field-top">
+            <input key={f.label} className="sb-input" aria-label={`Label for ${f.column}`} defaultValue={f.label} disabled={disabled} onBlur={(e) => e.target.value !== f.label && put(i, { label: e.target.value })} />
+            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Move ${f.label} up`} disabled={disabled || i === 0} onClick={() => onChange([...fields.slice(0, i - 1), f, fields[i - 1], ...fields.slice(i + 1)])}>
+              <Icon name="up" size={14} />
+            </button>
+            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${f.label}`} disabled={disabled} onClick={() => onChange(fields.filter((_, j) => j !== i))}>
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+          <div className="sb-form-field-top">
+            <select className="sb-input" aria-label={`Type of ${f.column}`} value={f.input} disabled={disabled} onChange={(e) => put(i, { input: e.target.value as FormField["input"] })}>
+              {INPUT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {{ text: "Short text", textarea: "Long text", email: "Email", tel: "Phone", url: "Link", number: "Number", date: "Date", checkbox: "Checkbox" }[t]}
+                </option>
+              ))}
+            </select>
+            <label className="sb-check">
+              <input type="checkbox" checked={f.required} disabled={disabled} onChange={(e) => put(i, { required: e.target.checked })} />
+              Required
+            </label>
+          </div>
+        </div>
+      ))}
+      {left.length > 0 && (
+        <select
+          className="sb-input"
+          aria-label="Add a field"
+          value=""
+          disabled={disabled}
+          onChange={(e) => {
+            const c = left.find((x) => x.name === e.target.value);
+            if (c) onChange([...fields, { column: c.name, label: humanize(c.name), input: inputFor(c), required: !!c.required }]);
+          }}
+        >
+          <option value="">Add a field…</option>
+          {left.map((c) => (
+            <option key={c.name} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function StyleTab({ b }: { b: Block }) {
+  const updateProps = useEditor((s) => s.updateProps);
+  const def = blockDef(b.type);
+  const s = styleOf(b);
+  const groups = def?.style ?? [];
+  const container = !!def?.container;
+  const disabled = !!b.locked;
+  const set = (patch: Record<string, unknown>) => {
+    const next: Record<string, unknown> = { ...s, ...patch };
+    for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "" || next[k] === false) delete next[k];
+    updateProps(b.id, { style: next, ...(b.props.surface ? { surface: undefined } : {}) });
+  };
+  if (!groups.length) return <p className="sb-hint">This block has no style options.</p>;
+  const hasStyle = Object.keys(s).length > 0;
+
+  return (
+    <div className="sb-stack" style={{ gap: 22 }}>
+      {groups.includes("text") && (
+        <section className="sb-section">
+          <h3 className="sb-section-title">{container ? "Text inside" : "Text"}</h3>
+          <FontField label="Font" value={s.font} onChange={(v) => set({ font: v })} />
+          <ColorField label="Text colour" value={s.color} onChange={(v) => set({ color: v })} />
+          {!container && (
+            <>
+              <div className="sb-row2">
+                <NumberField label="Size" unit="px" min={8} max={200} value={s.size} disabled={disabled} onChange={(v) => set({ size: v })} />
+                <label className="sb-field">
+                  <span>Weight</span>
+                  <select value={String(s.weight ?? "")} disabled={disabled} onChange={(e) => set({ weight: e.target.value ? Number(e.target.value) : undefined })}>
+                    <option value="">Auto</option>
+                    <option value="400">Regular</option>
+                    <option value="500">Medium</option>
+                    <option value="600">Semibold</option>
+                    <option value="700">Bold</option>
+                  </select>
+                </label>
+              </div>
+              <div className="sb-row2">
+                <NumberField label="Line height" min={0.8} max={3} step={0.05} value={s.lineHeight} disabled={disabled} onChange={(v) => set({ lineHeight: v })} />
+                <NumberField label="Letter spacing" unit="em" min={-0.1} max={0.5} step={0.01} value={s.letterSpacing} disabled={disabled} onChange={(v) => set({ letterSpacing: v })} />
+              </div>
+              <div style={{ display: "flex", gap: 16 }}>
+                <Toggle label="Uppercase" checked={s.transform === "uppercase"} disabled={disabled} onChange={(v) => set({ transform: v ? "uppercase" : undefined })} />
+                <Toggle label="Italic" checked={!!s.italic} disabled={disabled} onChange={(v) => set({ italic: v })} />
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      {groups.includes("box") && (
+        <section className="sb-section">
+          <h3 className="sb-section-title">{b.type === "divider" ? "Line" : "Background and border"}</h3>
+          {b.type !== "image" && b.type !== "video" && <ColorField label={b.type === "divider" ? "Line colour" : "Background"} value={s.bg} onChange={(v) => set({ bg: v })} />}
+          {b.type !== "divider" && (
+            <>
+              <div className="sb-row2">
+                <NumberField label="Corner radius" unit="px" min={0} max={200} value={s.radius} placeholder="Theme" disabled={disabled} onChange={(v) => set({ radius: v })} />
+                <NumberField label="Border" unit="px" min={0} max={20} value={s.borderWidth} placeholder="0" disabled={disabled} onChange={(v) => set({ borderWidth: v })} />
+              </div>
+              {typeof s.borderWidth === "number" && s.borderWidth > 0 && <ColorField label="Border colour" value={s.borderColor} onChange={(v) => set({ borderColor: v })} />}
+              <Segmented
+                label="Shadow"
+                value={String(s.shadow ?? "")}
+                disabled={disabled}
+                options={[
+                  { value: "", label: "None" },
+                  { value: "sm", label: "S" },
+                  { value: "md", label: "M" },
+                  { value: "lg", label: "L" },
+                ]}
+                onChange={(v) => set({ shadow: v || undefined })}
+              />
+              <NumberField label="Opacity" unit="%" min={0} max={100} step={5} value={s.opacity} placeholder="100" disabled={disabled} onChange={(v) => set({ opacity: v })} />
+            </>
+          )}
+        </section>
+      )}
+      {hasStyle && !disabled && (
+        <button className="sb-link" style={{ alignSelf: "flex-start" }} onClick={() => updateProps(b.id, { style: {}, surface: undefined })}>
+          Reset style
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LayoutTab({ b }: { b: Block }) {
+  const bp = useEditor((s) => s.breakpoint);
+  const live = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.span ?? null) : null));
+  const parent = useEditor((s) => findParent(s.page.root, b.id)?.parent ?? null);
+  const { setSpan, replaceSpan, patch, duplicateSelected, removeSelected, nudgeSelected, setBreakpoint, setCell } = useEditor.getState();
+  const locked = !!b.locked;
+  const inCells = usesCells(parent);
+  const onSquares = isCellParent(parent);
+  const liveCell = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.cell ?? null) : null));
+  const cell = onSquares && parent ? (liveCell ?? layoutCells(parent, bp).get(b.id) ?? null) : null;
+  const frame = frameFor(onSquares ? parent : null, bp);
+  const resetCell = useEditor((s) => s.resetCell);
+
+  const inherits = (k: Breakpoint) => (k === "tablet" ? b.span.tablet === undefined : k === "mobile" ? b.span.mobile === undefined : false);
+  const clearSpan = (k: "tablet" | "mobile") => {
+    const next = { ...b.span };
+    delete next[k];
+    replaceSpan(b.id, next);
+  };
+
+  return (
+    <div className="sb-stack" style={{ gap: 22 }}>
+      <label className="sb-field">
+        <span>Layer name</span>
+        <input
+          key={b.name ?? ""}
+          defaultValue={b.name ?? ""}
+          placeholder="Automatic (numbered)"
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v !== (b.name ?? "")) patch(b.id, { name: v || undefined });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+        />
+      </label>
+
+      {onSquares ? (
+        <section className="sb-section" aria-labelledby="pos-h">
+          <h3 id="pos-h" className="sb-section-title">Position on the squares</h3>
+          {cell ? (
+            <>
+              <div className="sb-row2">
+                <NumberField label="Column" min={frame.col} max={frame.col + frame.w - 1} step={1} value={cell.col} disabled={locked} onChange={(v) => v && setCell(b.id, bp, { ...cell, col: v })} />
+                <NumberField label="Row" min={1} max={300} step={1} value={cell.row} disabled={locked} onChange={(v) => v && setCell(b.id, bp, { ...cell, row: v })} />
+                <NumberField label="Width" unit="squares" min={1} max={frame.w} step={1} value={cell.w} disabled={locked} onChange={(v) => v && setCell(b.id, bp, { ...cell, w: v })} />
+                <NumberField label="Height" unit="squares" min={1} max={150} step={1} value={cell.h} disabled={locked} onChange={(v) => v && setCell(b.id, bp, { ...cell, h: v })} />
+              </div>
+              <p className="sb-hint">
+                {bp === "mobile" ? `${MOBILE_COLS} squares across on mobile.` : frame.w < CELL_COLS ? `This section covers columns ${frame.col} to ${frame.col + frame.w - 1} of ${CELL_COLS}.` : `${CELL_COLS} squares across.`} Drag the block to move it, or its corner to stretch it over more squares. Blocks never share a square.
+                {bp === "tablet" && !b.place?.tablet ? " Tablet follows desktop until you move it here." : ""}
+                {bp === "mobile" && !b.place?.mobile ? " On mobile, blocks restack on their own until you move or resize one here." : ""}
+                {bp !== "desktop" && b.place?.[bp] && !locked && (
+                  <>
+                    {" "}
+                    <button className="sb-link" onClick={() => resetCell(b.id, bp)}>
+                      {bp === "mobile" ? "Restack automatically" : "Follow desktop"}
+                    </button>
+                  </>
+                )}
+              </p>
+            </>
+          ) : null}
+        </section>
+      ) : (
+      <section className="sb-section" aria-labelledby="span-h">
+        <h3 id="span-h" className="sb-section-title">Width (columns of 12)</h3>
+        {inCells ? (
+          <p className="sb-hint">This block is inside a Grid, so it fills one cell. Change the column count on the Grid.</p>
+        ) : (
+          <>
+            {BPS.map(({ bp: k, label }) => {
+              const n = k === bp && live !== null ? live : spanAt(b, k);
+              return (
+                <div key={k} className="sb-span-row" data-current={k === bp || undefined}>
+                  <button className="sb-span-label" onClick={() => setBreakpoint(k)} aria-label={`Show ${label} preview`}>
+                    {label}
+                  </button>
+                  <div className="sb-span-cells" role="group" aria-label={`${label} span`}>
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <button
+                        key={i}
+                        className="sb-span-cell"
+                        data-on={i < n || undefined}
+                        data-inherit={inherits(k) || undefined}
+                        disabled={locked}
+                        aria-label={`${label} span ${i + 1}`}
+                        aria-pressed={i + 1 === n}
+                        onClick={() => setSpan(b.id, k, i + 1)}
+                      />
+                    ))}
+                  </div>
+                  <span className="sb-span-n">{n}</span>
+                </div>
+              );
+            })}
+            <p className="sb-hint">
+              {b.span.tablet === undefined && b.span.mobile === undefined ? (
+                "Lighter cells follow the size above them: tablet copies desktop, mobile is full width."
+              ) : (
+                <>
+                  {b.span.tablet !== undefined && !locked && (
+                    <button className="sb-link" onClick={() => clearSpan("tablet")}>Reset tablet</button>
+                  )}
+                  {b.span.mobile !== undefined && !locked && (
+                    <button className="sb-link" onClick={() => clearSpan("mobile")}>Reset mobile</button>
+                  )}
+                </>
+              )}
+            </p>
+          </>
+        )}
+      </section>
+      )}
+
+      <ReuseSection key={b.id} b={b} />
+
+      <section className="sb-section" aria-labelledby="arrange-h">
+        <h3 id="arrange-h" className="sb-section-title">Arrange</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <button className="sb-btn" disabled={locked} onClick={() => nudgeSelected(-1)}>{onSquares ? "Up one row" : "Move up"}</button>
+          <button className="sb-btn" disabled={locked} onClick={() => nudgeSelected(1)}>{onSquares ? "Down one row" : "Move down"}</button>
+          <button className="sb-btn" disabled={locked} onClick={duplicateSelected}>Duplicate</button>
+          <button className="sb-btn sb-btn--danger" disabled={locked} onClick={removeSelected}>Delete</button>
+        </div>
+        <Toggle label="Lock block" hint="Stops moving, resizing and editing" checked={locked} onChange={(v) => patch(b.id, { locked: v || undefined })} />
+        <Toggle label="Hide in editor" checked={!!b.hidden} onChange={(v) => patch(b.id, { hidden: v || undefined })} />
+      </section>
+    </div>
+  );
+}
+
+/** Save the block as a preset, make it reusable, or manage a reusable copy. */
+function ReuseSection({ b }: { b: Block }) {
+  const label = useEditor((s) => labelsFor(s.page.root).get(b.id) ?? b.type);
+  const copies = useEditor((s) => (b.component ? flatten(s.page.root).filter((x) => x.component === b.component).length : 0));
+  const saved = useProject((s) => (b.component ? s.project.components.find((c) => c.id === b.component) : undefined));
+  const { saveBlock, updateComponent, addVariant, removeVariant } = useProject.getState();
+  const { patch, syncComponent, setVariant } = useEditor.getState();
+  const [name, setName] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const nameOr = () => name.trim() || label;
+
+  if (b.component) {
+    return (
+      <section className="sb-section" aria-labelledby="reuse-h">
+        <h3 id="reuse-h" className="sb-section-title">Reusable block</h3>
+        {saved ? (
+          <>
+            <p className="sb-hint">
+              <strong style={{ color: "var(--ink)" }}>{saved.name}</strong> · {copies} {copies === 1 ? "copy" : "copies"} on this page. Edit this copy, then update the
+              others to match, on every page. Each copy keeps its own position.
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <button
+                className="sb-btn sb-btn--primary"
+                onClick={() => {
+                  const cur = useProject.getState().project.components.find((c) => c.id === saved.id);
+                  if (!cur) return;
+                  // The page first (one undo step), then the definition other pages read.
+                  const next = updateComponent(saved.id, b);
+                  if (next) syncComponent(b.id, next);
+                  setDone("Updated. Copies on other pages change when they open, and in the next export.");
+                }}
+              >
+                Update all copies
+              </button>
+              <button className="sb-btn" onClick={() => patch(b.id, { component: undefined, componentRev: undefined, variant: undefined })}>
+                Detach
+              </button>
+            </div>
+            <label className="sb-field">
+              <span>Variant</span>
+              <select value={saved.variants.some((v) => v.id === b.variant) ? b.variant : ""} disabled={!!b.locked} onChange={(e) => setVariant(b.id, saved, e.target.value || undefined)}>
+                <option value="">Default</option>
+                {saved.variants.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="sb-inline-form">
+              <input className="sb-input" aria-label="New variant name" placeholder="e.g. Dark" value={name} onChange={(e) => setName(e.target.value)} />
+              <button
+                className="sb-btn"
+                disabled={!name.trim()}
+                title="Keeps this copy's current look as another choice"
+                onClick={() => {
+                  const made = addVariant(saved.id, name.trim(), b);
+                  if (!made) return;
+                  setVariant(b.id, made.saved, made.variant);
+                  setDone(`“${name.trim()}” added. Any copy can switch to it.`);
+                  setName("");
+                }}
+              >
+                Add variant
+              </button>
+            </div>
+            {saved.variants.some((v) => v.id === b.variant) && (
+              <button
+                className="sb-link"
+                style={{ alignSelf: "flex-start" }}
+                onClick={() => {
+                  const v = saved.variants.find((x) => x.id === b.variant)!;
+                  if (confirm(`Delete the “${v.name}” variant? Copies using it go back to the default look.`)) removeVariant(saved.id, v.id);
+                }}
+              >
+                Delete this variant
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="sb-hint">Its saved definition was deleted, so this copy is no longer linked to anything.</p>
+            <button className="sb-btn" onClick={() => patch(b.id, { component: undefined, componentRev: undefined, variant: undefined })}>
+              Detach
+            </button>
+          </>
+        )}
+        {done && (
+          <p className="sb-hint" role="status">
+            {done}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="sb-section" aria-labelledby="reuse-h">
+      <h3 id="reuse-h" className="sb-section-title">Reuse</h3>
+      <label className="sb-field">
+        <span>Name</span>
+        <input value={name} placeholder={label} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <button
+          className="sb-btn"
+          title="A starting point in the library. Copies are independent."
+          onClick={() => {
+            saveBlock("presets", nameOr(), b);
+            setDone(`Saved “${nameOr()}” as a preset in Add → Saved.`);
+            setName("");
+          }}
+        >
+          Save as preset
+        </button>
+        <button
+          className="sb-btn"
+          title="Copies stay linked: change one, then update them all."
+          onClick={() => {
+            const id = saveBlock("components", nameOr(), b);
+            patch(b.id, { component: id, componentRev: 1 });
+            setDone(`“${nameOr()}” is now reusable. Add copies from Add → Saved.`);
+            setName("");
+          }}
+        >
+          Make reusable
+        </button>
+      </div>
+      {done && (
+        <p className="sb-hint" role="status">
+          {done}
+        </p>
+      )}
+    </section>
+  );
+}

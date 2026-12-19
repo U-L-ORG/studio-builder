@@ -1,0 +1,288 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useDroppable } from "@dnd-kit/core";
+import type { Block, Breakpoint } from "@/lib/schema";
+import { googleFontsHref, themeVars } from "@/lib/theme";
+import { useEditor } from "@/store/editor";
+import { useProject } from "@/store/project";
+import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
+import { colsOf, pageBands, type Frame } from "@/lib/cells";
+import { pageGridStyle, sectionGrid } from "@/lib/styles";
+import { useCloud } from "@/components/cloud/context";
+import { stagesIn } from "@/lib/motion/dom";
+import { play } from "@/lib/motion/player";
+import { useUi } from "@/store/ui";
+import { Icon } from "./icons";
+import { usePages } from "@/store/pages";
+import { PresenceLayer } from "@/components/cloud/PresenceLayer";
+import { matchRoute } from "@/lib/data/app";
+import { RowNotice, RowProvider, RowTag } from "./RowContext";
+
+export const DEVICE_WIDTH: Record<Breakpoint, number> = { desktop: 1440, tablet: 820, mobile: 390 };
+export const DEVICE_NAME: Record<Breakpoint, string> = { desktop: "Desktop", tablet: "Tablet", mobile: "Mobile" };
+// No page margin: sections run edge to edge, so a built site has no white band around it.
+const SIDE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile: 0 };
+
+/** Page frame at the device's real width, zoomed down to fit the canvas area. */
+export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
+  const root = useEditor((s) => s.page.root);
+  const bp = useEditor((s) => s.breakpoint);
+  const preview = useEditor((s) => s.preview);
+  const select = useEditor((s) => s.select);
+  const loaded = useEditor((s) => s.loaded);
+  const readOnly = useEditor((s) => s.readOnly);
+  const theme = useProject((s) => s.project.theme);
+  const area = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const cloud = useCloud();
+  const chosen = useUi((s) => s.zoom);
+  const [zoom, setZoom] = useState(1);
+  const [areaH, setAreaH] = useState(800);
+  const drop = useDroppable({ id: `drop:${root.id}`, data: { blockId: root.id, zone: "canvas" } });
+
+  const width = DEVICE_WIDTH[bp];
+  // In the editor the squares carry on below the last section, so the whole canvas is one grid.
+  const showFiller = !preview && !readOnly && loaded;
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const fit = () => {
+      const z = (!preview && chosen) || Math.min(1, (el.clientWidth - 48) / width);
+      const rounded = Math.max(0.2, Math.floor(z * 100) / 100);
+      setZoom(rounded);
+      setAreaH(el.clientHeight);
+      onZoom(rounded);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width, onZoom, chosen, preview]);
+
+  const fontsHref = useMemo(() => googleFontsHref([theme.headingFont, theme.bodyFont, ...fontsInTree(root)]), [theme.headingFont, theme.bodyFont, root]);
+
+  // Preview plays the page's animations as the site does. Before paint, so nothing flashes first.
+  useLayoutEffect(() => {
+    if (preview && area.current) return play(stagesIn(area.current, root), area.current);
+  }, [preview, root, bp]);
+
+  // Selection box: drag on empty squares or the canvas around the page (or hold Shift and drag anywhere).
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const marqueeDone = useRef(false);
+  const startMarquee = (e: React.PointerEvent) => {
+    if (preview || readOnly || e.button !== 0 || !e.isPrimary) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("button, a, input, textarea, select, label, [contenteditable], [data-editing], .sb-frame-head, .sb-edge")) return;
+    const onBlock = !!t.closest("[data-block-id]") && !t.closest("[data-filler], [data-gap-filler]");
+    if (onBlock && !e.shiftKey) return;
+    const additive = e.shiftKey;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let moved = false;
+    const onMove = (m: PointerEvent) => {
+      if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+      moved = true;
+      setMarquee({ x0, y0, x1: m.clientX, y1: m.clientY });
+    };
+    const onUp = (u: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setMarquee(null);
+      if (!moved) return;
+      marqueeDone.current = true;
+      const box = { l: Math.min(x0, u.clientX), r: Math.max(x0, u.clientX), t: Math.min(y0, u.clientY), b: Math.max(y0, u.clientY) };
+      const hit = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.right > box.l && r.left < box.r && r.bottom > box.t && r.top < box.b;
+      };
+      const page = area.current;
+      if (!page) return;
+      // Blocks on squares first; a box that touches none selects the sections it touches.
+      const blocks = [...page.querySelectorAll("[data-block-id][data-on-squares]")].filter(hit);
+      const picked = (blocks.length ? blocks : [...page.querySelectorAll("[data-block-id][data-section]")].filter(hit)).map((el) => (el as HTMLElement).dataset.blockId!);
+      useEditor.getState().selectMany(picked, additive);
+      // A click may not follow (the pointer ended over another element); don't let a later one be swallowed.
+      setTimeout(() => (marqueeDone.current = false), 0);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const margin = SIDE_MARGIN[bp];
+  const frame: CSSProperties = {
+    width,
+    zoom,
+    minHeight: Math.max(0, (areaH - (preview ? 0 : 56)) / zoom),
+    display: "flex",
+    flexDirection: "column",
+    background: "var(--site-background)",
+    color: "var(--site-text)",
+    fontFamily: "var(--site-font-body)",
+    fontSize: "var(--site-base)",
+    borderRadius: 0,
+    boxShadow: "var(--shadow-frame)",
+    position: "relative",
+    // Form controls look like the exported site's, whatever theme the editor uses.
+    colorScheme: "light",
+    overflowX: "clip",
+    ...(themeVars(theme) as CSSProperties),
+    ["--page-margin" as string]: `${margin}px`,
+    ["--canvas-zoom" as string]: zoom,
+  };
+
+  return (
+    <RowProvider>
+    <div
+      ref={area}
+      className="sb-canvas"
+      onClick={() => select(null)}
+      onPointerDown={(e) => startMarquee(e)}
+      onClickCapture={(e) => {
+        // The click that ends a selection box doesn't also clear the selection.
+        if (marqueeDone.current) {
+          marqueeDone.current = false;
+          e.stopPropagation();
+          return;
+        }
+        // Links in preview: pages of this project open here, others in a new tab, so the builder stays open.
+        const a = preview ? (e.target as HTMLElement).closest("a") : null;
+        if (!a) return;
+        e.preventDefault();
+        const href = a.getAttribute("href") ?? "";
+        const path = href.replace(/[?#].*$/, "");
+        const list = usePages.getState().list;
+        // A fixed address first, then a detail page (/clients/:id), which then shows that row.
+        const page = list.find((p) => p.route === path) ?? list.find((p) => matchRoute(p.route, path) !== null);
+        if (page) {
+          const value = matchRoute(page.route, path);
+          if (value !== null && page.route !== path) useUi.getState().setRowParam(page.id, value);
+          void usePages.getState().open(page.id);
+        }
+        else if (/^(https?:)?\/\//i.test(href)) window.open(a.href, "_blank", "noopener");
+      }}
+      style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", display: "flex", padding: preview ? "0 24px" : "20px 24px 72px", boxSizing: "border-box" }}
+    >
+      {fontsHref && <link rel="stylesheet" href={fontsHref} precedence="default" />}
+      {marquee && (
+        <div
+          aria-hidden="true"
+          className="sb-marquee"
+          style={{ left: Math.min(marquee.x0, marquee.x1), top: Math.min(marquee.y0, marquee.y1), width: Math.abs(marquee.x1 - marquee.x0), height: Math.abs(marquee.y1 - marquee.y0) }}
+        />
+      )}
+      <div className="sb-frame">
+      {!preview && (
+        <div className="sb-frame-head">
+          <button aria-label="Preview this page" title="Preview this page" onClick={() => useEditor.getState().setPreview(true)}>
+            <Icon name="play" size={12} />
+          </button>
+          <strong>{DEVICE_NAME[bp]}</strong>
+          <span>{width}</span>
+          <RowTag />
+        </div>
+      )}
+      <div ref={frameRef} style={frame} aria-label={`Page, ${bp} ${width} px`} role="region">
+        <div
+          ref={preview ? undefined : drop.setNodeRef}
+          data-children-of={root.id}
+          data-page-root
+          style={{ position: "relative", padding: `0 ${margin}px`, ...pageGridStyle(), alignContent: "start", flex: 1, boxSizing: "border-box", containerType: "inline-size" }}
+        >
+          <RowNotice editable={!preview} />
+          {preview
+            ? root.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={root} />)
+            : withGaps(root, bp, showFiller)}
+          {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
+          {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
+          {!loaded && <LoadingPage />}
+        </div>
+        {cloud && <PresenceLayer frame={frameRef} zoom={zoom} />}
+      </div>
+      </div>
+    </div>
+    </RowProvider>
+  );
+}
+
+/**
+ * The page's sections, with squares in the free columns beside narrowed ones. A block dropped on
+ * those squares becomes a section of its own there (see dnd.ts). Sections that share a row show
+ * squares down to the tallest one's height.
+ */
+function withGaps(root: Block, bp: Breakpoint, squares: boolean): ReactNode[] {
+  const bands = pageBands(root, bp);
+  const rowsOf = new Map<string, number>();
+  const gapsAt = new Map<number, { frame: Frame; rows: number }[]>();
+  for (const band of bands) {
+    if (band.members.length > 1 || band.gaps.length) for (const m of band.members) rowsOf.set(m.id, band.rows);
+    for (const g of band.gaps) gapsAt.set(g.index, [...(gapsAt.get(g.index) ?? []), { frame: g.frame, rows: band.rows }]);
+  }
+  const gaps = (i: number) =>
+    squares ? (gapsAt.get(i) ?? []).map((g) => <GapSquares key={`gap:${i}:${g.frame.col}`} index={i} frame={g.frame} rows={g.rows} />) : [];
+  const out: ReactNode[] = [];
+  root.children.forEach((c, i) => {
+    out.push(...gaps(i));
+    out.push(<EditBlock key={c.id} block={c} parent={root} bp={bp} bandRows={rowsOf.get(c.id) ?? 0} />);
+  });
+  out.push(...gaps(root.children.length));
+  return out;
+}
+
+/** Free squares beside a narrowed section, in the page row it sits in. */
+function GapSquares({ index, frame, rows }: { index: number; frame: Frame; rows: number }) {
+  return (
+    <div data-gap-filler data-gap-index={index} data-gap-col={frame.col} data-gap-w={frame.w} data-gap-rows={rows} aria-hidden="true" style={{ gridColumn: `${frame.col} / span ${frame.w}`, alignSelf: "stretch", minWidth: 0, overflowX: "clip" }}>
+      <div className="sb-section-grid" style={sectionGrid(rows, "desktop", frame)}>
+        <CellGuides rows={rows} frame={frame} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Squares below the last section, filling the rest of the canvas. A block dropped here
+ * gets a new section of its own, placed on the square it was dropped on (see dnd.ts).
+ */
+function FillerSquares({ rows, bp }: { rows: number; bp: Breakpoint }) {
+  return (
+    <div data-filler aria-hidden="true" style={{ gridColumn: "1 / -1", containerType: "inline-size" }}>
+      <div className="sb-section-grid" style={sectionGrid(rows, bp)}>
+        <CellGuides rows={rows} frame={{ col: 1, w: colsOf(bp) }} />
+      </div>
+    </div>
+  );
+}
+
+/** What to do next depends on who is looking: editors add blocks, viewers and Preview just see it's blank. */
+function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly: boolean; overlay?: boolean }) {
+  const hint = preview
+    ? "Nothing to preview yet. Leave Preview and add a section or block."
+    : readOnly
+      ? "Nothing has been added to this page yet."
+      : "Drag a section or block here, or double-click one in the library.";
+  return (
+    <div
+      style={
+        overlay
+          ? // Over the squares, so they still start at the top of the page.
+            { position: "absolute", top: 96, left: 0, right: 0, zIndex: 3, display: "flex", justifyContent: "center", pointerEvents: "none" }
+          : { gridColumn: "1 / -1", marginTop: 96, display: "flex", justifyContent: "center" }
+      }
+    >
+      <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--site-background)" }}>
+        <strong style={{ fontSize: 22, color: "var(--site-text)" }}>This page is empty</strong>
+        <span style={{ fontSize: 16, color: "var(--site-muted)" }}>{hint}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Before the saved page is read, so an empty frame isn't mistaken for an empty page. */
+function LoadingPage() {
+  return (
+    <div role="status" aria-live="polite" style={{ gridColumn: "1 / -1", marginTop: 96, textAlign: "center", fontSize: 16, color: "var(--site-muted)", fontFamily: "Inter, system-ui, sans-serif" }}>
+      Opening page…
+    </div>
+  );
+}

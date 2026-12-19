@@ -1,0 +1,202 @@
+"use client";
+
+import { useState } from "react";
+import { useEditor } from "@/store/editor";
+import { useProject } from "@/store/project";
+import { Icon } from "./icons";
+import Link from "next/link";
+import { useCloud } from "@/components/cloud/context";
+import { ShareDialog } from "@/components/cloud/ShareDialog";
+import { Avatar } from "@/components/cloud/CommentsPanel";
+import { ROLE_LABELS, canEdit } from "@/lib/cloud/config";
+import { useLive } from "@/lib/cloud/live";
+import { pageName } from "@/lib/pages";
+import { usePages } from "@/store/pages";
+import { useUi, type Panel } from "@/store/ui";
+
+/** A panel the editor can open. `place`: a tab above the left panel, or a button on that side of the top bar. */
+export type PanelDef = { id: Panel; label: string; icon: string; place: "tab" | "left" | "right" };
+
+/** Open a panel from the top bar; press again to go back to the layers. */
+function PanelButtons({ panels, panel }: { panels: PanelDef[]; panel: Panel }) {
+  const setPanel = useUi((s) => s.setPanel);
+  if (!panels.length) return null;
+  return (
+    <div className="sb-panel-buttons" role="group" aria-label="Panels">
+      {panels.map((p) => (
+        <button key={p.id} className="sb-icon-btn" aria-label={p.label} title={p.label} aria-pressed={panel === p.id} onClick={() => setPanel(panel === p.id ? "layers" : p.id)}>
+          <Icon name={p.icon} size={17} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function EnvSwitch() {
+  const env = useProject((s) => s.project.data.env);
+  return (
+    <div className="sb-segment" role="group" aria-label="Database shown in the builder">
+      {(["dev", "prod"] as const).map((e) => (
+        <button key={e} aria-pressed={env === e} onClick={() => useProject.getState().setEnv(e)}>
+          {e === "dev" ? "Dev" : "Prod"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) {
+  const saveState = useEditor((s) => s.saveState);
+  const preview = useEditor((s) => s.preview);
+  const { setPreview } = useEditor.getState();
+  const projectName = useProject((s) => s.project.settings.name);
+  const projectSaveError = useProject((s) => s.saveError);
+  const [exporting, setExporting] = useState(false);
+  const cloud = useCloud();
+  const [sharing, setSharing] = useState(false);
+  const editable = !cloud || canEdit(cloud.role);
+  const mode = useUi((s) => s.mode);
+  const setMode = useUi((s) => s.setMode);
+  const [exportNote, setExportNote] = useState<{ text: string; warnings: string[]; error?: boolean } | null>(null);
+
+  const runExport = async () => {
+    setExporting(true);
+    setExportNote(null);
+    try {
+      // Loaded on demand: the compiler isn't needed until someone exports.
+      const { exportSite } = await import("@/lib/export/download");
+      const { pages, warnings: unread } = await usePages.getState().loadAll();
+      const { fileName, warnings: left } = await exportSite(pages, useProject.getState().project);
+      const warnings = [...unread, ...left];
+      setExportNote({ text: `Downloaded ${fileName}. Unzip it, then run npm install and npm run dev.`, warnings });
+    } catch (e) {
+      setExportNote({ text: `Export failed: ${(e as Error).message}`, warnings: [], error: true });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const save = {
+    idle: { text: "Not saved yet", cls: "" },
+    saving: { text: "Saving…", cls: "" },
+    saved: { text: "Saved", cls: "sb-pill--ok" },
+    error: { text: "Couldn't save", cls: "sb-pill--danger" },
+  }[projectSaveError ? "error" : saveState];
+
+  return (
+    <header className="sb-topbar">
+      <div className="sb-topbar-start">
+        {cloud ? (
+          <Link href="/projects" className="sb-icon-btn" aria-label="All projects" title="All projects">
+            <Icon name="back" size={18} />
+          </Link>
+        ) : null}
+        <div className="sb-logo" aria-hidden="true">SB</div>
+        {editable && !preview && (
+          <div className="sb-segment" role="group" aria-label="Workspace">
+            {(["site", "motion", "app"] as const).map((m) => (
+              <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                {{ site: "Design", motion: "Motion", app: "App" }[m]}
+              </button>
+            ))}
+          </div>
+        )}
+        {!preview && <PanelButtons panels={panels.filter((p) => p.place === "left")} panel={panel} />}
+      </div>
+      <nav aria-label="Breadcrumb" className="sb-breadcrumb">
+        <span className="sb-crumb">{projectName}</span>
+        <span aria-hidden="true">/</span>
+        <PageSwitch />
+        {cloud && !canEdit(cloud.role) ? (
+          <span className="sb-pill" title="Ask the owner for edit access">{ROLE_LABELS[cloud.role]}</span>
+        ) : (
+          <span className={`sb-pill ${save.cls}`} role="status" aria-live="polite">
+            {save.text}
+          </span>
+        )}
+      </nav>
+      <div className="sb-topbar-end">
+        {editable && !preview && mode === "app" && <EnvSwitch />}
+        {!preview && <PanelButtons panels={panels.filter((p) => p.place === "right")} panel={panel} />}
+        {cloud && <Presence />}
+        {cloud && (
+          <button className="sb-btn" onClick={() => setSharing(true)}>
+            Share
+          </button>
+        )}
+        {sharing && <ShareDialog onClose={() => setSharing(false)} />}
+        {preview ? (
+          <button className="sb-btn" onClick={() => setPreview(false)}>
+            Back to editing
+          </button>
+        ) : (
+          <button className="sb-icon-btn" aria-label="Preview" title="Preview" onClick={() => setPreview(true)}>
+            <Icon name="play" size={14} />
+          </button>
+        )}
+        <button className="sb-btn sb-btn--primary" onClick={runExport} disabled={exporting} title="Download the site as a Next.js project">
+          {exporting ? "Exporting…" : "Export"}
+        </button>
+      </div>
+      {exportNote && (
+        <div className="sb-toast" role={exportNote.error ? "alert" : "status"} data-error={exportNote.error || undefined}>
+          <div>
+            <p>{exportNote.text}</p>
+            {exportNote.warnings.length > 0 && (
+              <ul>
+                {exportNote.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button className="sb-icon-btn sb-icon-btn--sm" aria-label="Dismiss" onClick={() => setExportNote(null)}>
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** The open page; choose another to switch. */
+function PageSwitch() {
+  const pages = usePages((s) => s.list);
+  const busy = usePages((s) => s.busy);
+  const page = useEditor((s) => s.page);
+  return (
+    <select className="sb-page-switch" aria-label="Page" value={page.id} disabled={busy} onChange={(e) => void usePages.getState().open(e.target.value)}>
+      {!pages.some((p) => p.id === page.id) && <option value={page.id}>{pageName(page)}</option>}
+      {pages.map((p) => (
+        <option key={p.id} value={p.id}>
+          {pageName(p)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Who else has this project open, and whether live editing is connected. */
+function Presence() {
+  const peers = useLive((s) => s.peers);
+  const status = useLive((s) => s.status);
+  // One avatar per person, even with several tabs open.
+  const people = [...new Map(peers.map((p) => [p.userId, p])).values()];
+  const label = {
+    off: "Not connected",
+    connecting: "Connecting…",
+    live: people.length ? "Live" : "Live: only you here",
+    offline: "Live editing is off: changes still save, but others won't see them until they reload",
+  }[status];
+  return (
+    <div className="sb-presence" role="group" aria-label="People here">
+      <span className="sb-live-dot" data-status={status} title={label} role="img" aria-label={label} />
+      {people.slice(0, 4).map((p) => (
+        <span key={p.userId} title={`${p.name} (${ROLE_LABELS[p.role].toLowerCase()})`} className="sb-presence-face">
+          <Avatar name={p.name} id={p.userId} size={26} />
+        </span>
+      ))}
+      {people.length > 4 && <span className="sb-pill">+{people.length - 4}</span>}
+    </div>
+  );
+}

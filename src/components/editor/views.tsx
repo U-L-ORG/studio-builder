@@ -1,0 +1,372 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { uploadAsset, useMediaSrc } from "@/lib/assets";
+import { FIELD_TYPES, FIELD_TYPE_LABELS, slugify, type CmsCollection, type CmsField, type CmsItem, type FieldType } from "@/lib/project";
+import { useEditor } from "@/store/editor";
+import { useProject } from "@/store/project";
+import { MediaField } from "./controls";
+import { Icon } from "./icons";
+
+/** CMS: collections, their fields and items. Collection list blocks read from here. */
+export function CmsView() {
+  const collections = useProject((s) => s.project.collections);
+  const addCollection = useProject((s) => s.addCollection);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const active = collections.find((c) => c.id === activeId) ?? collections[0] ?? null;
+
+  return (
+    <div className="sb-view">
+      <aside className="sb-view-side">
+        <h2 className="sb-panel-title">Collections</h2>
+        <ul className="sb-view-list">
+          {collections.map((c) => (
+            <li key={c.id}>
+              <button aria-current={active?.id === c.id || undefined} onClick={() => setActiveId(c.id)}>
+                <Icon name="cms" size={16} />
+                <span>{c.name}</span>
+                <span className="sb-count">{c.items.length}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="sb-stack"
+          style={{ gap: 8 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = name.trim();
+            if (!n) return;
+            setActiveId(addCollection(n));
+            setName("");
+          }}
+        >
+          <label className="sb-field">
+            <span>New collection</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Blog posts, Services" />
+          </label>
+          <button className="sb-btn" type="submit" disabled={!name.trim()}>
+            <Icon name="plus" size={14} /> Create collection
+          </button>
+        </form>
+      </aside>
+      <section className="sb-view-main">
+        {active ? (
+          <CollectionEditor key={active.id} col={active} />
+        ) : (
+          <div className="sb-view-empty">
+            <Icon name="cms" size={32} />
+            <h2>No collections yet</h2>
+            <p>Collections hold repeatable content such as blog posts, services or team members. Create one on the left, add items, then show them on a page with the Collection list block.</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function CollectionEditor({ col }: { col: CmsCollection }) {
+  const { updateCollection, removeCollection, addField, updateField, removeField, addItem, updateItem, removeItem } = useProject.getState();
+  const [fieldName, setFieldName] = useState("");
+  const [fieldType, setFieldType] = useState<FieldType>("text");
+
+  return (
+    <div className="sb-stack" style={{ gap: 24 }}>
+      <header className="sb-view-head">
+        <div className="sb-stack" style={{ gap: 4, flex: 1 }}>
+          <input
+            key={col.name}
+            className="sb-title-input"
+            aria-label="Collection name"
+            defaultValue={col.name}
+            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== col.name && updateCollection(col.id, { name: e.target.value.trim() })}
+          />
+          <span className="sb-hint">
+            Slug <code>{col.slug}</code> · {col.items.filter((i) => i.status === "published").length} published, {col.items.filter((i) => i.status === "draft").length} drafts
+          </span>
+        </div>
+        <button
+          className="sb-btn sb-btn--danger"
+          onClick={() => {
+            if (confirm(`Delete the “${col.name}” collection and its ${col.items.length} items? This can't be undone.`)) removeCollection(col.id);
+          }}
+        >
+          Delete collection
+        </button>
+      </header>
+
+      <section className="sb-section">
+        <h3 className="sb-section-title">Fields</h3>
+        <div className="sb-field-chips">
+          {col.fields.map((f) => (
+            <FieldChip key={f.id} field={f} onRename={(n) => updateField(col.id, f.id, { name: n })} onRemove={() => removeField(col.id, f.id)} />
+          ))}
+        </div>
+        <form
+          className="sb-inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!fieldName.trim()) return;
+            addField(col.id, { name: fieldName.trim(), type: fieldType });
+            setFieldName("");
+          }}
+        >
+          <input className="sb-input" aria-label="Field name" placeholder="Field name" value={fieldName} onChange={(e) => setFieldName(e.target.value)} />
+          <select className="sb-input" aria-label="Field type" value={fieldType} onChange={(e) => setFieldType(e.target.value as FieldType)}>
+            {FIELD_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {FIELD_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <button className="sb-btn" type="submit" disabled={!fieldName.trim()}>
+            Add field
+          </button>
+        </form>
+      </section>
+
+      <section className="sb-section">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h3 className="sb-section-title">Items</h3>
+          <button className="sb-btn sb-btn--primary" onClick={() => addItem(col.id)}>
+            <Icon name="plus" size={14} /> New item
+          </button>
+        </div>
+        {col.items.length === 0 ? (
+          <p className="sb-hint">No items yet. New items start as drafts; publish them to show them to visitors.</p>
+        ) : (
+          <div className="sb-table-wrap">
+            <table className="sb-table">
+              <thead>
+                <tr>
+                  {col.fields.map((f) => (
+                    <th key={f.id} scope="col">
+                      {f.name}
+                    </th>
+                  ))}
+                  <th scope="col">Status</th>
+                  <th scope="col">
+                    <span className="sb-visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {col.items.map((it) => (
+                  <tr key={it.id}>
+                    {col.fields.map((f) => (
+                      <td key={f.id}>
+                        <Cell field={f} item={it} onChange={(v) => updateItem(col.id, it.id, { data: { [f.id]: v } })} />
+                      </td>
+                    ))}
+                    <td>
+                      <select
+                        className="sb-input"
+                        aria-label="Status"
+                        value={it.status}
+                        data-status={it.status}
+                        onChange={(e) => updateItem(col.id, it.id, { status: e.target.value as CmsItem["status"] })}
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                      </select>
+                    </td>
+                    <td>
+                      <button
+                        className="sb-icon-btn sb-icon-btn--sm"
+                        aria-label="Delete item"
+                        onClick={() => {
+                          if (confirm("Delete this item? This can't be undone.")) removeItem(col.id, it.id);
+                        }}
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function FieldChip({ field: f, onRename, onRemove }: { field: CmsField; onRename: (n: string) => void; onRemove: () => void }) {
+  return (
+    <span className="sb-field-chip">
+      <input
+        key={f.name}
+        aria-label={`${f.name} field name`}
+        defaultValue={f.name}
+        size={Math.max(4, f.name.length)}
+        onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== f.name && onRename(e.target.value.trim())}
+      />
+      <small>{FIELD_TYPE_LABELS[f.type]}</small>
+      <button
+        className="sb-icon-btn sb-icon-btn--sm"
+        aria-label={`Remove ${f.name} field`}
+        onClick={() => {
+          if (confirm(`Remove the “${f.name}” field? Its values are deleted from every item.`)) onRemove();
+        }}
+      >
+        <Icon name="x" size={12} />
+      </button>
+    </span>
+  );
+}
+
+function Cell({ field: f, item, onChange }: { field: CmsField; item: CmsItem; onChange: (v: unknown) => void }) {
+  const v = item.data[f.id];
+  const label = f.name;
+  switch (f.type) {
+    case "toggle":
+      return <input type="checkbox" aria-label={label} checked={!!v} onChange={(e) => onChange(e.target.checked)} />;
+    case "image":
+      return <ImageCell value={v} label={label} onChange={onChange} />;
+    case "number":
+      return (
+        <input
+          key={String(v ?? "")}
+          className="sb-input"
+          type="number"
+          aria-label={label}
+          defaultValue={typeof v === "number" ? v : ""}
+          onBlur={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+        />
+      );
+    case "textarea":
+      return <textarea key={String(v ?? "")} className="sb-input" rows={2} aria-label={label} defaultValue={typeof v === "string" ? v : ""} onBlur={(e) => e.target.value !== v && onChange(e.target.value)} />;
+    default:
+      return (
+        <input
+          key={String(v ?? "")}
+          className="sb-input"
+          type={f.type === "date" ? "date" : f.type === "url" ? "url" : "text"}
+          aria-label={label}
+          defaultValue={typeof v === "string" ? v : ""}
+          onBlur={(e) => e.target.value !== (v ?? "") && onChange(e.target.value)}
+        />
+      );
+  }
+}
+
+function ImageCell({ value, label, onChange }: { value: unknown; label: string; onChange: (v: string) => void }) {
+  const { url } = useMediaSrc(value);
+  const input = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div className="sb-image-cell">
+      <button className="sb-media-pick" aria-label={`${label}: upload image`} title="Upload image" onClick={() => input.current?.click()}>
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt="" />
+        ) : (
+          <Icon name="upload" size={16} />
+        )}
+      </button>
+      <input
+        key={typeof value === "string" && !value.startsWith("asset:") ? value : ""}
+        className="sb-input"
+        aria-label={`${label} URL`}
+        placeholder="or image URL"
+        defaultValue={typeof value === "string" && !value.startsWith("asset:") ? value : ""}
+        onBlur={(e) => e.target.value.trim() && onChange(e.target.value.trim())}
+      />
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            setErr(null);
+            onChange(await uploadAsset(f));
+          } catch (x) {
+            setErr((x as Error).message);
+          }
+        }}
+      />
+      {err && <small className="sb-error">{err}</small>}
+    </div>
+  );
+}
+
+/** Project settings: name, SEO basics, favicon, and a local reset. */
+export function SettingsView() {
+  const settings = useProject((s) => s.project.settings);
+  const updateSettings = useProject((s) => s.updateSettings);
+  const resetProject = useProject((s) => s.reset);
+  const text = (key: "name" | "siteTitle" | "description", label: string, hint?: string, long?: boolean) => {
+    const v = settings[key];
+    const common = {
+      defaultValue: v,
+      onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => e.target.value !== v && updateSettings({ [key]: e.target.value }),
+    };
+    return (
+      <label className="sb-field">
+        <span>{label}</span>
+        {long ? <textarea key={v} rows={3} maxLength={300} {...common} /> : <input key={v} {...common} />}
+        {hint && <small className="sb-hint">{hint}</small>}
+      </label>
+    );
+  };
+
+  return (
+    <div className="sb-view">
+      <section className="sb-view-main sb-view-main--narrow">
+        <div className="sb-stack" style={{ gap: 28 }}>
+          <header className="sb-view-head">
+            <h2 className="sb-title" style={{ fontSize: 22 }}>Project settings</h2>
+          </header>
+          <section className="sb-section">
+            <h3 className="sb-section-title">General</h3>
+            {text("name", "Project name", "Shown in the editor and the project list.")}
+            <label className="sb-field">
+              <span>Site language</span>
+              <select value={settings.language} onChange={(e) => updateSettings({ language: e.target.value })}>
+                <option value="en">English</option>
+                <option value="sr">Serbian (Latin)</option>
+                <option value="sr-Cyrl">Serbian (Cyrillic)</option>
+                <option value="de">German</option>
+                <option value="fr">French</option>
+                <option value="es">Spanish</option>
+                <option value="it">Italian</option>
+              </select>
+            </label>
+          </section>
+          <section className="sb-section">
+            <h3 className="sb-section-title">Search and sharing</h3>
+            {text("siteTitle", "Site title", "Used in the browser tab and search results.")}
+            {text("description", "Description", `${settings.description.length}/160 characters recommended.`, true)}
+            <MediaField label="Favicon" accept="image" value={settings.favicon} onChange={(v) => updateSettings({ favicon: v })} />
+          </section>
+          <section className="sb-section">
+            <h3 className="sb-section-title">Slug preview</h3>
+            <p className="sb-hint">
+              Project URL name: <code>{slugify(settings.name)}</code>
+            </p>
+          </section>
+          <section className="sb-section sb-danger-zone">
+            <h3 className="sb-section-title">Reset</h3>
+            <p className="sb-hint">Clears the page that is open, plus the theme, CMS, data connections, saved blocks and settings. Other pages and uploaded files stay.</p>
+            <button
+              className="sb-btn sb-btn--danger"
+              style={{ alignSelf: "flex-start" }}
+              onClick={() => {
+                if (!confirm("Reset this project? The open page, theme, CMS, data connections, saved blocks and settings are cleared. This can't be undone.")) return;
+                resetProject();
+                useEditor.getState().resetPage();
+              }}
+            >
+              Reset project
+            </button>
+          </section>
+        </div>
+      </section>
+    </div>
+  );
+}

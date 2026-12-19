@@ -1,0 +1,855 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import type { Block, Breakpoint, Cell } from "@/lib/schema";
+import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, overlaps, sectionFrame, sectionRows, type Frame } from "@/lib/cells";
+import { blockDef, isContainer, labelsFor, usesCells } from "@/lib/blocks";
+import { isAssetRef, uploadAsset, useMediaSrc } from "@/lib/assets";
+import {
+  buttonStyle,
+  cellPlacement,
+  collectionStyles,
+  containerStyle,
+  dividerStyle,
+  embedQuery,
+  embedUrl,
+  fills,
+  headingLevel,
+  headingStyle,
+  iframeStyle,
+  imageFrameStyle,
+  imagePlaceholderStyle,
+  imgStyle,
+  num,
+  paragraphStyle,
+  pinStyle,
+  sectionGrid,
+  spacerStyle,
+  spanPlacement,
+  str,
+  textStyle,
+  boxStyle,
+  GRID_GAP,
+  styleOf,
+  videoShellStyle,
+  videoStyle,
+} from "@/lib/styles";
+import { findParent, spanAt } from "@/lib/tree";
+import { useUi } from "@/store/ui";
+import { useEditor } from "@/store/editor";
+import { useSite } from "@/store/project";
+import { DeleteButton, FormBlock, TableBlock } from "./DataBlocks";
+import { EditableRich, RichText } from "./RichText";
+import { boundValue, clickAction, hrefTo } from "@/lib/data/app";
+import { showValue } from "@/lib/data/client";
+import { usePages } from "@/store/pages";
+import { useRow } from "./RowContext";
+import { Icon } from "./icons";
+import { squareEdges } from "./dnd";
+
+export { GRID_GAP, fontsInTree, gridStyle, styleOf } from "@/lib/styles";
+
+/**
+ * One renderer for the page tree. `edit` adds selection, drag, drop and resize;
+ * `preview` draws the page as visitors see it. Styles come from lib/styles,
+ * which the Next.js export also compiles to CSS, so all three look the same.
+ */
+
+/**
+ * The squares drawn behind a section's blocks in the editor. Squares under a block are not drawn at all,
+ * so no block ever has squares behind it, even when it is transparent. Drops measure the grid's tracks.
+ */
+export function CellGuides({ rows, cells, frame = FULL_FRAME }: { rows: number; cells?: readonly Cell[]; frame?: Frame }) {
+  const covered = new Set<string>();
+  for (const c of cells ?? [])
+    for (let r = c.row; r < c.row + c.h; r++) for (let k = c.col; k < c.col + c.w; k++) covered.add(`${r}:${k}`);
+  const out: ReactNode[] = [];
+  for (let r = 1; r <= rows; r++)
+    for (let c = frame.col; c < frame.col + frame.w; c++)
+      if (!covered.has(`${r}:${c}`)) out.push(<div key={`${r}:${c}`} className="sb-cell" data-r={r} data-c={c} style={{ gridColumn: c, gridRow: r }} />);
+  return <>{out}</>;
+}
+
+/** Image from an uploaded file or a URL, with a placeholder while there is none. */
+function MediaImage({ src, alt, style, placeholder, editable }: { src: unknown; alt: string; style: CSSProperties; placeholder: CSSProperties; editable: boolean }) {
+  const { url, missing } = useMediaSrc(src);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  if (!url || failed) {
+    return (
+      <div role="img" aria-label={alt || "Image placeholder"} style={placeholder}>
+        <span style={{ fontSize: 12, fontWeight: 500, color: "var(--site-muted)", fontFamily: "var(--site-font-body)" }}>
+          {missing ? "Uploaded file not found in this browser" : failed ? "Couldn't load this image URL" : editable ? "Drop an image here, or add one in the inspector" : ""}
+        </span>
+      </div>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt={alt} draggable={false} onError={() => setFailed(true)} style={style} />;
+}
+
+function usePrefersReducedMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    setReduce(mq.matches);
+    const on = () => setReduce(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return reduce;
+}
+
+function VideoBlock({ b, editable, fill }: { b: Block; editable: boolean; fill: boolean }) {
+  const raw = str(b.props.src);
+  const { url } = useMediaSrc(raw);
+  const poster = useMediaSrc(b.props.poster).url ?? undefined;
+  const reduce = usePrefersReducedMotion();
+  const shell = videoShellStyle(b, fill);
+  if (!raw || !url) {
+    return (
+      <div style={{ ...shell, display: "flex", alignItems: "center", justifyContent: "center", padding: 12, textAlign: "center" }}>
+        <span style={{ fontSize: 12, color: "var(--site-onDark)", opacity: 0.8, fontFamily: "var(--site-font-body)" }}>
+          {editable ? "Drop a video file here, or add a file or link in the inspector" : ""}
+        </span>
+      </div>
+    );
+  }
+  // Autoplay only for visitors (never while editing) and never with reduced motion.
+  const autoplay = !!b.props.autoplay && !editable && !reduce;
+  const embed = !isAssetRef(raw) ? embedUrl(raw) : null;
+  if (embed) {
+    return (
+      <div style={shell}>
+        <iframe
+          src={`${embed}?${embedQuery(b, autoplay)}`}
+          title="Embedded video"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          style={{ ...iframeStyle, pointerEvents: editable ? "none" : undefined }}
+        />
+      </div>
+    );
+  }
+  return (
+    <div style={shell}>
+      <video
+        key={`${url}${autoplay}`}
+        src={url}
+        poster={poster}
+        controls={!!b.props.controls && !editable}
+        autoPlay={autoplay}
+        muted={!!b.props.muted || autoplay}
+        loop={!!b.props.loop}
+        playsInline
+        style={videoStyle}
+      />
+    </div>
+  );
+}
+
+function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editable: boolean }) {
+  const col = useSite((p) => p.collections.find((c) => c.id === b.props.collectionId));
+  const note = (text: string) =>
+    editable ? (
+      <div style={{ padding: 24, border: "1.5px dashed var(--site-muted)", borderRadius: "var(--site-radius)", textAlign: "center", fontSize: 13, color: "var(--fg2)", fontFamily: "var(--site-font-body)" }}>{text}</div>
+    ) : null;
+  if (!col) return note("Collection list: choose a collection in the inspector.");
+  const items = col.items.filter((it) => it.status === "published" || (editable && b.props.showDrafts)).slice(0, num(b.props.limit, 6));
+  if (!items.length) return note(`“${col.name}” has no ${editable && !b.props.showDrafts ? "published " : ""}items yet. Add them in CMS.`);
+  const val = (it: (typeof items)[number], key: string) => {
+    const v = it.data[str(b.props[key])];
+    return v === undefined || v === null ? "" : String(v);
+  };
+  return (
+    <div data-group style={collectionStyles.grid(b, bp)}>
+      {items.map((it) => (
+        <article key={it.id} style={collectionStyles.card}>
+          {b.props.imageField ? <MediaImage src={it.data[str(b.props.imageField)]} alt="" style={collectionStyles.image} placeholder={{ ...collectionStyles.image, background: "var(--site-background)" }} editable={false} /> : null}
+          {b.props.titleField ? <h3 style={collectionStyles.title}>{val(it, "titleField") || "Untitled"}</h3> : null}
+          {b.props.textField ? <p style={collectionStyles.text}>{val(it, "textField")}</p> : null}
+          {it.status === "draft" && (
+            <span style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "var(--site-dark)", color: "var(--site-onDark)" }}>Draft</span>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+type ContentProps = {
+  block: Block;
+  bp: Breakpoint;
+  editable: boolean;
+  /** On a section's squares: media fills the block's area. */
+  fill?: boolean;
+  onText?: (key: string, value: string) => void;
+};
+
+/** Leaf content, identical in edit and preview. */
+function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
+  const theme = useSite((p) => p.theme);
+  const { row } = useRow();
+  const action = b.type === "button" ? clickAction(b) : null;
+  const targetRoute = usePages((s) => (action?.kind === "navigate" ? s.list.find((p) => p.id === action.page)?.route : undefined));
+  /** A prop bound to the page's row: its value as text, or null when the prop isn't bound. */
+  const bound = (prop: string) => {
+    const v = boundValue(b, prop, row);
+    return v ? (row ? showValue(v.value) : String(v.value)) : null;
+  };
+  const [editing, setEditing] = useState(false);
+  const editEl = useRef<HTMLElement | null>(null);
+  // Focus and select the text once it has become editable (after React commits).
+  useEffect(() => {
+    const el = editEl.current;
+    if (!editing || !el) return;
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, [editing]);
+  const textKey = "label";
+  const s = styleOf(b);
+
+  // Double-click to edit text in place; Enter or blur saves, Escape cancels.
+  const inline = (value: string) =>
+    editable
+      ? {
+          contentEditable: editing ? ("plaintext-only" as const) : undefined,
+          suppressContentEditableWarning: true,
+          onDoubleClick: (e: React.MouseEvent<HTMLElement>) => {
+            if (b.locked) return;
+            e.stopPropagation();
+            editEl.current = e.currentTarget;
+            setEditing(true);
+          },
+          onBlur: (e: React.FocusEvent<HTMLElement>) => {
+            if (!editing) return;
+            setEditing(false);
+            const next = e.currentTarget.textContent ?? "";
+            if (next !== value) onText?.(textKey, next);
+          },
+          onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+            if (!editing) return;
+            e.stopPropagation();
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              e.currentTarget.textContent = value;
+              e.currentTarget.blur();
+            }
+          },
+          "data-editing": editing || undefined,
+          "data-inline-edit": b.locked ? undefined : "",
+          title: b.locked || editing ? undefined : "Double-click (or press Enter) to edit the text",
+        }
+      : {};
+
+  switch (b.type) {
+    case "heading": {
+      const Tag = headingLevel(b);
+      const value = str(b.props.text);
+      const style = headingStyle(b, bp, theme);
+      const fromRow = bound("text");
+      if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</Tag>;
+      if (editable) return <EditableRich as={Tag} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
+      return (
+        <Tag style={style}>
+          <RichText text={value} />
+        </Tag>
+      );
+    }
+    case "text": {
+      const value = str(b.props.text);
+      const style = paragraphStyle(b, theme);
+      const fromRow = bound("text");
+      if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</p>;
+      if (editable) return <EditableRich as="p" text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
+      return (
+        <p style={style}>
+          <RichText text={value} />
+        </p>
+      );
+    }
+    case "button": {
+      const fromRow = bound("label");
+      const value = fromRow ?? str(b.props.label, "Button");
+      if (action?.kind === "delete") return <DeleteButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} />;
+      const href = action?.kind === "navigate" ? (hrefTo(targetRoute, row) ?? "#") : str(b.props.href, "#");
+      return (
+        <a
+          href={href}
+          target={b.props.newTab ? "_blank" : undefined}
+          rel={b.props.newTab ? "noopener noreferrer" : undefined}
+          className="sb-site-button"
+          onClick={editable ? (e) => e.preventDefault() : undefined}
+          tabIndex={editable ? -1 : undefined}
+          style={buttonStyle(b, theme)}
+        >
+          {fromRow !== null ? <span>{value}</span> : <span {...inline(value)}>{value}</span>}
+        </a>
+      );
+    }
+    case "image":
+      return (
+        <div style={imageFrameStyle(b, theme, !!fill)}>
+          <MediaImage
+            src={boundValue(b, "src", row) ? (row ? boundValue(b, "src", row)!.value : "") : b.props.src}
+            alt={bound("alt") ?? str(b.props.alt)}
+            style={imgStyle(b, !!fill)}
+            placeholder={imagePlaceholderStyle(b, !!fill)}
+            editable={editable}
+          />
+        </div>
+      );
+    case "video":
+      return <VideoBlock b={b} editable={editable} fill={!!fill} />;
+    case "collection":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <CollectionBlock b={b} bp={bp} editable={editable} />
+        </div>
+      );
+    case "table":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <TableBlock b={b} editable={editable} />
+        </div>
+      );
+    case "form":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <FormBlock b={b} editable={editable} />
+        </div>
+      );
+    case "spacer":
+      return <div aria-hidden="true" style={spacerStyle(b)} />;
+    case "divider":
+      return <hr style={dividerStyle(b)} />;
+    default:
+      return (
+        <div style={{ padding: 12, border: "1px dashed var(--danger)", borderRadius: 8, fontSize: 12, color: "var(--danger)" }}>
+          Unknown block type “{b.type}”. It is kept in the page and can be deleted.
+        </div>
+      );
+  }
+}
+
+/** Preview: plain markup, no editor wiring. */
+export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp: Breakpoint; parent: Block | null; cell?: Cell }) {
+  const theme = useSite((p) => p.theme);
+  if (b.hidden) return null;
+  const style = isCellParent(parent) ? cellPlacement(cell, bp, b) : spanPlacement(b, bp, parent, null);
+  if (b.type === "section") {
+    const cells = layoutCells(b, bp);
+    return (
+      <section data-block-id={b.id} style={{ ...style, ...containerStyle(b, bp, theme), ...pinStyle(b) }}>
+        <div data-group style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
+          {b.children.map((c) => (
+            <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (isContainer(b)) {
+    return (
+      <div data-block-id={b.id} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
+        {b.children.map((c) => (
+          <PreviewBlock key={c.id} block={c} bp={bp} parent={b} />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div data-block-id={b.id} style={style}>
+      <LeafContent block={b} bp={bp} editable={false} fill={!!cell && fills(b, bp)} />
+    </div>
+  );
+}
+
+/** Edit: the same output, wrapped with selection, drag, drop and a resize handle. */
+/** `bandRows`: for a section sharing a row of the page with others, the row's height in squares. */
+export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block: Block; parent: Block; bp: Breakpoint; cell?: Cell; bandRows?: number }) {
+  const selected = useEditor((s) => s.selection.includes(b.id));
+  const solo = useEditor((s) => s.selection.length === 1);
+  const live = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.span ?? null) : null));
+  const liveCell = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.cell ?? null) : null));
+  const liveSection = useEditor((s) => (s.resizing?.id === b.id && s.resizing.cells ? s.resizing : null));
+  const resizeBlocked = useEditor((s) => s.resizing?.id === b.id && !!s.resizing.blocked);
+  const squaresHidden = useUi((s) => !!s.hiddenSquares[b.id]);
+  const label = useEditor((s) => labelsFor(s.page.root).get(b.id) ?? b.type);
+  const select = useEditor((s) => s.select);
+  const updateProps = useEditor((s) => s.updateProps);
+  const theme = useSite((p) => p.theme);
+  const [fileOver, setFileOver] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const drag = useDraggable({ id: `blk:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked });
+  const drop = useDroppable({ id: `drop:${b.id}`, data: { blockId: b.id, zone: "canvas" } });
+
+  if (b.hidden) return null;
+  const container = isContainer(b);
+  const cells = usesCells(parent);
+  const onSquares = isCellParent(parent);
+  const here = liveCell ?? cell;
+  const span = live ?? spanAt(b, bp);
+  const isSection = b.type === "section";
+  const sectionCells = isSection ? (liveSection?.cells ?? layoutCells(b, bp)) : null;
+  // While an edge is dragged, the section shows the height and width being tried (shorter too).
+  const shownBlock =
+    isSection && liveSection
+      ? { ...b, props: { ...b.props, ...(liveSection.rows ? { rows: liveSection.rows } : {}), ...(liveSection.frame ? { frame: liveSection.frame } : {}) } }
+      : b;
+  const sectionRowCount = isSection ? sectionRows(shownBlock, sectionCells!, bp) : 0;
+  const takesFiles = (b.type === "image" || b.type === "video") && !b.locked;
+
+  const setRef = (el: HTMLElement | null) => {
+    drag.setNodeRef(el);
+    drop.setNodeRef(el);
+  };
+
+  const inner: ReactNode = isSection ? (
+    <div data-children-of={b.id} data-group className="sb-section-grid" style={sectionGrid(sectionRowCount, bp, sectionFrame(shownBlock))}>
+      {!squaresHidden && <SectionGuides section={shownBlock} cells={sectionCells!} rows={Math.max(sectionRowCount, bp === "mobile" ? 0 : bandRows)} bp={bp} />}
+      {b.children.map((c) => (
+        <EditBlock key={c.id} block={c} parent={b} bp={bp} cell={sectionCells!.get(c.id)} />
+      ))}
+    </div>
+  ) : container ? (
+    b.children.length ? (
+      b.children.map((c) => <EditBlock key={c.id} block={c} parent={b} bp={bp} />)
+    ) : (
+      <div className="sb-empty-slot" style={{ gridColumn: "1 / -1" }}>
+        Drop blocks here
+      </div>
+    )
+  ) : (
+    <LeafContent block={b} bp={bp} editable fill={onSquares && fills(b, bp)} onText={(k, v) => updateProps(b.id, { [k]: v })} />
+  );
+
+  // Drop a file from the desktop straight onto an image or video block.
+  const fileHandlers = takesFiles
+    ? {
+        onDragOver: (e: React.DragEvent) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setFileOver(true);
+        },
+        onDragLeave: () => setFileOver(false),
+        onDrop: async (e: React.DragEvent) => {
+          const file = e.dataTransfer.files[0];
+          setFileOver(false);
+          if (!file) return;
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            setUploadError(null);
+            updateProps(b.id, { src: await uploadAsset(file) });
+          } catch (err) {
+            setUploadError((err as Error).message);
+          }
+        },
+      }
+    : {};
+
+  return (
+    <div
+      ref={setRef}
+      data-block-id={b.id}
+      data-parent-id={parent.id}
+      data-children-of={container && !isSection ? b.id : undefined}
+      data-section={isSection || undefined}
+      data-on-squares={onSquares || undefined}
+      data-group={(container && !isSection) || undefined}
+      data-selected={selected || undefined}
+      data-resize-blocked={resizeBlocked || undefined}
+      data-locked={b.locked || undefined}
+      data-dragging={drag.isDragging || undefined}
+      data-file-over={fileOver || undefined}
+      className="sb-block"
+      {...drag.attributes}
+      {...drag.listeners}
+      {...fileHandlers}
+      role="group"
+      aria-roledescription="block"
+      aria-label={onSquares && here ? `${label}, ${here.w} by ${here.h} squares` : cells ? label : `${label}, span ${span}`}
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        select(b.id, e.shiftKey || e.metaKey || e.ctrlKey);
+      }}
+      style={{
+        ...(onSquares ? cellPlacement(here ?? undefined, bp, b) : spanPlacement(b, bp, parent, live)),
+        position: "relative",
+        ...(container ? containerStyle(shownBlock, bp, theme) : {}),
+      }}
+    >
+      {inner}
+      {!b.locked && (container || (selected && solo)) && (
+        // Duplicate, left of the Move handle on parent elements (centred on its own on other elements).
+        <button
+          type="button"
+          className={`sb-dup-handle${container ? "" : " sb-dup-handle--solo"}`}
+          aria-label={`Duplicate ${label}`}
+          title="Duplicate (Ctrl+D)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const st = useEditor.getState();
+            if (!st.selection.includes(b.id) || st.selection.length !== 1) st.select(b.id);
+            st.duplicateSelected();
+          }}
+        >
+          <Icon name="copy" size={15} />
+        </button>
+      )}
+      {container && !b.locked && (
+        // Move handle on parent elements: drags it with everything inside it. A child dragged on its own moves alone.
+        <button
+          type="button"
+          className="sb-move-handle"
+          aria-label={`Move ${label} with everything inside it`}
+          title="Drag to move this element with everything inside it"
+          {...drag.listeners}
+          onClick={(e) => {
+            e.stopPropagation();
+            select(b.id);
+          }}
+        >
+          <Icon name="grip" size={16} />
+        </button>
+      )}
+      {isSection && (
+        // Squares button beside the Move handle: shows or hides this section's free squares.
+        <button
+          type="button"
+          className="sb-squares-toggle"
+          aria-pressed={!squaresHidden}
+          aria-label={squaresHidden ? `Show the squares in ${label}` : `Hide the squares in ${label}`}
+          title={squaresHidden ? "Show the free squares in this section" : "Hide the squares in this section"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            useUi.getState().toggleSquares(b.id);
+          }}
+        >
+          <Icon name="grid" size={15} />
+        </button>
+      )}
+      {selected && (
+        <span className="sb-block-label" aria-hidden="true">
+          {label}
+          {onSquares ? (here ? ` · ${here.w}×${here.h}` : "") : cells || isSection ? "" : ` · ${span}/12`}
+          {b.locked ? " · locked" : ""}
+        </span>
+      )}
+      {uploadError && (
+        <span className="sb-block-error" role="alert">
+          {uploadError}
+        </span>
+      )}
+      {selected && solo && !b.locked && (
+        <button
+          type="button"
+          className="sb-trash-handle"
+          aria-label={`Delete ${label}`}
+          title="Delete this element"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            useEditor.getState().removeSelected();
+          }}
+        >
+          <Icon name="trash" size={15} />
+        </button>
+      )}
+      {selected && solo && !b.locked && onSquares && here && EDGES.map((d) => <CellResizeHandle key={d} dir={d} block={b} cell={cell ?? here} bp={bp} />)}
+      {selected && solo && !b.locked && isSection && bp !== "mobile" && (["n", "s", "e", "w"] as const).map((d) => <SectionResizeHandle key={d} edge={d} section={b} cells={layoutCells(b, bp)} />)}
+      {selected && solo && !b.locked && !cells && !onSquares && !isSection && <ResizeHandle block={b} span={span} bp={bp} />}
+    </div>
+  );
+}
+
+/** A section's squares, hiding the ones under its blocks (following a block while it is resized). */
+function SectionGuides({ section, cells, rows, bp }: { section: Block; cells: Map<string, Cell>; rows: number; bp: Breakpoint }) {
+  const live = useEditor((s) => (s.resizing?.cell && cells.has(s.resizing.id) ? s.resizing : null));
+  const shown = live ? new Map(cells).set(live.id, live.cell!) : cells;
+  // An array, not shown.values(): an iterator is used up after one render, and React renders twice in dev.
+  // Only the section's own columns: its grid reaches across the page, but the rest is cut off.
+  return <CellGuides rows={Math.max(rows, sectionRows(section, shown, bp))} cells={[...shown.values()]} frame={frameFor(section, bp)} />;
+}
+
+/** Drag the right edge to change the span at the current breakpoint, snapping to columns. */
+function ResizeHandle({ block, span, bp }: { block: Block; span: number; bp: Breakpoint }) {
+  const setResizing = useEditor((s) => s.setResizing);
+  const setSpan = useEditor((s) => s.setSpan);
+  const start = useRef<{ x: number; span: number; col: number } | null>(null);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLSpanElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const parent = (e.currentTarget.closest("[data-block-id]")?.parentElement ?? null) as HTMLElement | null;
+    if (!parent) return;
+    // Column pitch in screen px: works at any canvas zoom because it is measured, not assumed.
+    const rect = parent.getBoundingClientRect();
+    const cs = getComputedStyle(parent);
+    const zoom = rect.width / (parent.offsetWidth || rect.width);
+    const inner = rect.width - (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) * zoom;
+    const col = (inner + GRID_GAP * zoom) / 12;
+    start.current = { x: e.clientX, span, col };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // No capturable pointer (e.g. synthetic events); move events still reach the handle.
+    }
+    setResizing({ id: block.id, span });
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const next = Math.max(1, Math.min(12, Math.round(s.span + (e.clientX - s.x) / s.col)));
+    setResizing({ id: block.id, span: next });
+  };
+  const finish = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    start.current = null;
+    const next = Math.max(1, Math.min(12, Math.round(s.span + (e.clientX - s.x) / s.col)));
+    setResizing(null);
+    if (next !== spanAt(block, bp)) setSpan(block.id, bp, next);
+  };
+
+  return (
+    <span
+      className="sb-resize"
+      aria-hidden="true"
+      title="Drag to change the column span"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+/**
+ * True when the element's content needs more room than `h` rows give it. Rows grow to fit their
+ * content, so an element that is taller than its squares means the content didn't fit.
+ */
+function contentOverflows(el: Element | null, h: number, pitchY: number, gapY: number): boolean {
+  if (!el) return false;
+  return el.getBoundingClientRect().height > h * pitchY - gapY + 2;
+}
+
+/** After the next paint, so a measurement sees the size just previewed. */
+const afterPaint = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
+/**
+ * Drag the bottom-right corner to change width and height in whole squares. A size that runs into
+ * a neighbour, or that is too small for what is inside, turns the element red and is not applied.
+ */
+type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
+/** The cell after dragging edge `dir` by (dx, dy) squares; the opposite edge stays put. */
+function resizedCell(c: Cell, dir: Edge, dx: number, dy: number, frame: Frame = FULL_FRAME): Cell {
+  let { col, row, w, h } = c;
+  // Sides stop at the section's own columns (all 18 unless it was narrowed).
+  if (dir.includes("e")) w = Math.max(1, Math.min(frame.col + frame.w - col, w + dx));
+  if (dir.includes("w")) {
+    const left = Math.max(frame.col, Math.min(col + w - 1, col + dx));
+    w += col - left;
+    col = left;
+  }
+  if (dir.includes("s")) h = Math.max(1, Math.min(150, h + dy));
+  if (dir.includes("n")) {
+    const top = Math.max(1, Math.min(row + h - 1, row + dy));
+    h += row - top;
+    row = top;
+  }
+  return { col, row, w, h };
+}
+
+function CellResizeHandle({ block, cell, bp, dir }: { block: Block; cell: Cell; bp: Breakpoint; dir: Edge }) {
+  const setResizing = useEditor((s) => s.setResizing);
+  const setCell = useEditor((s) => s.setCell);
+  const start = useRef<{ x: number; y: number; cell: Cell; pitch: { x: number; y: number }; gapY: number; others: Cell[]; frame: Frame; el: Element | null; blocked: boolean; want: Cell } | null>(null);
+
+  const wanted = (e: React.PointerEvent) => {
+    const s = start.current!;
+    return clampCell(resizedCell(s.cell, dir, Math.round((e.clientX - s.x) / s.pitch.x), Math.round((e.clientY - s.y) / s.pitch.y), s.frame), s.frame);
+  };
+  const preview = (want: Cell) => {
+    const s = start.current!;
+    s.want = want;
+    const hitsNeighbour = s.others.some((o) => overlaps(want, o));
+    s.blocked = hitsNeighbour;
+    setResizing({ id: block.id, cell: want, blocked: hitsNeighbour });
+    if (hitsNeighbour) return;
+    afterPaint(() => {
+      const now = start.current;
+      if (!now || now.want !== want) return;
+      const tooSmall = contentOverflows(now.el, want.h, now.pitch.y, now.gapY);
+      if (tooSmall !== now.blocked) {
+        now.blocked = tooSmall;
+        setResizing({ id: block.id, cell: want, blocked: tooSmall });
+      }
+    });
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLSpanElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget.closest("[data-block-id]");
+    const grid = el?.parentElement as HTMLElement | null;
+    const edges = grid ? squareEdges(grid) : null;
+    if (!edges) return;
+    const root = useEditor.getState().page.root;
+    const section = findParent(root, block.id)?.parent;
+    const others = section ? [...layoutCells(section, bp)].filter(([id]) => id !== block.id).map(([, c]) => c) : [];
+    const gapY = edges.pitch.y - (edges.right(1) - edges.left(1));
+    start.current = { x: e.clientX, y: e.clientY, cell, pitch: edges.pitch, gapY, others, frame: frameFor(section, bp), el, blocked: false, want: cell };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // No capturable pointer (e.g. synthetic events); move events still reach the handle.
+    }
+    setResizing({ id: block.id, cell });
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const want = wanted(e);
+    if (want.w !== s.want.w || want.h !== s.want.h || want.col !== s.want.col || want.row !== s.want.row) preview(want);
+  };
+  const finish = () => {
+    const s = start.current;
+    if (!s) return;
+    start.current = null;
+    setResizing(null);
+    const c = s.want;
+    if (!s.blocked && (c.w !== s.cell.w || c.h !== s.cell.h || c.col !== s.cell.col || c.row !== s.cell.row)) setCell(block.id, bp, c);
+  };
+
+  return (
+    <span
+      className={`sb-edge sb-edge--${dir}`}
+      aria-hidden="true"
+      title="Drag to resize in squares"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+/**
+ * Drag a section's top or bottom edge to make it taller or shorter in whole rows, or a side to make it
+ * narrower or wider in whole squares. Empty rows or columns on the dragged side go first; past them the
+ * blocks inside grow or shrink with it. If they can't (they would
+ * overlap, lose all their rows or columns, or their content wouldn't fit), the section turns red and the
+ * size is not applied.
+ */
+function SectionResizeHandle({ section, cells, edge }: { section: Block; cells: Map<string, Cell>; edge: "n" | "s" | "e" | "w" }) {
+  const setResizing = useEditor((s) => s.setResizing);
+  const resizeSection = useEditor((s) => s.resizeSection);
+  const across = edge === "e" || edge === "w";
+  type Start = { x: number; y: number; rows: number; frame: Frame; pitch: { x: number; y: number }; gapY: number; grid: HTMLElement; want: number; wantFrame: Frame; cells: Map<string, Cell> | null; blocked: boolean };
+  const start = useRef<Start | null>(null);
+
+  const preview = (want: number, wantFrame: Frame) => {
+    const s = start.current!;
+    s.want = want;
+    s.wantFrame = wantFrame;
+    const scaled = across ? fitCols(cells, s.frame, wantFrame, edge === "w" ? "w" : "e") : fitRows(cells, s.rows, want, edge === "n" ? "n" : "s");
+    s.cells = scaled;
+    s.blocked = !scaled;
+    // When the blocks can't be rescaled, keep showing them as they are, in red.
+    const shown = { id: section.id, rows: scaled ? want : s.rows, cells: scaled ?? cells, frame: scaled ? wantFrame : s.frame };
+    setResizing({ ...shown, blocked: !scaled });
+    if (!scaled) return;
+    afterPaint(() => {
+      const now = start.current;
+      if (!now || now.want !== want || now.wantFrame !== wantFrame) return;
+      const tooSmall = [...scaled].some(([id, c]) => contentOverflows(now.grid.querySelector(`:scope > [data-block-id="${CSS.escape(id)}"]`), c.h, now.pitch.y, now.gapY));
+      if (tooSmall !== now.blocked) {
+        now.blocked = tooSmall;
+        setResizing({ ...shown, blocked: tooSmall });
+      }
+    });
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLSpanElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const grid = e.currentTarget.closest("[data-block-id]")?.querySelector<HTMLElement>(":scope > .sb-section-grid") ?? null;
+    const edges = grid ? squareEdges(grid) : null;
+    if (!grid || !edges) return;
+    const rows = sectionRows(section, cells);
+    const frame = sectionFrame(section);
+    const gapY = edges.pitch.y - (edges.right(1) - edges.left(1));
+    start.current = { x: e.clientX, y: e.clientY, rows, frame, pitch: edges.pitch, gapY, grid, want: rows, wantFrame: frame, cells, blocked: false };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // No capturable pointer (e.g. synthetic events); move events still reach the handle.
+    }
+    setResizing({ id: section.id, rows, cells, frame });
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    if (across) {
+      const dx = Math.round((e.clientX - s.x) / s.pitch.x);
+      const { col, w } = s.frame;
+      let next: Frame;
+      if (edge === "e") next = { col, w: Math.max(1, Math.min(CELL_COLS - col + 1, w + dx)) };
+      else {
+        const left = Math.max(1, Math.min(col + w - 1, col + dx));
+        next = { col: left, w: w + col - left };
+      }
+      if (next.col !== s.wantFrame.col || next.w !== s.wantFrame.w) preview(s.rows, next);
+      return;
+    }
+    const dy = Math.round((e.clientY - s.y) / s.pitch.y);
+    const want = Math.max(MIN_ROWS, Math.min(300, s.rows + (edge === "s" ? dy : -dy)));
+    if (want !== s.want) preview(want, s.frame);
+  };
+  const finish = () => {
+    const s = start.current;
+    if (!s) return;
+    start.current = null;
+    setResizing(null);
+    if (s.blocked || !s.cells) return;
+    if (across) {
+      if (s.wantFrame.col !== s.frame.col || s.wantFrame.w !== s.frame.w) resizeSection(section.id, s.rows, s.cells, s.wantFrame);
+    } else if (s.want !== s.rows) resizeSection(section.id, s.want, s.cells);
+  };
+
+  return (
+    <span
+      className={`sb-edge sb-edge--${edge}`}
+      aria-hidden="true"
+      title={across ? "Drag to make the section narrower or wider; the blocks inside resize with it" : "Drag to make the section taller or shorter; the blocks inside resize with it"}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+/** Display name: the user's name, else the numbered default (Section 2). */
+export function useBlockLabel(id: string): string {
+  return useEditor((s) => labelsFor(s.page.root).get(id) ?? id);
+}
+
+export function blockTypeLabel(b: Block): string {
+  return blockDef(b.type)?.label ?? b.type;
+}
