@@ -270,6 +270,33 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M4 19.5h7" />
     </>
   ),
+  tabs: (
+    <>
+      <path d="M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+      <path d="M3 9V5a1 1 0 0 1 1-1h5l1 5M10 9l-1-5M14 9l-1-5h4l1 5" />
+    </>
+  ),
+  accordion: (
+    <>
+      <rect x="3" y="4" width="18" height="5" rx="1" />
+      <rect x="3" y="11" width="18" height="9" rx="1" />
+      <path d="M16 6l1.5 1.5L19 6" />
+    </>
+  ),
+  carousel: (
+    <>
+      <rect x="6" y="5" width="12" height="12" rx="1.5" />
+      <path d="M3 8v6M21 8v6M10 20h.01M12 20h.01M14 20h.01" />
+    </>
+  ),
+  popup: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" opacity=".45" />
+      <rect x="6.5" y="7" width="11" height="9" rx="1.5" />
+      <path d="M14.5 9.5l1 1M15.5 9.5l-1 1" />
+    </>
+  ),
+  chart: <path d="M4 20h16M7 20v-6M12 20V8M17 20v-9" />,
   page: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />

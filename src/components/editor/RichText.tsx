@@ -6,13 +6,16 @@ import { useEditor } from "@/store/editor";
 import { usePages } from "@/store/pages";
 import { pageName } from "@/lib/pages";
 import { Icon } from "./icons";
+import { VarText } from "./SiteRuntime";
+import { hasVars } from "@/lib/data/app";
 
 /** Formatted text of a Heading or Text block, as visitors see it. */
 export function RichText({ text }: { text: string }) {
   return (
     <>
       {parseRich(text).map((r, i) => {
-        let el: React.ReactNode = r.t;
+        // {{name}} shows a site variable's value.
+        let el: React.ReactNode = hasVars(r.t) ? <VarText text={r.t} /> : r.t;
         if (r.i) el = <em>{el}</em>;
         if (r.b) el = <strong>{el}</strong>;
         return r.href ? (

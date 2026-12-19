@@ -102,8 +102,8 @@ describe("compileSite: warnings", () => {
   });
 
   it("warns about unsupported blocks and leaves them out", () => {
-    const out = compile([page("/", [blk("c", "carousel")])]);
-    expect(out.warnings.join()).toContain("carousel");
+    const out = compile([page("/", [blk("c", "marquee")])]);
+    expect(out.warnings.join()).toContain("marquee");
     expect(out.files["app/page.tsx"]).not.toContain("b-c");
   });
 
@@ -113,8 +113,8 @@ describe("compileSite: warnings", () => {
   });
 
   it("deduplicates warnings", () => {
-    const out = compile([page("/", [blk("a", "carousel"), blk("b", "carousel")])]);
-    expect(out.warnings.filter((w) => w.includes("carousel"))).toHaveLength(1);
+    const out = compile([page("/", [blk("a", "marquee"), blk("b", "marquee")])]);
+    expect(out.warnings.filter((w) => w.includes("marquee"))).toHaveLength(1);
   });
 });
 

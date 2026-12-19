@@ -196,7 +196,7 @@ export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block):
   if (isContainer(b) || fills(b, bp)) return place;
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: b.type === "button" ? "center" : "stretch" };
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: b.type === "button" || b.type === "popup" ? "center" : "stretch" };
 }
 
 /**
@@ -231,7 +231,7 @@ export function spanPlacement(b: Block, bp: Breakpoint, parent: Block | null, li
 }
 
 /** On a section's squares, media fills its block's area. */
-export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video";
+export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video" || b.type === "carousel" || b.type === "chart";
 
 const textAlign = (b: Block) => str(b.props.align, "center") as CSSProperties["textAlign"];
 
@@ -408,6 +408,9 @@ export const formStyles = (_b: Block) => ({
   input: { ...control, fontWeight: 400 } as CSSProperties,
   button: { justifySelf: "start", minHeight: 44, padding: "0 22px", border: 0, borderRadius: "calc(var(--site-radius) - 2px)", background: "var(--btn-bg)", color: "var(--btn-fg)", font: "inherit", fontWeight: 600 } as CSSProperties,
   status: { margin: 0, color: "var(--fg)" } as CSSProperties,
+  /** A field's error message, under it. */
+  error: { margin: 0, color: "var(--site-danger)", fontSize: "calc(var(--site-base) * 0.85)", fontWeight: 500 } as CSSProperties,
+  invalid: { borderColor: "var(--site-danger)", boxShadow: "0 0 0 1px var(--site-danger)" } as CSSProperties,
 });
 
 /** YouTube and Vimeo pages become their privacy-friendly embed URLs. */

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BlockSchema, Motion, type Block } from "./schema";
 import { DEFAULT_THEME, type SiteTheme } from "./theme";
 import { COLUMN_TYPES, EMPTY_DATA, type ProjectData } from "./data/types";
+import type { Variable } from "./data/app";
 
 /** Project-level data: settings, site theme and CMS collections. Pages live in the editor store. */
 
@@ -54,6 +55,8 @@ export type Project = {
   motions: SavedMotion[];
   /** The site's own database: connections and the tables blocks can use. */
   data: ProjectData;
+  /** Site variables with their starting values (see lib/data/app.ts). */
+  variables: Variable[];
 };
 
 export const DEFAULT_PROJECT: Project = {
@@ -64,6 +67,7 @@ export const DEFAULT_PROJECT: Project = {
   components: [],
   motions: [],
   data: EMPTY_DATA,
+  variables: [],
 };
 
 const SavedBlockSchema = z.object({
@@ -123,6 +127,7 @@ export const ProjectSchema = z.object({
   components: z.array(SavedBlockSchema).default([]),
   motions: z.array(z.object({ id: z.string(), name: z.string(), motion: Motion })).default([]),
   data: DataSchema.default({}),
+  variables: z.array(z.object({ name: z.string(), value: z.string() })).default([]),
 });
 
 /** Read a stored project, filling any keys a newer version added. */
@@ -136,6 +141,7 @@ export function parseProject(raw: unknown): Project {
     components: p.components,
     motions: p.motions,
     data: p.data,
+    variables: p.variables,
   };
 }
 

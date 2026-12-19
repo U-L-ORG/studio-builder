@@ -8,6 +8,7 @@ import type { Connection, DataEnv, TableDef } from "@/lib/data/types";
 import type { SiteTheme, Swatch, ThemeColorKey } from "@/lib/theme";
 import type { Motion } from "@/lib/motion/model";
 import { cloneWithNewIds, newId } from "@/lib/tree";
+import type { Variable } from "@/lib/data/app";
 
 const KEY = "sb:project";
 
@@ -49,6 +50,8 @@ type ProjectState = {
   putTables: (tables: TableDef[]) => void;
   removeTable: (name: string) => void;
   removeSaved: (kind: "presets" | "components", id: string) => void;
+  /** Site variables and their starting values. */
+  setVariables: (variables: Variable[]) => void;
   reset: () => void;
   /** Open a project loaded from the database. */
   hydrate: (project: Project, opts: { readOnly: boolean }) => void;
@@ -245,6 +248,7 @@ export const useProject = create<ProjectState>((set, get) => {
       }),
     removeTable: (name) => put((p) => ({ ...p, data: { ...p.data, tables: p.data.tables.filter((t) => t.name !== name) } })),
     removeSaved: (kind, id) => put((p) => ({ ...p, [kind]: p[kind].filter((s) => s.id !== id) })),
+    setVariables: (variables) => put((p) => ({ ...p, variables })),
 
     reset: () => {
       if (get().readOnly) return;

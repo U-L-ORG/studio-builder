@@ -90,7 +90,7 @@ type EditorState = {
   updateProps: (id: string, props: Record<string, unknown>) => void;
   setSpan: (id: string, bp: Breakpoint, span: number) => void;
   replaceSpan: (id: string, span: Block["span"]) => void;
-  patch: (id: string, patch: Partial<Pick<Block, "name" | "hidden" | "locked" | "component" | "componentRev" | "variant" | "motion" | "bindings" | "actions">>) => void;
+  patch: (id: string, patch: Partial<Pick<Block, "name" | "hidden" | "locked" | "component" | "componentRev" | "variant" | "motion" | "bindings" | "actions" | "visibility">>) => void;
   /** Set or clear the animation of these blocks (locked ones are skipped). One undo step. */
   setMotion: (ids: string[], motion: Motion | undefined) => void;
   /** The definition was just updated from this copy: mark it current and refresh the other copies on the page. */

@@ -37,8 +37,12 @@ const project: Project = {
     env: "dev",
     dev: { url: "https://example.supabase.co", key: "" },
     prod: null,
-    tables: [{ name: "leads", columns: [{ name: "id", type: "number" }, { name: "email", type: "text", required: true }, { name: "note", type: "text" }] }],
+    tables: [{ name: "leads", columns: [{ name: "id", type: "number" }, { name: "email", type: "text", required: true }, { name: "note", type: "text" }, { name: "age", type: "number" }] }],
   },
+  variables: [
+    { name: "count", value: "0" },
+    { name: "open", value: "false" },
+  ],
 };
 
 const home: Page = {
@@ -55,9 +59,39 @@ const home: Page = {
     mk("video", { src: "/clip.mp4", controls: true }),
     mk("collection", { collectionId: "c1", titleField: "f1", textField: "f2", imageField: "f3", limit: 3 }),
     mk("table", { table: "leads", search: true }),
-    mk("form", { table: "leads", fields: [{ column: "email", label: "Email", input: "email", required: true }] }),
+    mk("form", {
+      table: "leads",
+      fields: [
+        { column: "email", label: "Email", input: "email", required: true },
+        { column: "note", label: "Note", input: "textarea", required: false, minLength: 5, maxLength: 200, pattern: "[a-z]+", message: "" },
+        { column: "id", label: "Code", input: "text", required: false, pattern: "[0-9]+", message: "Digits only, please." },
+        { column: "age", label: "Age", input: "number", required: false, min: 18, max: 120 },
+      ],
+    }),
+    // Button actions and site variables.
+    mk("text", { text: "Clicked **{{count}}** times" }),
+    mk("button", { label: "Add one ({{count}})" }, { actions: [{ trigger: "click", steps: [{ type: "setState", args: { name: "count", op: "add", value: "1" } }, { type: "toast", args: { text: "Now {{count}}" } }] }] }),
+    mk("button", { label: "Toggle" }, { actions: [{ trigger: "click", steps: [{ type: "setState", args: { name: "open", op: "toggle", value: "" } }, { type: "navigate", args: { link: true } }] }] }),
+    mk("button", { label: "Go with a message" }, { actions: [{ trigger: "click", steps: [{ type: "toast", args: { text: "Welcome!" } }, { type: "navigate", args: { page: "nested" } }] }] }),
+    mk("heading", { text: "Shown when open" }, { visibility: { when: "open==true" } }),
     mk("spacer"),
     mk("divider"),
+    // Interactive blocks, loose and on a section's squares.
+    mk("tabs", { items: [{ title: "One", text: "**Bold** and [a link](/work/case)" }, { title: "Two", text: "Second" }] }),
+    mk("accordion"),
+    mk("accordion", { single: false, openFirst: false }),
+    mk("carousel", { slides: [{ src: "https://example.com/c.jpg", alt: "A", caption: "First" }, { src: "", alt: "", caption: "" }], autoplay: true }),
+    mk("popup", { image: "https://example.com/p.jpg", ctaHref: "/work/case" }),
+    mk("popup", { opens: "load", variant: "secondary", title: "" }),
+    ...["bar", "line", "pie", "donut"].map((chartType) => mk("chart", { chartType, title: chartType, suffix: "%" })),
+    mk("section", { rows: 8 }, {
+      children: [
+        mk("carousel", {}, { place: { desktop: { col: 1, row: 1, w: 9, h: 6 } } }),
+        mk("chart", { chartType: "donut" }, { place: { desktop: { col: 10, row: 1, w: 9, h: 6 } } }),
+        mk("tabs", {}, { place: { desktop: { col: 1, row: 7, w: 9, h: 2 } } }),
+        mk("popup", {}, { place: { desktop: { col: 10, row: 7, w: 3, h: 1 } } }),
+      ],
+    }),
   ]),
 };
 const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: root([mk("video", { src: "/clip.mp4" })]) };

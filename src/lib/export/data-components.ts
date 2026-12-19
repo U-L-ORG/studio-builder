@@ -1,3 +1,4 @@
+import { FIELD_MESSAGES } from "../data/types";
 /** Source of the exported site's data files. Plain fetch against Supabase's REST API: no added dependency. */
 
 export const DATA_LIB = `/** Reads and writes your Supabase tables with the public key. Row level security decides what visitors can do. */
@@ -183,28 +184,81 @@ export default function DataTable({ title, columns, query, search, emptyText, li
 
 export const FORM_COMPONENT = `"use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { insertRow, updateRow, type Row } from "../lib/data";
 import { fillRoute, useRow } from "./Row";
 
-type Field = { column: string; label: string; input: string; required: boolean };
+type Field = {
+  column: string;
+  label: string;
+  input: string;
+  required: boolean;
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  message?: string;
+};
 /** mode "update": saves changes to the page's row (a detail page). then: the address to go to after saving. */
 type Props = { table: string; fields: Field[]; submitLabel: string; successText: string; mode?: "insert" | "update"; then?: string };
+
+const MESSAGES = ${JSON.stringify(FIELD_MESSAGES)};
 
 /** A cell as an input's starting text. Dates are cut to the day the date input takes. */
 const start = (v: unknown, input: string) => (v === null || v === undefined ? undefined : input === "date" ? String(v).slice(0, 10) : typeof v === "object" ? JSON.stringify(v) : String(v));
 
-/** Saves what the visitor enters as a new row, or as changes to the page's row. The browser checks required fields and formats. */
+/** What to tell the visitor about a field, or null when it is right. */
+function problem(el: HTMLInputElement | HTMLTextAreaElement, f: Field): string | null {
+  const v = el.validity;
+  const n = el.value.length;
+  const short = !v.valueMissing && f.minLength !== undefined && n > 0 && n < f.minLength;
+  const long = f.maxLength !== undefined && n > f.maxLength;
+  if (v.valid && !short && !long) return null;
+  if (f.message) return f.message;
+  if (v.valueMissing) return MESSAGES.missing;
+  if (v.badInput) return MESSAGES.number;
+  if (v.typeMismatch) return f.input === "email" ? MESSAGES.email : f.input === "url" ? MESSAGES.url : MESSAGES.wrong;
+  if (v.tooShort || short) return MESSAGES.short.replace("{n}", String(f.minLength));
+  if (v.tooLong || long) return MESSAGES.long.replace("{n}", String(f.maxLength));
+  if (v.rangeUnderflow) return MESSAGES.low.replace("{n}", String(f.min));
+  if (v.rangeOverflow) return MESSAGES.high.replace("{n}", String(f.max));
+  return MESSAGES.wrong;
+}
+
+/** Saves what the visitor enters as a new row, or as changes to the page's row. Each field's rules are checked first. */
 export default function DataForm({ table, fields, submitLabel, successText, mode = "insert", then }: Props) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
   const current = useRow();
   const row = mode === "update" ? (current?.row ?? null) : null;
 
+  /** Shows a message under each wrong field (or just \`only\`) and focuses the first. */
+  const validate = (form: HTMLFormElement, only?: string) => {
+    const next: Record<string, string> = only ? { ...errors } : {};
+    let first: HTMLElement | null = null;
+    for (const f of fields) {
+      if (only && f.column !== only) continue;
+      const el = form.elements.namedItem(f.column) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el) continue;
+      const msg = problem(el, f);
+      if (msg) {
+        next[f.column] = msg;
+        first ??= el;
+      } else delete next[f.column];
+    }
+    setErrors(next);
+    if (!only) first?.focus();
+    return !first;
+  };
+
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
+    if (!validate(form)) return;
     const values = new FormData(form);
     const row: Row = {};
     for (const f of fields) {
@@ -233,14 +287,47 @@ export default function DataForm({ table, fields, submitLabel, successText, mode
     }
   };
 
+  const attrs = (f: Field) => {
+    const err = errors[f.column];
+    return {
+      name: f.column,
+      required: f.required,
+      minLength: f.minLength,
+      maxLength: f.maxLength,
+      min: f.min,
+      max: f.max,
+      pattern: f.pattern,
+      "aria-invalid": err ? true : undefined,
+      "aria-describedby": err ? \`\${f.column}-error\` : undefined,
+    };
+  };
+  const note = (f: Field) =>
+    errors[f.column] ? (
+      <small className="err" id={\`\${f.column}-error\`}>
+        {errors[f.column]}
+      </small>
+    ) : null;
+
   return (
-    <form key={mode === "update" ? JSON.stringify(row) : "new"} onSubmit={submit}>
+    <form
+      key={mode === "update" ? JSON.stringify(row) : "new"}
+      ref={formRef}
+      onSubmit={submit}
+      noValidate
+      onInput={(e) => {
+        const name = (e.target as HTMLInputElement).name;
+        if (errors[name] && formRef.current) validate(formRef.current, name);
+      }}
+    >
       {fields.map((f) =>
         f.input === "checkbox" ? (
-          <label key={f.column} className="check">
-            <input type="checkbox" name={f.column} required={f.required} defaultChecked={row?.[f.column] === true} />
-            <span>{f.label}</span>
-          </label>
+          <div key={f.column} className="field">
+            <label className="check">
+              <input type="checkbox" {...attrs(f)} defaultChecked={row?.[f.column] === true} />
+              <span>{f.label}</span>
+            </label>
+            {note(f)}
+          </div>
         ) : (
           <label key={f.column}>
             <span>
@@ -248,10 +335,11 @@ export default function DataForm({ table, fields, submitLabel, successText, mode
               {f.required ? " *" : ""}
             </span>
             {f.input === "textarea" ? (
-              <textarea name={f.column} rows={4} required={f.required} defaultValue={start(row?.[f.column], f.input)} />
+              <textarea rows={4} {...attrs(f)} defaultValue={start(row?.[f.column], f.input)} />
             ) : (
-              <input type={f.input} name={f.column} required={f.required} step={f.input === "number" ? "any" : undefined} defaultValue={start(row?.[f.column], f.input)} />
+              <input type={f.input} step={f.input === "number" ? "any" : undefined} {...attrs(f)} defaultValue={start(row?.[f.column], f.input)} />
             )}
+            {note(f)}
           </label>
         ),
       )}

@@ -10,14 +10,14 @@ import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { usePages } from "@/store/pages";
 import { pageName } from "@/lib/pages";
-import { INPUT_TYPES, humanize, inputFor, type FormField } from "@/lib/data/types";
+import { INPUT_TYPES, PATTERNS, humanize, inputFor, type FormField } from "@/lib/data/types";
 import { fieldsFor, formFields, tableColumns } from "@/lib/data/blocks";
 import { useUi } from "@/store/ui";
 import { ColorField, FontField, MediaField, NumberField, Segmented, Toggle } from "./controls";
 import { Icon } from "./icons";
 import { MotionTab } from "./MotionTab";
 import { styleOf } from "./Renderer";
-import { AppSection, PageRowSettings } from "./AppSettings";
+import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
 import { clickAction } from "@/lib/data/app";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
@@ -56,6 +56,7 @@ export function Inspector() {
           <>
             <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
             <PageRowSettings />
+            <SiteVariables />
           </>
         )}
         {blocks.length > 1 && <Multi count={blocks.length} />}
@@ -127,7 +128,7 @@ function ContentTab({ b }: { b: Block }) {
   const updateProps = useEditor((s) => s.updateProps);
   const def = blockDef(b.type);
   // A button with an action doesn't use its link.
-  const fields = (def?.fields ?? []).filter((f) => !(b.type === "button" && (f.key === "href" || f.key === "newTab") && clickAction(b).kind !== "link"));
+  const fields = (def?.fields ?? []).filter((f) => !(b.type === "button" && (f.key === "href" || f.key === "newTab") && clickAction(b).kind !== "link") && !hiddenField(b, f.key));
   if (!fields.length) return <p className="sb-hint">This block has no content settings. Use the Style and Layout tabs.</p>;
   return (
     <div className="sb-stack">
@@ -212,6 +213,8 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
         </fieldset>
       );
     }
+    case "items":
+      return <ItemsField key={b.id} field={f} value={value} disabled={disabled} onChange={onChange} />;
     case "formFields":
       return table ? <FormFields key={b.id} b={b} disabled={disabled} onChange={onChange} /> : null;
     case "toggle": {
@@ -224,6 +227,8 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       // On squares an image's height is its block's height, set by resizing.
       if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
       if (b.type === "image" && f.key === "focus") return null;
+      // Carousels and charts on squares take their block's height.
+      if ((b.type === "carousel" || b.type === "chart") && f.key === "height" && onSquares) return null;
       return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
     case "select":
       if (f.options.length <= 4) {
@@ -298,13 +303,68 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
           )}
           {f.kind === "textarea" && (b.type === "text" || b.type === "heading") && (
             <small className="sb-hint">
-              {b.type === "text" ? "**bold**, " : ""}_italic_, [link](/page). Or double-click the text on the canvas.
+              {b.type === "text" ? "**bold**, " : ""}_italic_, [link](/page), {"{{variable}}"}. Or double-click the text on the canvas.
             </small>
           )}
         </label>
       );
     }
   }
+}
+
+/** Settings that only matter for some choices of the others. */
+function hiddenField(b: Block, key: string): boolean {
+  if (b.type === "popup") {
+    const byClick = b.props.opens !== "load";
+    return byClick ? key === "delay" || key === "once" : key === "label" || key === "variant";
+  }
+  if (b.type === "carousel") return key === "interval" && !b.props.autoplay;
+  return false;
+}
+
+/** A list of entries (tabs, questions, slides, chart rows), each with the same few fields. */
+function ItemsField({ field: f, value, disabled, onChange }: { field: Extract<PropField, { kind: "items" }>; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
+  const items = (Array.isArray(value) ? value : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
+  const put = (i: number, patch: Record<string, unknown>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const min = f.min ?? 0;
+  const max = f.max ?? 50;
+  return (
+    <div className="sb-field sb-items">
+      <span>{f.label}</span>
+      <div className="sb-item-list">
+        {items.map((it, i) => (
+          <div key={i} className="sb-item">
+            <div className="sb-item-top">
+              <span>
+                {f.item} {i + 1}
+              </span>
+              <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Move ${f.item.toLowerCase()} ${i + 1} up`} disabled={disabled || i === 0} onClick={() => onChange([...items.slice(0, i - 1), it, items[i - 1], ...items.slice(i + 1)])}>
+                <Icon name="up" size={14} />
+              </button>
+              <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${f.item.toLowerCase()} ${i + 1}`} disabled={disabled || items.length <= min} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+            {f.fields.map((sf) =>
+              sf.kind === "media" ? (
+                <MediaField key={sf.key} label={sf.label} accept="image" value={it[sf.key]} disabled={disabled} onChange={(v) => put(i, { [sf.key]: v })} />
+              ) : sf.kind === "number" ? (
+                <NumberField key={sf.key} label={sf.label} value={it[sf.key]} disabled={disabled} onChange={(v) => v !== undefined && put(i, { [sf.key]: v })} />
+              ) : (
+                <label key={sf.key} className="sb-field">
+                  <span>{sf.label}</span>
+                  <DraftText kind={sf.kind} value={typeof it[sf.key] === "string" ? (it[sf.key] as string) : ""} placeholder={sf.placeholder} disabled={disabled} onChange={(v) => put(i, { [sf.key]: v })} />
+                </label>
+              ),
+            )}
+          </div>
+        ))}
+      </div>
+      <button className="sb-link" style={{ alignSelf: "flex-start" }} disabled={disabled || items.length >= max} onClick={() => onChange([...items, structuredClone(f.blank)])}>
+        Add {f.item.toLowerCase()}
+      </button>
+    </div>
+  );
 }
 
 /** Text that applies shortly after typing stops (one undo step per pause), and at once on blur or when it closes. */
@@ -384,6 +444,7 @@ function FormFields({ b, disabled, onChange }: { b: Block; disabled: boolean; on
               Required
             </label>
           </div>
+          {f.input !== "checkbox" && <FieldRules f={f} disabled={disabled} onChange={(patch) => put(i, patch)} />}
         </div>
       ))}
       {left.length > 0 && (
@@ -406,6 +467,64 @@ function FormFields({ b, disabled, onChange }: { b: Block; disabled: boolean; on
         </select>
       )}
     </div>
+  );
+}
+
+/** Validation rules for one form field: lengths, number range, allowed characters, own message. */
+function FieldRules({ f, disabled, onChange }: { f: FormField; disabled: boolean; onChange: (patch: Partial<FormField>) => void }) {
+  const lengths = f.input !== "number" && f.input !== "date";
+  const patterned = f.input === "text" || f.input === "tel";
+  const preset = !f.pattern ? "" : (PATTERNS.find((p) => p.re === f.pattern)?.id ?? "custom");
+  const count = [f.minLength, f.maxLength, f.min, f.max, f.pattern, f.message].filter((x) => x !== undefined && x !== "").length;
+  const numberIn = (label: string, key: "minLength" | "maxLength" | "min" | "max") => (
+    <label className="sb-field">
+      <span>{label}</span>
+      <input
+        key={String(f[key] ?? "")}
+        className="sb-input"
+        type="number"
+        min={key.endsWith("Length") ? 0 : undefined}
+        defaultValue={f[key] ?? ""}
+        disabled={disabled}
+        onBlur={(e) => {
+          const v = e.target.value.trim() === "" ? undefined : Number(e.target.value);
+          if (v !== f[key] && (v === undefined || Number.isFinite(v))) onChange({ [key]: v });
+        }}
+      />
+    </label>
+  );
+  return (
+    <details className="sb-rules">
+      <summary>Rules{count ? ` (${count})` : ""}</summary>
+      {lengths && numberIn("Min characters", "minLength")}
+      {lengths && numberIn("Max characters", "maxLength")}
+      {f.input === "number" && numberIn("Smallest", "min")}
+      {f.input === "number" && numberIn("Largest", "max")}
+      {patterned && (
+        <label className="sb-field">
+          <span>Allowed</span>
+          <select value={preset} disabled={disabled} onChange={(e) => onChange({ pattern: e.target.value === "custom" ? (f.pattern ?? ".*") : (PATTERNS.find((p) => p.id === e.target.value)?.re ?? undefined) })}>
+            <option value="">Anything</option>
+            {PATTERNS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+            <option value="custom">Pattern (regular expression)</option>
+          </select>
+        </label>
+      )}
+      {patterned && preset === "custom" && (
+        <label className="sb-field">
+          <span>Pattern</span>
+          <input key={f.pattern} className="sb-input" defaultValue={f.pattern} disabled={disabled} placeholder="[A-Z]{2}[0-9]{4}" onBlur={(e) => e.target.value !== f.pattern && onChange({ pattern: e.target.value || undefined })} />
+        </label>
+      )}
+      <label className="sb-field">
+        <span>Message</span>
+        <input key={f.message ?? ""} className="sb-input" defaultValue={f.message ?? ""} disabled={disabled} placeholder="Shown when it isn't right" onBlur={(e) => e.target.value !== (f.message ?? "") && onChange({ message: e.target.value || undefined })} />
+      </label>
+    </details>
   );
 }
 

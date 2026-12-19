@@ -1,7 +1,25 @@
 "use client";
 
 import type { Block } from "@/lib/schema";
-import { BINDABLE, boundColumn, clickAction, pageRecord, routeParam, submitAction, withBinding, withClickAction, withSubmitAction, type ClickAction } from "@/lib/data/app";
+import {
+  BINDABLE,
+  boundColumn,
+  clickAction,
+  conditionOf,
+  isVarName,
+  pageRecord,
+  routeParam,
+  submitAction,
+  varName,
+  withBinding,
+  withClickAction,
+  withCondition,
+  withSubmitAction,
+  type ClickAction,
+  type Effect,
+  type Variable,
+} from "@/lib/data/app";
+import { Icon } from "./icons";
 import { humanize } from "@/lib/data/types";
 import { pageName, type PageMeta } from "@/lib/pages";
 import { useEditor } from "@/store/editor";
@@ -116,13 +134,19 @@ export function AppSection({ b }: { b: Block }) {
           <select
             value={a.kind}
             disabled={disabled}
-            onChange={(e) => set(e.target.value === "navigate" ? { kind: "navigate", page: others[0]?.id ?? "" } : e.target.value === "delete" ? { kind: "delete", then: "" } : { kind: "link" })}
+            onChange={(e) => {
+              const v = e.target.value;
+              const fx = v !== "delete" && a.effects?.length ? { effects: a.effects } : {};
+              set(v === "navigate" ? { kind: "navigate", page: others[0]?.id ?? "", ...fx } : v === "delete" ? { kind: "delete", then: "" } : v === "none" ? { kind: "none", effects: a.effects ?? [] } : { kind: "link", ...fx });
+            }}
           >
             <option value="link">Open the link</option>
             <option value="navigate">Go to a page</option>
+            <option value="none">Stay on this page</option>
             <option value="delete">Delete this page&apos;s row</option>
           </select>
         </label>
+        {a.kind !== "delete" && <EffectsEditor effects={a.effects ?? []} disabled={disabled} onChange={(effects) => set({ ...a, effects } as ClickAction)} />}
         {a.kind === "navigate" && (
           <PageSelect
             label="Page"
@@ -130,7 +154,7 @@ export function AppSection({ b }: { b: Block }) {
             pages={others}
             none="Choose a page"
             disabled={disabled}
-            onChange={(id) => set(id ? { kind: "navigate", page: id } : { kind: "link" })}
+            onChange={(id) => set(id ? { kind: "navigate", page: id, effects: a.effects } : { kind: "link", effects: a.effects })}
             hint={target && routeParam(target.route) ? `A detail page: the button fills :${routeParam(target.route)} from this page's row, so it only works on a detail page of a table with that column.` : undefined}
           />
         )}
@@ -182,5 +206,175 @@ export function AppSection({ b }: { b: Block }) {
     );
   }
 
+  parts.push(<ShowWhen key="when" b={b} />);
+
   return parts.length ? <>{parts}</> : null;
+}
+
+/** Messages and variable changes a button runs, in order, before it goes anywhere. */
+function EffectsEditor({ effects, disabled, onChange }: { effects: Effect[]; disabled: boolean; onChange: (e: Effect[]) => void }) {
+  const vars = useProject((s) => s.project.variables);
+  const put = (i: number, e: Effect) => onChange(effects.map((x, j) => (j === i ? e : x)));
+  return (
+    <div className="sb-field sb-items">
+      <span>Also</span>
+      {effects.length > 0 && (
+        <div className="sb-item-list">
+          {effects.map((e, i) => (
+            <div key={i} className="sb-item">
+              <div className="sb-item-top">
+                <span>{e.type === "toast" ? "Show a message" : "Change a variable"}</span>
+                <button className="sb-icon-btn sb-icon-btn--sm" aria-label="Move up" disabled={disabled || i === 0} onClick={() => onChange([...effects.slice(0, i - 1), e, effects[i - 1], ...effects.slice(i + 1)])}>
+                  <Icon name="up" size={14} />
+                </button>
+                <button className="sb-icon-btn sb-icon-btn--sm" aria-label="Remove" disabled={disabled} onClick={() => onChange(effects.filter((_, j) => j !== i))}>
+                  <Icon name="x" size={14} />
+                </button>
+              </div>
+              {e.type === "toast" ? (
+                <label className="sb-field">
+                  <span>Message</span>
+                  <input key={e.text} className="sb-input" defaultValue={e.text} placeholder="Added to your list" disabled={disabled} onBlur={(ev) => ev.target.value !== e.text && put(i, { ...e, text: ev.target.value })} />
+                </label>
+              ) : (
+                <>
+                  <label className="sb-field">
+                    <span>Variable</span>
+                    <select value={e.name} disabled={disabled} onChange={(ev) => put(i, { ...e, name: ev.target.value })}>
+                      {!vars.some((v) => v.name === e.name) && <option value={e.name}>{e.name || "Choose"}</option>}
+                      {vars.map((v) => (
+                        <option key={v.name} value={v.name}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="sb-field">
+                    <span>Change</span>
+                    <select value={e.op} disabled={disabled} onChange={(ev) => put(i, { ...e, op: ev.target.value as typeof e.op })}>
+                      <option value="set">Set to</option>
+                      <option value="add">Add (a number)</option>
+                      <option value="toggle">Switch true / false</option>
+                    </select>
+                  </label>
+                  {e.op !== "toggle" && (
+                    <label className="sb-field">
+                      <span>{e.op === "add" ? "Amount" : "Value"}</span>
+                      <input key={e.value} className="sb-input" defaultValue={e.value} placeholder={e.op === "add" ? "1 or -1" : ""} disabled={disabled} onBlur={(ev) => ev.target.value !== e.value && put(i, { ...e, value: ev.target.value })} />
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <div>
+        <button className="sb-link" disabled={disabled} onClick={() => onChange([...effects, { type: "toast", text: "Done!" }])}>
+          Show a message
+        </button>
+        <button className="sb-link" disabled={disabled || !vars.length} onClick={() => onChange([...effects, { type: "setState", name: vars[0]?.name ?? "", op: "set", value: "" }])}>
+          Change a variable
+        </button>
+      </div>
+      {!vars.length && <small className="sb-hint">To change a variable, add one first: click the empty canvas, then Site variables.</small>}
+    </div>
+  );
+}
+
+/** Show the block only while a site variable has (or hasn't) a value. */
+function ShowWhen({ b }: { b: Block }) {
+  const vars = useProject((s) => s.project.variables);
+  const { patch } = useEditor.getState();
+  const c = conditionOf(b);
+  if (!vars.length && !c) return null;
+  const set = (next: typeof c) => patch(b.id, { visibility: withCondition(b, next) });
+  return (
+    <section className="sb-section">
+      <h3 className="sb-section-title">Show only when</h3>
+      <label className="sb-field">
+        <span>Variable</span>
+        <select value={c?.name ?? ""} disabled={!!b.locked} onChange={(e) => set(e.target.value ? { name: e.target.value, op: c?.op ?? "==", value: c?.value ?? "" } : null)}>
+          <option value="">Always show</option>
+          {c && !vars.some((v) => v.name === c.name) && <option value={c.name}>{c.name} (deleted)</option>}
+          {vars.map((v) => (
+            <option key={v.name} value={v.name}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {c && (
+        <>
+          <Segmented
+            label="Is"
+            value={c.op}
+            disabled={!!b.locked}
+            options={[
+              { value: "==", label: "is" },
+              { value: "!=", label: "is not" },
+            ]}
+            onChange={(op) => set({ ...c, op: op as "==" | "!=" })}
+          />
+          <label className="sb-field">
+            <span>Value</span>
+            <input key={c.value} className="sb-input" defaultValue={c.value} disabled={!!b.locked} placeholder="e.g. true" onBlur={(e) => e.target.value !== c.value && set({ ...c, value: e.target.value })} />
+          </label>
+          <p className="sb-hint">Always shown while editing. Try it in Preview.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Shown with nothing selected: the site's variables and their starting values. */
+export function SiteVariables() {
+  const vars = useProject((s) => s.project.variables);
+  const setVariables = useProject((s) => s.setVariables);
+  const readOnly = useProject((s) => s.readOnly);
+  const put = (i: number, v: Variable) => setVariables(vars.map((x, j) => (j === i ? v : x)));
+  const fresh = () => {
+    let n = 1;
+    while (vars.some((v) => v.name === `variable_${n}`)) n++;
+    return `variable_${n}`;
+  };
+  return (
+    <section className="sb-section" style={{ marginTop: 20 }}>
+      <h3 className="sb-section-title">Site variables</h3>
+      <p className="sb-hint">Values that buttons change, like a counter or a switch. Show one in any text with {"{{name}}"}, or show blocks only for some values. Each visitor starts with these values.</p>
+      <div className="sb-item-list">
+        {vars.map((v, i) => (
+          <div key={i} className="sb-item">
+            <div className="sb-item-top">
+              <span>{v.name}</span>
+              <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${v.name}`} disabled={readOnly} onClick={() => setVariables(vars.filter((_, j) => j !== i))}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+            <label className="sb-field">
+              <span>Name</span>
+              <input
+                key={v.name}
+                className="sb-input"
+                defaultValue={v.name}
+                disabled={readOnly}
+                onBlur={(e) => {
+                  const name = varName(e.target.value);
+                  if (!name || !isVarName(name) || vars.some((x, j) => j !== i && x.name === name)) e.target.value = v.name;
+                  else if (name !== v.name) put(i, { ...v, name });
+                }}
+              />
+            </label>
+            <label className="sb-field">
+              <span>Starts as</span>
+              <input key={v.value} className="sb-input" defaultValue={v.value} disabled={readOnly} placeholder="0, false, a word…" onBlur={(e) => e.target.value !== v.value && put(i, { ...v, value: e.target.value })} />
+            </label>
+          </div>
+        ))}
+      </div>
+      <button className="sb-link" style={{ marginTop: 8 }} disabled={readOnly} onClick={() => setVariables([...vars, { name: fresh(), value: "0" }])}>
+        Add a variable
+      </button>
+    </section>
+  );
 }

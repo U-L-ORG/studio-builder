@@ -1,13 +1,14 @@
 import type { CSSProperties } from "react";
 import type { Block, Breakpoint, Page } from "../schema";
 import { formFields, tableColumns, tableQuery } from "../data/blocks";
-import { humanize } from "../data/types";
+import { humanize, ruleAttrs } from "../data/types";
 import { pageName } from "../pages";
 import { parseRich, safeLink } from "../richtext";
 import { canStagger, clipOf } from "../motion/model";
 import { PLAYER_SOURCE, loadCss, waitCss } from "./motion";
 import { DATA_LIB, FORM_COMPONENT, ROW_COMPONENT, TABLE_COMPONENT } from "./data-components";
-import { boundColumn, clickAction, matchRoute, pageRecord, routeFolder, routeParam, submitAction, type PageRecord } from "../data/app";
+import { boundColumn, clickAction, conditionOf, matchRoute, pageRecord, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
+import { siteComponent } from "./site";
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
 import { isCellParent, layoutCells, sectionFrame, sectionRows } from "../cells";
@@ -45,6 +46,8 @@ import {
   videoStyle,
 } from "../styles";
 import { googleFontsHref, themeVars } from "../theme";
+import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
+import { CAROUSEL_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT } from "./widgets";
 
 /**
  * Compiles the page tree into a plain Next.js (App Router) project.
@@ -127,11 +130,20 @@ function safeHref(v: unknown): string {
   return safeLink(str(v, "#")) ?? "#";
 }
 
+/** Plain text as JSX; {{name}} becomes the variable's live value. */
+function textJsx(text: string, ctx: Ctx): string {
+  const parts = splitVars(text);
+  if (parts.length === 1) return `{${js(text)}}`;
+  ctx.site.add("Var");
+  for (let i = 1; i < parts.length; i += 2) if (!ctx.project.variables.some((v) => v.name === parts[i])) ctx.warnings.push(`“${ctx.page}” shows {{${parts[i]}}}, but there is no site variable with that name.`);
+  return parts.map((p, i) => (i % 2 ? `<Var name=${js(p)} />` : p ? `{${js(p)}}` : "")).join("");
+}
+
 /** Formatted text as JSX. Links are checked against the site's pages. */
 function rich(text: string, ctx: Ctx): string {
   return parseRich(text)
     .map((r) => {
-      let el = `{${js(r.t)}}`;
+      let el = textJsx(r.t, ctx);
       if (r.i) el = `<em>${el}</em>`;
       if (r.b) el = `<strong>${el}</strong>`;
       if (!r.href) return el;
@@ -147,6 +159,9 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
+type Widget = "Tabs" | "Carousel" | "Popup";
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT };
+
 type Ctx = {
   sheet: Sheet;
   project: Project;
@@ -157,6 +172,12 @@ type Ctx = {
   needsVideo: boolean;
   needsTable: boolean;
   needsForm: boolean;
+  /** Client components for interactive blocks this page uses. */
+  widgets: Set<Widget>;
+  /** Parts of components/Site (variables, actions) this page uses. */
+  site: Set<string>;
+  /** Some button shows a message, so the layout gets the Toaster. */
+  toasts: boolean;
   /** Components from components/Row this page uses (Field, RowLink, ...). */
   rowParts: Set<string>;
   /** The open page's row, when it is a detail page. */
@@ -222,13 +243,31 @@ function actionRoute(pageId: string, ctx: Ctx): string | null {
   return r ?? null;
 }
 
+/** A block, inside <When> when it only shows for some value of a site variable. */
+function emitBlock(b: Block, parent: Block, ctx: Ctx): string {
+  const out = emit(b, parent, ctx);
+  const c = conditionOf(b);
+  if (!out || !c) return out;
+  if (!ctx.project.variables.some((v) => v.name === c.name)) ctx.warnings.push(`A block on “${ctx.page}” shows only when “${c.name}” has a value, but there is no site variable with that name.`);
+  ctx.site.add("When");
+  return `<When name=${js(c.name)} op=${js(c.op)} value=${js(c.value)}>\n${indent(out, 2)}\n</When>`;
+}
+
+/** A button's steps for components/Site. */
+function effectsJson(effects: Effect[] | undefined, ctx: Ctx): string {
+  const list = (effects ?? []).map((e) => (e.type === "toast" ? { type: "toast", text: e.text } : { type: "set", name: e.name, op: e.op, value: e.value }));
+  if (list.some((e) => e.type === "toast")) ctx.toasts = true;
+  for (const e of effects ?? []) if (e.type === "setState" && !ctx.project.variables.some((v) => v.name === e.name)) ctx.warnings.push(`A button on “${ctx.page}” changes “${e.name}”, but there is no site variable with that name.`);
+  return JSON.stringify(list);
+}
+
 function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (b.hidden) return "";
   const c = cls(b);
   animate(b, ctx, c);
   const place = placeFn(b, parent);
   const theme = ctx.project.theme;
-  const kids = (block: Block) => block.children.map((k) => emit(k, block, ctx)).filter(Boolean).join("\n");
+  const kids = (block: Block) => block.children.map((k) => emitBlock(k, block, ctx)).filter(Boolean).join("\n");
 
   if (b.type === "section") {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme), ...pinStyle(b) }));
@@ -257,8 +296,14 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       return wrap(`<p className="${c}__e">${bound(b, "text", ctx) ?? rich(str(b.props.text), ctx)}</p>`);
     case "button": {
       ctx.sheet.add(`.${c}__e`, () => ({ ...(clickAction(b).kind === "delete" ? { border: 0, background: "transparent", cursor: "pointer" } : {}), ...buttonStyle(b, theme) }));
-      const label = bound(b, "label", ctx) ?? `{${js(str(b.props.label, "Button"))}}`;
+      const label = bound(b, "label", ctx) ?? textJsx(str(b.props.label, "Button"), ctx);
       const action = clickAction(b);
+      const fx = action.effects?.length ? effectsJson(action.effects, ctx) : null;
+      if (action.kind === "none") {
+        ctx.site.add("ActionButton");
+        ctx.sheet.add(`.${c}__e`, () => buttonElementStyle(b, theme));
+        return wrap(`<ActionButton className="${c}__e" effects={${fx ?? "[]"}}>${label}</ActionButton>`);
+      }
       if (action.kind === "delete") {
         if (!ctx.record) {
           ctx.warnings.push(`A delete button on “${ctx.page}” isn't on a detail page, so it was left out.`);
@@ -272,12 +317,21 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
         const to = actionRoute(action.page, ctx) ?? "#";
         if (routeParam(to)) {
           if (!ctx.record) ctx.warnings.push(`A button on “${ctx.page}” goes to a detail page but has no row to fill its address from.`);
+          if (fx) ctx.warnings.push(`A button on “${ctx.page}” goes to a detail page, so its messages and variable changes were left out.`);
           ctx.rowParts.add("RowLink");
           return wrap(`<RowLink className="${c}__e" href={${js(to)}}>${label}</RowLink>`);
+        }
+        if (fx) {
+          ctx.site.add("ActionLink");
+          return wrap(`<ActionLink className="${c}__e" href={${js(to)}} effects={${fx}}>${label}</ActionLink>`);
         }
         return wrap(`<a className="${c}__e" href={${js(to)}}>${label}</a>`);
       }
       checkLink(safeHref(b.props.href), ctx);
+      if (fx) {
+        ctx.site.add("ActionLink");
+        return wrap(`<ActionLink className="${c}__e" href={${js(safeHref(b.props.href))}}${b.props.newTab ? " newTab" : ""} effects={${fx}}>${label}</ActionLink>`);
+      }
       const tab = b.props.newTab ? ` target="_blank" rel="noopener noreferrer"` : "";
       return wrap(`<a className="${c}__e" href={${js(safeHref(b.props.href))}}${tab}>${label}</a>`);
     }
@@ -326,6 +380,12 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "table":
     case "form":
       return wrap(dataBlock(b, ctx, c));
+    case "tabs":
+    case "accordion":
+    case "carousel":
+    case "popup":
+    case "chart":
+      return wrap(widget(b, ctx, c, fill));
     case "spacer":
       ctx.sheet.add(`.${c}__e`, () => spacerStyle(b));
       return wrap(`<div className="${c}__e" aria-hidden="true" />`);
@@ -336,6 +396,124 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       ctx.warnings.push(`A “${b.type}” block isn't supported by export yet and was left out.`);
       return "";
   }
+}
+
+/** JSX for one chart shape. */
+function svgShape(sh: Shape): string {
+  const attrs = Object.entries(sh.attrs).map(([k, v]) => (typeof v === "number" ? `${k}={${v}}` : `${k}={${js(v)}}`));
+  if (sh.style) attrs.push(`style={${JSON.stringify(sh.style)}}`);
+  const inner = `${sh.title ? `<title>{${js(sh.title)}}</title>` : ""}${sh.text !== undefined ? `{${js(sh.text)}}` : ""}`;
+  return inner ? `<${sh.tag} ${attrs.join(" ")}>${inner}</${sh.tag}>` : `<${sh.tag} ${attrs.join(" ")} />`;
+}
+
+/** Tabs, Accordion, Carousel, Popup and Chart: CSS from lib/widgets, markup or a small client component. */
+function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean): string {
+  const theme = ctx.project.theme;
+  const s = styleOf(b);
+  const rules = (base: string, parts: Record<string, CSSProperties | ((bp: Breakpoint) => CSSProperties)>) => {
+    for (const [sel, st] of Object.entries(parts)) ctx.sheet.add(sel ? `${base} ${sel}` : base, typeof st === "function" ? st : () => st);
+  };
+  const box = () => ({ ...boxStyle(s, theme), ...textStyle(s, true) });
+
+  if (b.type === "tabs") {
+    const st = tabsStyles(b);
+    const items = textItems(b);
+    ctx.sheet.add(`.${c}__e`, box);
+    rules(`.${c}__t`, { "": st.root, ".tb-list": st.list, ".tb-tab": st.tab, ".tb-tab[aria-selected=true]": st.active, ".tb-panels": st.panels, ".tb-panel": st.panel, ".tb-panel:not([data-active])": st.inactive });
+    ctx.widgets.add("Tabs");
+    const titles = items.map((it, i) => it.title || `Tab ${i + 1}`);
+    const panels = items.map((it) => `<>${rich(it.text, ctx)}</>`);
+    return `<div className="${c}__e">\n  <Tabs\n    className="${c}__t"\n    titles={${JSON.stringify(titles)}}\n    panels={[\n${indent(panels.join(",\n"), 6)}\n    ]}\n  />\n</div>`;
+  }
+  if (b.type === "accordion") {
+    const st = accordionStyles(b);
+    ctx.sheet.add(`.${c}__e`, box);
+    rules(`.${c}__a`, {
+      "": st.root,
+      details: st.item,
+      summary: st.summary,
+      "summary::-webkit-details-marker": { display: "none" },
+      ".ac-m": st.marker,
+      ".ac-b": st.bar,
+      ".ac-b + .ac-b": { transform: "rotate(90deg)" },
+      "details[open] .ac-b + .ac-b": { transform: "rotate(0deg)" },
+      ".ac-p": st.panel,
+    });
+    const name = b.props.single !== false ? ` name=${js(c)}` : "";
+    const items = textItems(b).map(
+      (it, i) =>
+        `<details${name}${i === 0 && b.props.openFirst !== false ? " open" : ""}>\n  <summary>\n    <span>{${js(it.title || `Question ${i + 1}`)}}</span>\n    <span className="ac-m" aria-hidden="true">\n      <span className="ac-b" />\n      <span className="ac-b" />\n    </span>\n  </summary>\n  <div className="ac-p">${rich(it.text, ctx)}</div>\n</details>`,
+    );
+    return `<div className="${c}__e">\n  <div className="${c}__a">\n${indent(items.join("\n"), 4)}\n  </div>\n</div>`;
+  }
+  if (b.type === "carousel") {
+    const st = (bp: Breakpoint) => carouselStyles(b, fill(bp));
+    const one = st("desktop");
+    rules(`.${c}__e`, {
+      "": (bp) => st(bp).root,
+      ".cr-track": one.track,
+      ".cr-track::-webkit-scrollbar": { display: "none" },
+      ".cr-slide": one.slide,
+      ".cr-img": one.img,
+      ".cr-empty": one.empty,
+      ".cr-caption": one.caption,
+      ".cr-arrow": one.arrow,
+      ".cr-prev": one.prev,
+      ".cr-next": one.next,
+      ".cr-dots": one.dots,
+      ".cr-dot": one.dot,
+      ".cr-dot[aria-current=true]": one.dotActive,
+    });
+    ctx.widgets.add("Carousel");
+    const list = slides(b).map((sl) => ({ src: media(ctx, sl.src), alt: sl.alt, caption: sl.caption }));
+    const props = { slides: list, arrows: b.props.arrows !== false, dots: b.props.dots !== false, autoplay: !!b.props.autoplay, interval: Math.max(2, num(b.props.interval, 5)) };
+    return `<Carousel className="${c}__e" {...${JSON.stringify(props)}} />`;
+  }
+  if (b.type === "popup") {
+    const st = popupStyles(b);
+    rules(`.${c}__e`, {
+      ".pp-trigger": buttonElementStyle(b, theme),
+      ".pp-dialog": st.dialog,
+      ".pp-dialog::backdrop": st.backdrop,
+      ".pp-panel": st.panel,
+      ".pp-image": st.image,
+      ".pp-title": st.title,
+      ".pp-text": st.text,
+      ".pp-cta": st.cta,
+      ".pp-close": st.close,
+    });
+    ctx.widgets.add("Popup");
+    const title = str(b.props.title);
+    const titleId = `${c}-title`;
+    const img = media(ctx, b.props.image);
+    const cta = str(b.props.ctaLabel);
+    if (cta) checkLink(safeHref(b.props.ctaHref), ctx);
+    const parts = [
+      img ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="pp-image" src={${js(img)}} alt="" />` : "",
+      title ? `<h2 className="pp-title" id=${js(titleId)}>{${js(title)}}</h2>` : "",
+      str(b.props.text) ? `<p className="pp-text">${rich(str(b.props.text), ctx)}</p>` : "",
+      cta ? `<a className="pp-cta" href={${js(safeHref(b.props.ctaHref))}}>{${js(cta)}}</a>` : "",
+    ].filter(Boolean);
+    const load = b.props.opens === "load";
+    const props = [
+      `className="${c}__e"`,
+      `id=${js(b.id)}`,
+      `opens=${js(load ? "load" : "click")}`,
+      load ? `delay={${Math.max(0, num(b.props.delay, 3))}} once={${b.props.once !== false}}` : `label={${js(str(b.props.label, "Open"))}}`,
+      title ? `titleId=${js(titleId)}` : "",
+    ].filter(Boolean);
+    return `<Popup ${props.join(" ")}>\n${indent(parts.join("\n"), 2)}\n</Popup>`;
+  }
+  // Chart: a static SVG, drawn by the same function as on the canvas.
+  const st = (bp: Breakpoint) => chartStyles(b, fill(bp));
+  const m = chartModel(b);
+  ctx.sheet.add(`.${c}__e`, (bp) => ({ ...box(), ...(fill(bp) ? { height: "100%" } : {}) }));
+  rules(`.${c}__ch`, { "": (bp) => st(bp).root, h3: st("desktop").title, svg: (bp) => st(bp).svg, ul: st("desktop").legend, li: st("desktop").item, ".sw": st("desktop").swatch, ".v": { color: "var(--fg)", fontWeight: 600 } });
+  const title = str(b.props.title);
+  const legend = m.legend.length
+    ? `\n  <ul>\n${m.legend.map((l) => `    <li>\n      <span className="sw" aria-hidden="true" style={{ background: ${js(l.color)} }} />\n      {${js(l.label)}} <span className="v">{${js(l.value)}}</span>\n    </li>`).join("\n")}\n  </ul>`
+    : "";
+  return `<div className="${c}__e">\n<div className="${c}__ch">${title ? `\n  <h3>{${js(title)}}</h3>` : ""}\n  <svg viewBox="0 0 ${m.width} ${m.height}" role="img" aria-label={${js(m.summary)}} preserveAspectRatio="xMidYMid meet">\n${indent(m.shapes.map(svgShape).join("\n"), 4)}\n  </svg>${legend}\n</div>\n</div>`;
 }
 
 /** Collection list: the collection's published items go to content/<slug>.json and are mapped to cards. */
@@ -413,7 +591,10 @@ function dataBlock(b: Block, ctx: Ctx, c: string): string {
     if (link && linkKey) rule("td a", { color: "inherit" });
     return `<div className="${c}__e">\n  <DataTable {...${JSON.stringify(props)}} />\n</div>`;
   }
-  const fields = formFields(b).filter((f) => def.columns.some((x) => x.name === f.column));
+  // Only the rules that fit each input type go out.
+  const fields = formFields(b)
+    .filter((f) => def.columns.some((x) => x.name === f.column))
+    .map((f) => ({ column: f.column, label: f.label, input: f.input, required: f.required, ...ruleAttrs(f), ...(f.message ? { message: f.message } : {}) }));
   if (!fields.length) ctx.warnings.push(`The form on “${ctx.page}” has no fields.`);
   const f = formStyles(b);
   rule("form", f.form);
@@ -423,6 +604,9 @@ function dataBlock(b: Block, ctx: Ctx, c: string): string {
   rule("textarea", f.input);
   rule("button", f.button);
   rule("[role=status]", f.status);
+  rule(".field", { display: "grid", gap: 4 });
+  rule("small.err", f.error);
+  rule(":is(input, textarea)[aria-invalid=true]", f.invalid);
   ctx.needsForm = true;
   const action = submitAction(b);
   const update = action.mode === "update";
@@ -519,6 +703,9 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     needsVideo: false,
     needsTable: false,
     needsForm: false,
+    widgets: new Set(),
+    site: new Set(),
+    toasts: false,
     rowParts: new Set(),
     record: null,
     motionCss: new Map(),
@@ -527,15 +714,15 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     pageRoutes: new Map(pages.map((p) => [p.id, p.route])),
     page: "",
   };
-  const used = { video: false, table: false, form: false, row: false, motion: false, content: new Map<string, string>() };
+  const used = { video: false, table: false, form: false, row: false, motion: false, site: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
     const up = "../".repeat(depth + 1);
     const record = pageRecord(p.route, p.root.props.rowTable);
     if (routeParam(p.route) && !record) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, rowParts: new Set(), record, motion: [], page: pageName(p) });
-    const body = p.root.children.map((b) => emit(b, p.root, ctx)).filter(Boolean).join("\n\n");
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), rowParts: new Set(), record, motion: [], page: pageName(p) });
+    const body = p.root.children.map((b) => emitBlock(b, p.root, ctx)).filter(Boolean).join("\n\n");
     const rowImports = [...(record ? ["RowPage"] : []), ...ctx.rowParts];
     const imports = [
       ...(p.route === "/" ? [] : [`import type { Metadata } from "next";`]),
@@ -543,6 +730,8 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
       ...(ctx.needsVideo ? [`import Video from "${up}components/Video";`] : []),
       ...(ctx.needsTable ? [`import DataTable from "${up}components/DataTable";`] : []),
       ...(ctx.needsForm ? [`import DataForm from "${up}components/DataForm";`] : []),
+      ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
+      ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
       ...(rowImports.length
         ? [`import ${[record ? "RowPage" : "", ctx.rowParts.size ? `{ ${[...ctx.rowParts].join(", ")} }` : ""].filter(Boolean).join(", ")} from "${up}components/Row";`]
         : []),
@@ -553,6 +742,8 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     used.form ||= ctx.needsForm;
     used.row ||= rowImports.length > 0;
     used.motion ||= ctx.motion.length > 0;
+    for (const w of ctx.widgets) used.widgets.add(w);
+    used.site ||= ctx.site.size > 0;
     for (const [v, path] of ctx.imports) used.content.set(v, path);
     const site = project.settings.siteTitle || project.settings.name;
     const meta = p.route === "/" ? "" : `export const metadata: Metadata = { title: ${js(`${pageName(p)} · ${site}`)} };\n\n`;
@@ -661,12 +852,12 @@ main a {
 /* Blocks */
 
 ${ctx.sheet.toString()}
-${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
+${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
   const favicon = media(ctx, settings.favicon);
   const layout = `import type { Metadata } from "next";
-import "./globals.css";
+import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}
 
 export const metadata: Metadata = {
   title: ${js(settings.siteTitle || settings.name)},
@@ -686,7 +877,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>`
         : ""
     }
-      <body>{children}</body>
+      <body>
+        {children}${ctx.toasts ? "\n        <Toaster />" : ""}
+      </body>
     </html>
   );
 }
@@ -749,6 +942,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   }
   if (used.motion) files["components/Motion.tsx"] = PLAYER_SOURCE;
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
+  for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
+  if (used.site || ctx.toasts) files["components/Site.tsx"] = siteComponent(project.variables);
   for (const v of used.content.values()) {
     const slug = v.replace("content/", "").replace(".json", "");
     const col = project.collections.find((c) => c.slug === slug);

@@ -99,25 +99,55 @@ export function boundValue(b: Block, prop: string, row: Record<string, unknown> 
 
 // ---------- Actions ----------
 
-export type ClickAction = { kind: "link" } | { kind: "navigate"; page: string } | { kind: "delete"; then: string };
+/**
+ * Things a button does before (or instead of) going somewhere: show a message, change a variable.
+ * Stored as steps ahead of the navigate/delete step: `{ type: "toast", args: { text } }`,
+ * `{ type: "setState", args: { name, op, value } }`.
+ */
+export type VarOp = "set" | "add" | "toggle";
+export type Effect = { type: "toast"; text: string } | { type: "setState"; name: string; op: VarOp; value: string };
+
+/**
+ * What a button does on click. `link` follows its own link (the default); `none` only runs its effects.
+ * `effects` is left out when there are none.
+ */
+export type ClickAction = ({ kind: "link" } | { kind: "none" } | { kind: "navigate"; page: string } | { kind: "delete"; then: string }) & { effects?: Effect[] };
 export type SubmitAction = { mode: "insert" | "update"; then: string };
 
 const steps = (b: Block, trigger: "click" | "submit") => b.actions.find((a) => a.trigger === trigger)?.steps ?? [];
 const pageArg = (step: { args: Record<string, unknown> } | undefined) => s(step?.args.page);
+const OPS: VarOp[] = ["set", "add", "toggle"];
+
+function effectOf(step: { type: string; args: Record<string, unknown> }): Effect | null {
+  if (step.type === "toast") return { type: "toast", text: s(step.args.text) };
+  if (step.type === "setState" && s(step.args.name))
+    return { type: "setState", name: s(step.args.name), op: OPS.includes(step.args.op as VarOp) ? (step.args.op as VarOp) : "set", value: s(step.args.value) };
+  return null;
+}
+const effectStep = (e: Effect) => (e.type === "toast" ? { type: "toast" as const, args: { text: e.text } } : { type: "setState" as const, args: { name: e.name, op: e.op, value: e.value } });
 
 export function clickAction(b: Block): ClickAction {
-  const [first, second] = steps(b, "click");
-  if (first?.type === "navigate" && pageArg(first)) return { kind: "navigate", page: pageArg(first) };
-  if (first?.type === "delete") return { kind: "delete", then: second?.type === "navigate" ? pageArg(second) : "" };
-  return { kind: "link" };
+  const all = steps(b, "click");
+  const effects = all.map(effectOf).filter((e): e is Effect => !!e);
+  const rest = all.filter((x) => x.type !== "toast" && x.type !== "setState");
+  const [first, second] = rest;
+  const fx = effects.length ? { effects } : {};
+  if (first?.type === "navigate" && pageArg(first)) return { kind: "navigate", page: pageArg(first), ...fx };
+  if (first?.type === "navigate" && first.args.link) return { kind: "link", ...fx };
+  if (first?.type === "delete") return { kind: "delete", then: second?.type === "navigate" ? pageArg(second) : "", ...fx };
+  return effects.length ? { kind: "none", effects } : { kind: "link" };
 }
 
 export function withClickAction(b: Block, a: ClickAction): Block["actions"] {
   const rest = b.actions.filter((x) => x.trigger !== "click");
-  if (a.kind === "navigate") return [...rest, { trigger: "click", steps: [{ type: "navigate", args: { page: a.page } }] }];
-  if (a.kind === "delete")
-    return [...rest, { trigger: "click", steps: [{ type: "delete", args: {} }, ...(a.then ? [{ type: "navigate" as const, args: { page: a.then } }] : [])] }];
-  return rest;
+  const effects = (a.effects ?? []).map(effectStep);
+  let main: Block["actions"][number]["steps"] = [];
+  if (a.kind === "navigate") main = [{ type: "navigate", args: { page: a.page } }];
+  else if (a.kind === "delete") main = [{ type: "delete", args: {} }, ...(a.then ? [{ type: "navigate" as const, args: { page: a.then } }] : [])];
+  // With effects, "follow the link" has to be said, or it would read as "do nothing else".
+  else if (a.kind === "link" && effects.length) main = [{ type: "navigate", args: { link: true } }];
+  const all = [...effects, ...main];
+  return all.length ? [...rest, { trigger: "click", steps: all }] : rest;
 }
 
 export function submitAction(b: Block): SubmitAction {
@@ -139,3 +169,52 @@ export function hrefTo(route: string | undefined, row: Record<string, unknown> |
   const v = row?.[key];
   return v === undefined || v === null || v === "" ? null : fillRoute(route, v);
 }
+
+// ---------- Variables ----------
+
+/**
+ * Site variables: named values a visitor's clicks change, shown in text with {{name}} and used to show or
+ * hide blocks. Defined in the project (Project.variables) with a starting value; in the exported site each
+ * visitor's values last for their browser tab (sessionStorage), across pages.
+ */
+export type Variable = { name: string; value: string };
+
+const VAR_NAME = /^[a-z_][a-z0-9_]*$/i;
+export const isVarName = (n: string) => VAR_NAME.test(n);
+/** "Cart items" → "cart_items". */
+export const varName = (n: string) => n.trim().replace(/[^a-z0-9_]+/gi, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "v$1").toLowerCase();
+
+/** A variable's next value after an effect. Numbers add; toggle flips "true"/"false". */
+export function applyOp(current: string, op: VarOp, value: string): string {
+  if (op === "toggle") return current === "true" ? "false" : "true";
+  if (op === "add") {
+    const n = (Number(current) || 0) + (Number(value) || 0);
+    return String(Math.round(n * 1e9) / 1e9);
+  }
+  return value;
+}
+
+/** Splits text on {{name}} so each name can show its value. Odd entries are names. */
+export function splitVars(text: string): string[] {
+  return text.split(/\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/i);
+}
+export const hasVars = (text: string) => splitVars(text).length > 1;
+
+/** Fills {{name}} from the values; unknown names stay as they are. */
+export const fillVars = (text: string, values: Record<string, string>) => splitVars(text).map((p, i) => (i % 2 ? (values[p] ?? `{{${p}}}`) : p)).join("");
+
+/** "Show only when": a variable compared with a value. Stored in block.visibility.when as `name==value` or `name!=value`. */
+export type Condition = { name: string; op: "==" | "!="; value: string };
+
+export function conditionOf(b: Block): Condition | null {
+  const m = /^([a-z_][a-z0-9_]*)\s*(==|!=)\s*(.*)$/i.exec(b.visibility?.when ?? "");
+  return m ? { name: m[1], op: m[2] as Condition["op"], value: m[3] } : null;
+}
+
+export function withCondition(b: Block, c: Condition | null): Block["visibility"] {
+  const { when: _drop, ...rest } = b.visibility ?? {};
+  const v = c ? { ...rest, when: `${c.name}${c.op}${c.value}` } : rest;
+  return Object.keys(v).length ? v : undefined;
+}
+
+export const passes = (c: Condition, values: Record<string, string>) => ((values[c.name] ?? "") === c.value) === (c.op === "==");

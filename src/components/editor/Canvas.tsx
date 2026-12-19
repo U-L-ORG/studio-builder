@@ -260,7 +260,7 @@ function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly:
     ? "Nothing to preview yet. Leave Preview and add a section or block."
     : readOnly
       ? "Nothing has been added to this page yet."
-      : "Drag a section or block here, or double-click one in the library.";
+      : "Drag an element to any of the blocks to start creating.";
   return (
     <div
       style={
@@ -270,9 +270,10 @@ function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly:
           : { gridColumn: "1 / -1", marginTop: 96, display: "flex", justifyContent: "center" }
       }
     >
-      <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--site-background)" }}>
-        <strong style={{ fontSize: 22, color: "var(--site-text)" }}>This page is empty</strong>
-        <span style={{ fontSize: 16, color: "var(--site-muted)" }}>{hint}</span>
+      {/* The original dashed box, in the editor's dark panel colours rather than the site's. */}
+      <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--panel)" }}>
+        <strong style={{ fontSize: 22, color: "var(--ink)" }}>This page is empty</strong>
+        <span style={{ fontSize: 16, color: "var(--muted)" }}>{hint}</span>
       </div>
     </div>
   );

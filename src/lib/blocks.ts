@@ -6,7 +6,10 @@ import { autoLabels, newId } from "./tree";
  * Presets in the library are just trees built from these types.
  */
 
-export type BlockCategory = "Layout" | "Content" | "Media" | "Data";
+export type BlockCategory = "Layout" | "Content" | "Media" | "Interactive" | "Data";
+
+/** A sub-field of each entry in an "items" list (tabs, slides, chart rows...). */
+export type ItemField = { key: string; label: string; kind: "text" | "textarea" | "media" | "number"; placeholder?: string };
 
 export type PropField =
   | { key: string; label: string; kind: "text" | "textarea" | "url"; placeholder?: string }
@@ -19,7 +22,9 @@ export type PropField =
   | { key: string; label: string; kind: "table" }
   | { key: string; label: string; kind: "tableColumn"; none: string }
   | { key: string; label: string; kind: "tableColumns" }
-  | { key: string; label: string; kind: "formFields" };
+  | { key: string; label: string; kind: "formFields" }
+  /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
+  | { key: string; label: string; kind: "items"; item: string; fields: readonly ItemField[]; blank: Record<string, unknown>; min?: number; max?: number };
 
 /** Which groups of the Style tab apply: box = background, border, corners; text = font, size, colour. */
 export type StyleGroup = "box" | "text";
@@ -200,6 +205,166 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "autoplay", label: "Autoplay", kind: "toggle", hint: "Muted; skipped when the visitor asks for reduced motion" },
       { key: "loop", label: "Loop", kind: "toggle" },
       { key: "muted", label: "Muted", kind: "toggle" },
+    ],
+    style: ["box"],
+  },
+  tabs: {
+    type: "tabs",
+    label: "Tabs",
+    category: "Interactive",
+    hint: "Titles across the top; one panel shows at a time",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: {
+      items: [
+        { title: "Overview", text: "A short overview of what this is about." },
+        { title: "Details", text: "The details people ask for most." },
+        { title: "Pricing", text: "What it costs and what is included." },
+      ],
+      variant: "underline",
+      style: {},
+    },
+    fields: [
+      { key: "items", label: "Tabs", kind: "items", item: "Tab", fields: [{ key: "title", label: "Title", kind: "text" }, { key: "text", label: "Text", kind: "textarea" }], blank: { title: "New tab", text: "" }, min: 1, max: 12 },
+      { key: "variant", label: "Look", kind: "select", options: ["underline", "pills"], labels: ["Underline", "Pills"] },
+    ],
+    style: ["text", "box"],
+  },
+  accordion: {
+    type: "accordion",
+    label: "Accordion",
+    category: "Interactive",
+    hint: "Questions that open to show their answer",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: {
+      items: [
+        { title: "How long does it take?", text: "Most projects take two to four weeks." },
+        { title: "What do I need to provide?", text: "Your logo, your text and any photos you like." },
+        { title: "Can I change it later?", text: "Yes. Ask us any time." },
+      ],
+      single: true,
+      openFirst: true,
+      style: {},
+    },
+    fields: [
+      { key: "items", label: "Questions", kind: "items", item: "Question", fields: [{ key: "title", label: "Question", kind: "text" }, { key: "text", label: "Answer", kind: "textarea" }], blank: { title: "New question", text: "" }, min: 1, max: 30 },
+      { key: "single", label: "One open at a time", kind: "toggle", hint: "Opening one closes the others" },
+      { key: "openFirst", label: "First one starts open", kind: "toggle" },
+    ],
+    style: ["text", "box"],
+  },
+  carousel: {
+    type: "carousel",
+    label: "Carousel",
+    category: "Interactive",
+    hint: "Images that slide; swipe on phones",
+    container: false,
+    defaultSpan: 8,
+    defaultProps: {
+      slides: [
+        { src: "", alt: "", caption: "" },
+        { src: "", alt: "", caption: "" },
+        { src: "", alt: "", caption: "" },
+      ],
+      height: 360,
+      fit: "cover",
+      arrows: true,
+      dots: true,
+      autoplay: false,
+      interval: 5,
+      style: {},
+    },
+    fields: [
+      {
+        key: "slides",
+        label: "Slides",
+        kind: "items",
+        item: "Slide",
+        fields: [
+          { key: "src", label: "Image", kind: "media" },
+          { key: "alt", label: "Alt text", kind: "text", placeholder: "Describe the image" },
+          { key: "caption", label: "Caption", kind: "text" },
+        ],
+        blank: { src: "", alt: "", caption: "" },
+        min: 1,
+        max: 20,
+      },
+      { key: "fit", label: "Images", kind: "select", options: ["cover", "contain"], labels: ["Fill and crop", "Show whole image"] },
+      { key: "height", label: "Height", kind: "number", min: 120, max: 1200, step: 10, unit: "px" },
+      { key: "arrows", label: "Arrows", kind: "toggle" },
+      { key: "dots", label: "Dots", kind: "toggle" },
+      { key: "autoplay", label: "Play by itself", kind: "toggle", hint: "Pauses on hover; off for visitors who ask for reduced motion" },
+      { key: "interval", label: "Seconds per slide", kind: "number", min: 2, max: 30, step: 1, unit: "s" },
+    ],
+    style: ["box"],
+  },
+  popup: {
+    type: "popup",
+    label: "Popup",
+    category: "Interactive",
+    hint: "A window over the page, from a button or after a delay",
+    container: false,
+    defaultSpan: 3,
+    defaultProps: {
+      opens: "click",
+      label: "Open",
+      variant: "primary",
+      delay: 3,
+      once: true,
+      title: "Join our newsletter",
+      text: "One email a month with our latest work. No spam.",
+      image: "",
+      ctaLabel: "Sign up",
+      ctaHref: "#",
+      showInEditor: false,
+      style: {},
+    },
+    fields: [
+      { key: "opens", label: "Opens", kind: "select", options: ["click", "load"], labels: ["From a button", "After a delay"] },
+      { key: "label", label: "Button label", kind: "text" },
+      { key: "variant", label: "Button style", kind: "select", options: ["primary", "secondary", "text"], labels: ["Filled", "Outline", "Text link"] },
+      { key: "delay", label: "Delay", kind: "number", min: 0, max: 120, step: 1, unit: "s" },
+      { key: "once", label: "Once per visit", kind: "toggle", hint: "Doesn't open again after it is closed, until the browser tab is closed" },
+      { key: "title", label: "Title", kind: "text" },
+      { key: "text", label: "Text", kind: "textarea" },
+      { key: "image", label: "Image", kind: "media", accept: "image" },
+      { key: "ctaLabel", label: "Popup button", kind: "text", placeholder: "Leave empty for none" },
+      { key: "ctaHref", label: "Popup button link", kind: "url", placeholder: "https://… or /page" },
+      { key: "showInEditor", label: "Show the popup on the canvas", kind: "toggle", hint: "Only while editing, so you can see it" },
+    ],
+    style: ["text", "box"],
+  },
+  chart: {
+    type: "chart",
+    label: "Chart",
+    category: "Interactive",
+    hint: "Bar, line, pie or donut chart from your numbers",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: {
+      chartType: "bar",
+      title: "",
+      data: [
+        { label: "Jan", value: 12 },
+        { label: "Feb", value: 18 },
+        { label: "Mar", value: 9 },
+        { label: "Apr", value: 22 },
+      ],
+      prefix: "",
+      suffix: "",
+      showValues: true,
+      height: 300,
+      style: {},
+    },
+    fields: [
+      { key: "chartType", label: "Kind", kind: "select", options: ["bar", "line", "pie", "donut"], labels: ["Bar", "Line", "Pie", "Donut"] },
+      { key: "title", label: "Title", kind: "text", placeholder: "Optional" },
+      { key: "data", label: "Numbers", kind: "items", item: "Row", fields: [{ key: "label", label: "Label", kind: "text" }, { key: "value", label: "Value", kind: "number" }], blank: { label: "New", value: 10 }, min: 1, max: 40 },
+      { key: "prefix", label: "Before numbers", kind: "text", placeholder: "e.g. $" },
+      { key: "suffix", label: "After numbers", kind: "text", placeholder: "e.g. %" },
+      { key: "showValues", label: "Show the numbers", kind: "toggle" },
+      { key: "height", label: "Height", kind: "number", min: 120, max: 1000, step: 10, unit: "px" },
     ],
     style: ["box"],
   },

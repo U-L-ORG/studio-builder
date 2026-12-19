@@ -14,7 +14,7 @@ type Item = { id: string; label: string; hint: string; icon: string; group: stri
 
 const GROUPS: { name: string; items: Item[] }[] = [
   { name: "Sections", items: PRESETS.map((p) => ({ id: `preset:${p.id}`, label: p.label, hint: p.hint, icon: p.id, group: "Sections", build: p.build })) },
-  ...(["Layout", "Content", "Media", "Data"] as BlockCategory[]).map((cat) => ({
+  ...(["Layout", "Content", "Media", "Interactive", "Data"] as BlockCategory[]).map((cat) => ({
     name: cat,
     items: Object.values(BLOCKS)
       .filter((d) => d.category === cat)
@@ -120,17 +120,23 @@ function LibraryTile({ item }: { item: Item }) {
       }}
     >
       {WIREFRAMES[item.icon] ? (
-        <svg className="sb-wire" viewBox="0 0 100 60" aria-hidden="true">
-          {WIREFRAMES[item.icon].map(([x, y, w, h, shade], i) => (
-            <rect key={i} x={x} y={y} width={w} height={h} rx="1.5" data-shade={shade} />
-          ))}
-        </svg>
-      ) : (
-        <span className="sb-tile-icon">
-          <Icon name={item.icon} size={20} />
+        // Section cards: the name sits bold in the middle of the faded wireframe, poster style.
+        <span className="sb-wire-card">
+          <svg className="sb-wire" viewBox="0 0 100 60" aria-hidden="true">
+            {WIREFRAMES[item.icon].map(([x, y, w, h, shade], i) => (
+              <rect key={i} x={x} y={y} width={w} height={h} rx="1.5" data-shade={shade} />
+            ))}
+          </svg>
+          <span className="sb-wire-name">{item.label}</span>
         </span>
+      ) : (
+        <>
+          <span className="sb-tile-icon">
+            <Icon name={item.icon} size={20} />
+          </span>
+          <span className="sb-tile-label">{item.label}</span>
+        </>
       )}
-      <span className="sb-tile-label">{item.label}</span>
     </button>
   );
 }

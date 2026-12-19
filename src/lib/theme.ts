@@ -125,6 +125,9 @@ export function contrastRatio(a: string | undefined, b: string | undefined): num
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Chart series 2 to 8 (series 1 is the accent). Order matters: neighbours stay distinct for colour-blind readers. */
+export const CHART_COLORS = ["#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+
 /** CSS variables that put the theme on the page frame. */
 export function themeVars(t: SiteTheme): Record<string, string> {
   const vars: Record<string, string> = {};
@@ -139,5 +142,10 @@ export function themeVars(t: SiteTheme): Record<string, string> {
   vars["--fg2"] = "var(--site-muted)";
   vars["--btn-bg"] = "var(--site-accent)";
   vars["--btn-fg"] = "var(--site-onAccent)";
+  // Chart colours: the accent first, then a set checked for colour-blind readers, in a fixed order.
+  vars["--site-chart-1"] = "var(--site-accent)";
+  CHART_COLORS.forEach((c, i) => (vars[`--site-chart-${i + 2}`] = c));
+  // Form errors: a red that reads on light backgrounds (4.5:1 on white).
+  vars["--site-danger"] = "#c0362c";
   return vars;
 }

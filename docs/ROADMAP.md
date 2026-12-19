@@ -13,6 +13,8 @@
 9. ✅ Multiple pages per project: own name, address, history and comments; shared theme and reusable blocks
 10. ✅ Editor look matched to the design boards (wireframe library, tokens), then moved towards Framer: dark neutral panels, tabs on the left, filled inspector fields, floating canvas toolbar
 
+11. ✅ Interactive blocks (Add → Interactive): Tabs, Accordion, Carousel, Popup (from a button or after a delay) and Chart (bar, line, pie, donut). Content is edited as lists in the inspector; they sit on the squares, go full width on mobile, and export as small client components (Tabs, Carousel, Popup) or plain markup (Accordion as `<details>`, Chart as SVG). Styles in `src/lib/widgets.ts`
+
 Without Supabase, one project saves in this browser. With Supabase set up (docs/SUPABASE.md), projects live in the database.
 
 ## Phase 2: workflow
@@ -34,8 +36,9 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
 ## Phase 4: data and apps
 1. ✅ App workspace (Site/App switch): connect the site's own Supabase project for Dev and Prod with its publishable key; pick tables and columns
 2. ✅ Table block (columns, search, sort, filter, paging) and Form block (saves a row); "New page from table" for lists and forms; both export as small components reading `.env.local`
-3. 🟡 Detail pages (`/clients/:id`: the param names the column matched) and bindings of heading, text, button and image to the page's row (done, src/lib/data/app.ts); variables (to do)
-4. 🟡 Actions: buttons go to a page or delete the page's row (asks twice); forms save a new row or changes to the page's row, then go to a page (done). Message/toast and validation rules (to do)
+3. ✅ Detail pages (`/clients/:id`: the param names the column matched) and bindings of heading, text, button and image to the page's row (src/lib/data/app.ts); site variables (see 4)
+4. ✅ Actions: buttons go to a page or delete the page's row (asks twice); forms save a new row or changes to the page's row, then go to a page. Buttons can also show a message and change site variables first, or only do that ("Stay on this page"). Form fields have rules (min/max characters, number range, allowed characters or a pattern, own message), shown under the field in Preview and the exported site
+   Site variables (click the empty canvas → Site variables): starting values in the project; show one in text with `{{name}}`; "Show only when" on any block. In the export they live in `components/Site.tsx` and last for the visitor's tab, across pages
 5. Auth, protected pages, preview as a role
 6. CMS collections and list blocks (done); detail pages per item (to do)
 

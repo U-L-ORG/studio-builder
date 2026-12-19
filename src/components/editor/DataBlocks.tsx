@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Block } from "@/lib/schema";
 import type { CSSProperties } from "react";
 import { deleteRow, fetchRows, insertRow, showValue, updateRow, type RowQuery } from "@/lib/data/client";
-import { humanize, type FormField } from "@/lib/data/types";
+import { fieldError, humanize, ruleAttrs, type FormField } from "@/lib/data/types";
 import { formFields, tableColumns, tableQuery } from "@/lib/data/blocks";
 import { clickAction, hrefTo, routeParam, submitAction } from "@/lib/data/app";
 import { formStyles, tableStyles } from "@/lib/styles";
@@ -138,6 +138,7 @@ export function FormBlock({ b, editable }: { b: Block; editable: boolean }) {
   const def = data.tables.find((t) => t.name === b.props.table);
   const fields = formFields(b);
   const [state, setState] = useState<"idle" | "sending" | "sent" | { error: string }>("idle");
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
   const action = submitAction(b);
   const current = useRow();
@@ -157,9 +158,29 @@ export function FormBlock({ b, editable }: { b: Block; editable: boolean }) {
   if (rowProblem) return editable ? <Note>{rowProblem}</Note> : null;
   const row = updating ? current.row : null;
 
+  /** Checks each field's rules; shows messages under the wrong ones and focuses the first. */
+  const validate = (formEl: HTMLFormElement, only?: string): boolean => {
+    const next: Record<string, string> = only ? { ...errors } : {};
+    let first: HTMLElement | null = null;
+    for (const f of fields) {
+      if (only && f.column !== only) continue;
+      const el = formEl.elements.namedItem(f.column) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el) continue;
+      const msg = fieldError(el.validity, f, el.value);
+      if (msg) {
+        next[f.column] = msg;
+        first ??= el;
+      } else delete next[f.column];
+    }
+    setErrors(next);
+    first?.focus();
+    return !first;
+  };
+
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (editable) return;
+    if (!validate(e.currentTarget)) return;
     if (!conn) return setState({ error: "No database is connected." });
     // A preview must never write into the live site's data.
     if (data.env === "prod") return setState({ error: "Preview doesn't send forms to the Prod database. Switch to Dev to test." });
@@ -183,15 +204,44 @@ export function FormBlock({ b, editable }: { b: Block; editable: boolean }) {
   };
   return (
     // Remounted when another row loads, so the inputs show its values.
-    <form key={updating ? JSON.stringify(row) : "new"} ref={form} onSubmit={submit} style={s.form}>
+    <form
+      key={updating ? JSON.stringify(row) : "new"}
+      ref={form}
+      onSubmit={submit}
+      noValidate
+      // Once a field shows a message, it is checked again as the visitor fixes it.
+      onInput={(e) => {
+        const name = (e.target as HTMLInputElement).name;
+        if (errors[name] && form.current) validate(form.current, name);
+      }}
+      style={s.form}
+    >
       {fields.map((f) => {
-        const common = { name: f.column, required: f.required, disabled: state === "sending", tabIndex: editable ? -1 : undefined };
+        const err = errors[f.column];
+        const errId = `${b.id}-${f.column}-error`;
+        const common = {
+          name: f.column,
+          required: f.required,
+          disabled: state === "sending",
+          tabIndex: editable ? -1 : undefined,
+          ...ruleAttrs(f),
+          "aria-invalid": err ? true : undefined,
+          "aria-describedby": err ? errId : undefined,
+        };
+        const note = err ? (
+          <small id={errId} style={s.error}>
+            {err}
+          </small>
+        ) : null;
         const v = row?.[f.column];
         return f.input === "checkbox" ? (
-          <label key={f.column} style={s.check}>
-            <input type="checkbox" {...common} defaultChecked={v === true} />
-            <span>{f.label}</span>
-          </label>
+          <div key={f.column} style={{ display: "grid", gap: 4 }}>
+            <label style={s.check}>
+              <input type="checkbox" {...common} defaultChecked={v === true} />
+              <span>{f.label}</span>
+            </label>
+            {note}
+          </div>
         ) : (
           <label key={f.column} style={s.label}>
             <span>
@@ -199,10 +249,11 @@ export function FormBlock({ b, editable }: { b: Block; editable: boolean }) {
               {f.required ? " *" : ""}
             </span>
             {f.input === "textarea" ? (
-              <textarea rows={4} style={s.input} {...common} defaultValue={inputValue(v, f)} />
+              <textarea rows={4} style={{ ...s.input, ...(err ? s.invalid : {}) }} {...common} defaultValue={inputValue(v, f)} />
             ) : (
-              <input type={f.input} step={f.input === "number" ? "any" : undefined} style={s.input} {...common} defaultValue={inputValue(v, f)} />
+              <input type={f.input} step={f.input === "number" ? "any" : undefined} style={{ ...s.input, ...(err ? s.invalid : {}) }} {...common} defaultValue={inputValue(v, f)} />
             )}
+            {note}
           </label>
         );
       })}

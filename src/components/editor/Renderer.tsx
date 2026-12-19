@@ -41,12 +41,15 @@ import { useEditor } from "@/store/editor";
 import { useSite } from "@/store/project";
 import { DeleteButton, FormBlock, TableBlock } from "./DataBlocks";
 import { EditableRich, RichText } from "./RichText";
-import { boundValue, clickAction, hrefTo } from "@/lib/data/app";
+import { boundValue, clickAction, conditionOf, hrefTo, passes } from "@/lib/data/app";
 import { showValue } from "@/lib/data/client";
 import { usePages } from "@/store/pages";
 import { useRow } from "./RowContext";
 import { Icon } from "./icons";
 import { squareEdges } from "./dnd";
+import { AccordionBlock, CarouselBlock, ChartBlock, PopupBlock, TabsBlock } from "./Widgets";
+import { VarText, useRunEffects, useVarValues } from "./SiteRuntime";
+import { buttonElementStyle } from "@/lib/widgets";
 
 export { GRID_GAP, fontsInTree, gridStyle, styleOf } from "@/lib/styles";
 
@@ -191,6 +194,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
   const theme = useSite((p) => p.theme);
   const { row } = useRow();
   const action = b.type === "button" ? clickAction(b) : null;
+  const runEffects = useRunEffects();
   const targetRoute = usePages((s) => (action?.kind === "navigate" ? s.list.find((p) => p.id === action.page)?.route : undefined));
   /** A prop bound to the page's row: its value as text, or null when the prop isn't bound. */
   const bound = (prop: string) => {
@@ -278,6 +282,15 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("label");
       const value = fromRow ?? str(b.props.label, "Button");
       if (action?.kind === "delete") return <DeleteButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} />;
+      // While editing: the typed label, editable in place. For visitors: {{variables}} filled in.
+      const label = fromRow !== null ? <span>{value}</span> : editable ? <span {...inline(value)}>{value}</span> : <span><VarText text={value} /></span>;
+      const run = !editable && action?.effects?.length ? () => runEffects(action.effects) : undefined;
+      if (action?.kind === "none")
+        return (
+          <button type="button" className="sb-site-button" onClick={run} tabIndex={editable ? -1 : undefined} style={buttonElementStyle(b, theme)}>
+            {label}
+          </button>
+        );
       const href = action?.kind === "navigate" ? (hrefTo(targetRoute, row) ?? "#") : str(b.props.href, "#");
       return (
         <a
@@ -285,11 +298,11 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
           target={b.props.newTab ? "_blank" : undefined}
           rel={b.props.newTab ? "noopener noreferrer" : undefined}
           className="sb-site-button"
-          onClick={editable ? (e) => e.preventDefault() : undefined}
+          onClick={editable ? (e) => e.preventDefault() : run}
           tabIndex={editable ? -1 : undefined}
           style={buttonStyle(b, theme)}
         >
-          {fromRow !== null ? <span>{value}</span> : <span {...inline(value)}>{value}</span>}
+          {label}
         </a>
       );
     }
@@ -325,6 +338,28 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
           <FormBlock b={b} editable={editable} />
         </div>
       );
+    case "tabs":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <TabsBlock b={b} />
+        </div>
+      );
+    case "accordion":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <AccordionBlock b={b} />
+        </div>
+      );
+    case "carousel":
+      return <CarouselBlock b={b} editable={editable} fill={!!fill} />;
+    case "popup":
+      return <PopupBlock b={b} editable={editable} />;
+    case "chart":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true), ...(fill ? { height: "100%" } : {}) }}>
+          <ChartBlock b={b} fill={!!fill} />
+        </div>
+      );
     case "spacer":
       return <div aria-hidden="true" style={spacerStyle(b)} />;
     case "divider":
@@ -341,7 +376,11 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
 /** Preview: plain markup, no editor wiring. */
 export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp: Breakpoint; parent: Block | null; cell?: Cell }) {
   const theme = useSite((p) => p.theme);
+  const values = useVarValues();
   if (b.hidden) return null;
+  // "Show only when" a variable has a value.
+  const when = conditionOf(b);
+  if (when && !passes(when, values)) return null;
   const style = isCellParent(parent) ? cellPlacement(cell, bp, b) : spanPlacement(b, bp, parent, null);
   if (b.type === "section") {
     const cells = layoutCells(b, bp);
@@ -545,6 +584,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           {label}
           {onSquares ? (here ? ` · ${here.w}×${here.h}` : "") : cells || isSection ? "" : ` · ${span}/12`}
           {b.locked ? " · locked" : ""}
+          {conditionOf(b) ? ` · when ${conditionOf(b)!.name} ${conditionOf(b)!.op === "==" ? "is" : "is not"} “${conditionOf(b)!.value}”` : ""}
         </span>
       )}
       {uploadError && (
