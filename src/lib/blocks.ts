@@ -12,7 +12,7 @@ export type BlockCategory = "Layout" | "Content" | "Media" | "Interactive" | "Da
 export type ItemField = { key: string; label: string; kind: "text" | "textarea" | "media" | "number"; placeholder?: string };
 
 export type PropField =
-  | { key: string; label: string; kind: "text" | "textarea" | "url"; placeholder?: string }
+  | { key: string; label: string; kind: "text" | "textarea" | "url" | "code"; placeholder?: string; hint?: string }
   | { key: string; label: string; kind: "select"; options: readonly string[]; labels?: readonly string[] }
   | { key: string; label: string; kind: "number"; min?: number; max?: number; step?: number; unit?: string }
   | { key: string; label: string; kind: "toggle"; hint?: string }
@@ -61,6 +61,8 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "rows", label: "Height in squares", kind: "number", min: 1, max: 150, step: 1, unit: "rows" },
       { key: "fullBleed", label: "Full bleed", kind: "toggle", hint: "Background runs to the page edges" },
       { key: "pin", label: "When the page scrolls", kind: "select", options: ["none", "top", "bottom"], labels: ["Scrolls", "Stick top", "Stick bottom"] },
+      { key: "pinShadow", label: "Shadow once the page scrolls", kind: "toggle" },
+      { key: "pinHide", label: "Hide while scrolling down", kind: "toggle", hint: "Comes back as soon as the visitor scrolls up" },
     ],
     style: ["box", "text"],
   },
@@ -172,6 +174,22 @@ export const BLOCKS: Record<string, BlockDef> = {
     ],
     style: ["text", "box"],
   },
+  logo: {
+    type: "logo",
+    label: "Logo",
+    category: "Content",
+    hint: "The brand kit's logo, or the brand name",
+    container: false,
+    defaultSpan: 3,
+    defaultProps: { version: "main", height: 36, align: "start", href: "/", style: {} },
+    fields: [
+      { key: "version", label: "Version", kind: "select", options: ["main", "dark"], labels: ["Main logo", "For dark backgrounds"] },
+      { key: "height", label: "Height", kind: "number", min: 12, max: 240, step: 2, unit: "px" },
+      textAlign,
+      { key: "href", label: "Link", kind: "url", placeholder: "/ (home page)" },
+    ],
+    style: ["text"],
+  },
   image: {
     type: "image",
     label: "Image",
@@ -205,6 +223,24 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "autoplay", label: "Autoplay", kind: "toggle", hint: "Muted; skipped when the visitor asks for reduced motion" },
       { key: "loop", label: "Loop", kind: "toggle" },
       { key: "muted", label: "Muted", kind: "toggle" },
+    ],
+    style: ["box"],
+  },
+  embed: {
+    type: "embed",
+    label: "Embed",
+    category: "Media",
+    hint: "A map, booking or form widget by link, or your own HTML code",
+    container: false,
+    defaultSpan: 12,
+    defaultProps: { mode: "url", url: "", code: "", isolated: true, title: "", height: 400, style: {} },
+    fields: [
+      { key: "mode", label: "Show", kind: "select", options: ["url", "html"], labels: ["Link", "Code"] },
+      { key: "url", label: "Link", kind: "text", placeholder: "https://… or paste an <iframe> code", hint: "Google Maps, Calendly, YouTube, a form… Use the embed or share link the service gives you." },
+      { key: "code", label: "HTML code", kind: "code", placeholder: "<div>…</div>\n<script>…</script>", hint: "Visitors can read this code, so never paste secret keys." },
+      { key: "isolated", label: "Keep in its own frame", kind: "toggle", hint: "Safer, and how it runs in the editor. Turn off only for code that must change the page itself; it then runs only on the published site." },
+      { key: "title", label: "Description", kind: "text", placeholder: "e.g. Map of our office, for screen readers" },
+      { key: "height", label: "Height", kind: "number", min: 80, max: 2000, step: 10, unit: "px" },
     ],
     style: ["box"],
   },
@@ -487,7 +523,7 @@ export const PRESETS: Preset[] = [
     hint: "Logo, links and a button",
     build: () =>
       section({ rows: 1 }, [
-        at("heading", { text: "Logo", level: "h4" }, 1, 1, 4, 1),
+        at("logo", {}, 1, 1, 4, 1),
         at("text", { text: "Work   Services   About" }, 7, 1, 6, 1),
         at("button", { label: "Contact" }, 16, 1, 3, 1),
       ]),
@@ -544,7 +580,7 @@ export const PRESETS: Preset[] = [
     hint: "Name and links",
     build: () =>
       section({ rows: 1, fullBleed: true, style: { bg: "theme:surface" } }, [
-        at("text", { text: "Studio name" }, 1, 1, 9, 1),
+        at("logo", { height: 28 }, 1, 1, 9, 1),
         at("text", { text: "Privacy · Terms", size: "sm" }, 10, 1, 9, 1),
       ]),
   },

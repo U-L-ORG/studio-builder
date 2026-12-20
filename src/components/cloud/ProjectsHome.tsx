@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { setAssetBackend } from "@/lib/assets";
+import { TemplateGallery } from "@/components/editor/Templates";
 import { ROLE_LABELS, canEdit } from "@/lib/cloud/config";
 import { anyAssetBackend, createProject, currentUser, deleteProject, signOut, type Me } from "@/lib/cloud/data";
 import {
@@ -67,6 +68,8 @@ export function ProjectsHome() {
   const [q, setQ] = useState("");
   const [copied, setCopied] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  /** The starter template picked in the New project dialog (null: blank). */
+  const [template, setTemplate] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -372,9 +375,14 @@ export function ProjectsHome() {
           action="Create"
           onClose={close}
           onSubmit={async (name) => {
-            router.push(`/p/${await createProject(name, home?.ready ? ws?.id : undefined, folder?.id)}`);
+            router.push(`/p/${await createProject(name, home?.ready ? ws?.id : undefined, folder?.id, template)}`);
           }}
-        />
+        >
+          <div className="sb-field sb-tpl-dialog">
+            <span>Start from</span>
+            <TemplateGallery blank picked={template} onPick={setTemplate} />
+          </div>
+        </AskDialog>
       )}
       {ask?.kind === "folder" && ws && (
         <AskDialog

@@ -1,8 +1,9 @@
 "use client";
 
+import type { ConsentSettings } from "@/lib/consent";
 import { createContext, useContext } from "react";
 import { create } from "zustand";
-import { DEFAULT_PROJECT, parseProject, slugify, type CmsCollection, type CmsField, type CmsItem, type Project, type ProjectSettings, type SavedBlock } from "@/lib/project";
+import { DEFAULT_PROJECT, parseProject, slugify, type CmsCollection, type CmsField, type CmsItem, type Project, type ProjectSettings, type SavedBlock, type SavedStyle } from "@/lib/project";
 import type { Block } from "@/lib/schema";
 import type { Connection, DataEnv, TableDef } from "@/lib/data/types";
 import type { SiteTheme, Swatch, ThemeColorKey } from "@/lib/theme";
@@ -22,7 +23,11 @@ type ProjectState = {
   load: () => void;
   updateSettings: (patch: Partial<ProjectSettings>) => void;
   updateTheme: (patch: Partial<Omit<SiteTheme, "colors" | "swatches">>) => void;
+  /** Swap in a whole theme (a starter template's), keeping the saved swatches. */
+  replaceTheme: (theme: SiteTheme) => void;
   setThemeColor: (key: ThemeColorKey, value: string) => void;
+  /** Every theme colour at once (a brand kit palette). */
+  setThemeColors: (colors: Record<ThemeColorKey, string>) => void;
   addSwatch: (value: string) => void;
   updateSwatch: (id: string, patch: Partial<Swatch>) => void;
   removeSwatch: (id: string) => void;
@@ -45,6 +50,10 @@ type ProjectState = {
   removeVariant: (id: string, variant: string) => void;
   saveMotion: (name: string, motion: Motion) => void;
   removeMotion: (id: string) => void;
+  /** Save a look as a named style for blocks of this type. Returns its id. */
+  addStyle: (name: string, type: string, style: Record<string, unknown>) => string;
+  updateStyle: (id: string, patch: Partial<Pick<SavedStyle, "name" | "style">>) => void;
+  removeStyle: (id: string) => void;
   setConnection: (env: DataEnv, c: Connection | null) => void;
   setEnv: (env: DataEnv) => void;
   putTables: (tables: TableDef[]) => void;
@@ -52,6 +61,8 @@ type ProjectState = {
   removeSaved: (kind: "presets" | "components", id: string) => void;
   /** Site variables and their starting values. */
   setVariables: (variables: Variable[]) => void;
+  /** Cookie banner settings. */
+  setConsent: (patch: Partial<ConsentSettings>) => void;
   reset: () => void;
   /** Open a project loaded from the database. */
   hydrate: (project: Project, opts: { readOnly: boolean }) => void;
@@ -147,7 +158,14 @@ export const useProject = create<ProjectState>((set, get) => {
 
     updateSettings: (patch) => put((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
     updateTheme: (patch) => put((p) => ({ ...p, theme: { ...p.theme, ...patch } })),
+    replaceTheme: (theme) =>
+      put((p) => ({
+        ...p,
+        // A logo and brand name already set stay: they belong to the client, not the template.
+        theme: { ...p.theme, ...theme, colors: { ...theme.colors }, swatches: p.theme.swatches, brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
+      })),
     setThemeColor: (key, value) => put((p) => ({ ...p, theme: { ...p.theme, colors: { ...p.theme.colors, [key]: value } } })),
+    setThemeColors: (colors) => put((p) => ({ ...p, theme: { ...p.theme, colors: { ...colors } } })),
     addSwatch: (value) =>
       put((p) => ({
         ...p,
@@ -238,6 +256,14 @@ export const useProject = create<ProjectState>((set, get) => {
     },
     removeMotion: (id) => put((p) => ({ ...p, motions: p.motions.filter((m) => m.id !== id) })),
 
+    addStyle: (name, type, style) => {
+      const id = newId("sty");
+      put((p) => ({ ...p, styles: [...p.styles, { id, name: name.trim() || "Style", type, style: structuredClone(style) }] }));
+      return id;
+    },
+    updateStyle: (id, patch) => put((p) => ({ ...p, styles: p.styles.map((s) => (s.id === id ? { ...s, ...patch } : s)) })),
+    removeStyle: (id) => put((p) => ({ ...p, styles: p.styles.filter((s) => s.id !== id) })),
+
     setConnection: (env, c) => put((p) => ({ ...p, data: { ...p.data, [env]: c } })),
     setEnv: (env) => put((p) => ({ ...p, data: { ...p.data, env } })),
     putTables: (tables) =>
@@ -249,6 +275,7 @@ export const useProject = create<ProjectState>((set, get) => {
     removeTable: (name) => put((p) => ({ ...p, data: { ...p.data, tables: p.data.tables.filter((t) => t.name !== name) } })),
     removeSaved: (kind, id) => put((p) => ({ ...p, [kind]: p[kind].filter((s) => s.id !== id) })),
     setVariables: (variables) => put((p) => ({ ...p, variables })),
+    setConsent: (patch) => put((p) => ({ ...p, consent: { ...p.consent, ...patch } })),
 
     reset: () => {
       if (get().readOnly) return;

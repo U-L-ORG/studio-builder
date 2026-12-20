@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
 import { blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
-import { FIELD_TYPE_LABELS } from "@/lib/project";
+import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
+import { linkedStyle } from "@/lib/shared-styles";
 import { findBlock, findParent, flatten, spanAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
@@ -18,6 +19,9 @@ import { Icon } from "./icons";
 import { MotionTab } from "./MotionTab";
 import { styleOf } from "./Renderer";
 import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
+import { PageTransitionSettings, TextEffectSettings } from "./MotionSettings";
+import { PageSeoSettings } from "./SeoSettings";
+import { HoverSettings } from "./HoverSettings";
 import { clickAction } from "@/lib/data/app";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
@@ -56,6 +60,8 @@ export function Inspector() {
           <>
             <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
             <PageRowSettings />
+            <PageSeoSettings />
+            <PageTransitionSettings />
             <SiteVariables />
           </>
         )}
@@ -119,7 +125,12 @@ function Single({ block: b, tab }: { block: Block; tab: Tab }) {
       {tab === "content" && <ContentTab b={b} />}
       {tab === "style" && <StyleTab b={b} />}
       {tab === "layout" && <LayoutTab b={b} />}
-      {tab === "motion" && <MotionTab b={b} />}
+      {tab === "motion" && (
+        <>
+          <TextEffectSettings b={b} />
+          <MotionTab b={b} />
+        </>
+      )}
     </div>
   );
 }
@@ -228,7 +239,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
       if (b.type === "image" && f.key === "focus") return null;
       // Carousels and charts on squares take their block's height.
-      if ((b.type === "carousel" || b.type === "chart") && f.key === "height" && onSquares) return null;
+      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed") && f.key === "height" && onSquares) return null;
       return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
     case "select":
       if (f.options.length <= 4) {
@@ -285,7 +296,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
           <span>{f.label}</span>
           <DraftText
             key={b.id}
-            kind={f.kind === "textarea" ? "textarea" : "text"}
+            kind={f.kind === "textarea" || f.kind === "code" ? f.kind : "text"}
             value={typeof value === "string" ? value : ""}
             placeholder={"placeholder" in f ? f.placeholder : undefined}
             disabled={disabled}
@@ -301,6 +312,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
               ))}
             </datalist>
           )}
+          {"hint" in f && f.hint && <small className="sb-hint">{f.hint}</small>}
           {f.kind === "textarea" && (b.type === "text" || b.type === "heading") && (
             <small className="sb-hint">
               {b.type === "text" ? "**bold**, " : ""}_italic_, [link](/page), {"{{variable}}"}. Or double-click the text on the canvas.
@@ -319,6 +331,8 @@ function hiddenField(b: Block, key: string): boolean {
     return byClick ? key === "delay" || key === "once" : key === "label" || key === "variant";
   }
   if (b.type === "carousel") return key === "interval" && !b.props.autoplay;
+  if (b.type === "section" && (key === "pinShadow" || key === "pinHide")) return b.props.pin !== "top";
+  if (b.type === "embed") return b.props.mode === "html" ? key === "url" : key === "code" || key === "isolated";
   return false;
 }
 
@@ -377,7 +391,7 @@ function DraftText({
   list,
 }: {
   list?: string;
-  kind: "textarea" | "text";
+  kind: "textarea" | "text" | "code";
   value: string;
   placeholder?: string;
   disabled?: boolean;
@@ -408,6 +422,7 @@ function DraftText({
       setDraft(null);
     },
   };
+  if (kind === "code") return <textarea className="sb-code" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" {...common} />;
   return kind === "textarea" ? <textarea rows={3} {...common} /> : <input type={kind} list={list} {...common} />;
 }
 
@@ -532,21 +547,26 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function StyleTab({ b }: { b: Block }) {
   const updateProps = useEditor((s) => s.updateProps);
+  const savedStyles = useProject((p) => p.project.styles);
+  const linked = linkedStyle(b, savedStyles);
   const def = blockDef(b.type);
-  const s = styleOf(b);
+  // A linked block edits its saved style, so the change reaches every block that uses it.
+  const s = (linked ? linked.style : styleOf(b)) as ReturnType<typeof styleOf>;
   const groups = def?.style ?? [];
   const container = !!def?.container;
   const disabled = !!b.locked;
   const set = (patch: Record<string, unknown>) => {
     const next: Record<string, unknown> = { ...s, ...patch };
     for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "" || next[k] === false) delete next[k];
-    updateProps(b.id, { style: next, ...(b.props.surface ? { surface: undefined } : {}) });
+    if (linked) useProject.getState().updateStyle(linked.id, { style: next });
+    else updateProps(b.id, { style: next, ...(b.props.surface ? { surface: undefined } : {}) });
   };
   if (!groups.length) return <p className="sb-hint">This block has no style options.</p>;
   const hasStyle = Object.keys(s).length > 0;
 
   return (
     <div className="sb-stack" style={{ gap: 22 }}>
+      <SavedStyleBar b={b} linked={linked} disabled={disabled} />
       {groups.includes("text") && (
         <section className="sb-section">
           <h3 className="sb-section-title">{container ? "Text inside" : "Text"}</h3>
@@ -607,12 +627,120 @@ function StyleTab({ b }: { b: Block }) {
           )}
         </section>
       )}
-      {hasStyle && !disabled && (
+      <HoverSettings b={b} box={groups.includes("box")} />
+      {hasStyle && !disabled && !linked && (
         <button className="sb-link" style={{ alignSelf: "flex-start" }} onClick={() => updateProps(b.id, { style: {}, surface: undefined })}>
           Reset style
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Saved styles: link this block to a named look ("Primary button") shared by blocks of its type,
+ * or save its current look as one. Editing a linked block's style changes the saved style everywhere.
+ */
+function SavedStyleBar({ b, linked, disabled }: { b: Block; linked: SavedStyle | undefined; disabled: boolean }) {
+  const all = useProject((p) => p.project.styles);
+  const users = useEditor((s) => (linked ? flatten(s.page.root).filter((x) => x.props.styleRef === linked.id).length : 0));
+  const updateProps = useEditor((s) => s.updateProps);
+  const { addStyle, updateStyle, removeStyle } = useProject.getState();
+  const [naming, setNaming] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const mine = all.filter((x) => x.type === b.type);
+  const label = blockDef(b.type)?.label ?? "block";
+  // Leaving a style keeps its look as the block's own, so nothing jumps.
+  const detach = () => linked && updateProps(b.id, { styleRef: undefined, style: structuredClone(linked.style) });
+
+  return (
+    <section className="sb-section sb-saved-style" data-linked={linked ? "" : undefined}>
+      <h3 className="sb-section-title">Saved style</h3>
+      <label className="sb-field">
+        <span className="sb-visually-hidden">Saved style</span>
+        <select
+          value={linked?.id ?? ""}
+          disabled={disabled}
+          onChange={(e) => {
+            const id = e.target.value;
+            if (!id) detach();
+            else updateProps(b.id, { styleRef: id });
+          }}
+        >
+          <option value="">None (this block's own look)</option>
+          {mine.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {linked ? (
+        <>
+          <p className="sb-hint">
+            Editing below changes “{linked.name}” for every {label.toLowerCase()} that uses it ({users} on this page{users === 1 ? "" : ", and any on other pages"}).
+          </p>
+          <div className="sb-saved-style-actions">
+            <input
+              key={linked.id + linked.name}
+              className="sb-input"
+              aria-label="Style name"
+              defaultValue={linked.name}
+              disabled={disabled}
+              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== linked.name && updateStyle(linked.id, { name: e.target.value.trim() })}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+            <button className="sb-btn sb-btn--sm" disabled={disabled} onClick={detach} title="Keep this look, but stop following the saved style">
+              Detach
+            </button>
+          </div>
+          {confirmDelete ? (
+            <div className="sb-saved-style-actions">
+              <span className="sb-hint" style={{ flex: 1 }}>Blocks using it go back to their own look.</span>
+              <button
+                className="sb-btn sb-btn--sm sb-btn--danger"
+                onClick={() => {
+                  detach();
+                  removeStyle(linked.id);
+                  setConfirmDelete(false);
+                }}
+              >
+                Delete
+              </button>
+              <button className="sb-btn sb-btn--sm" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button className="sb-link" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => setConfirmDelete(true)}>
+              Delete this style
+            </button>
+          )}
+        </>
+      ) : naming !== null ? (
+        <form
+          className="sb-saved-style-actions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const id = addStyle(naming || `${label} style`, b.type, styleOf(b));
+            updateProps(b.id, { styleRef: id });
+            setNaming(null);
+          }}
+        >
+          <input className="sb-input" autoFocus aria-label="Style name" placeholder={`e.g. Primary ${label.toLowerCase()}`} value={naming} onChange={(e) => setNaming(e.target.value)} />
+          <button className="sb-btn sb-btn--sm sb-btn--primary" type="submit">
+            Save
+          </button>
+          <button className="sb-btn sb-btn--sm" type="button" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <button className="sb-btn sb-btn--sm" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => setNaming("")}>
+          <Icon name="plus" size={14} /> Save this look as a style
+        </button>
+      )}
+    </section>
   );
 }
 

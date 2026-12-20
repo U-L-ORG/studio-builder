@@ -44,9 +44,16 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
 
 ## Phase 5: motion and integrations
 1. ✅ Motion workspace: presets (built in and your own), timeline with draggable clips and keyframes, easing curve, five triggers; plays in Preview and in the exported site
-   Still to do: text effects (per letter or word), page transitions, video options
+   Text effects on headings and text (Motion tab: typewriter, words fading in; on open or on scroll) and page transitions (click the empty canvas: fade, slide up, zoom). Plain CSS in the export (`src/lib/motion/textfx.ts`), off with reduced motion
+   Still to do: video options
 2. GitHub, Vercel, Supabase integrations with vault; staging and publish approvals
 3. SEO, redirects, accessibility checker, performance report
+   ✅ SEO: per-page title, description, share image and "hide from search engines" (click the empty canvas); site address, default share image, favicon and "hide the whole site" in Settings. The export writes page metadata (Open Graph, Twitter card, canonical), robots.txt and sitemap.xml (`src/lib/seo.ts`)
+   ✅ Embed block (Media): a link in a frame (maps, booking, forms; pasted <iframe> codes work) or your own HTML. Code runs in a sandboxed frame by default, and always in the editor; it can be set to run on the published page instead (`src/lib/embed.ts`). Double-click an embed in the editor to use it (play, move a map)
+   ✅ Site check (check icon, top right): placeholder text, buttons that go nowhere, broken links, missing alt text and H1, hard-to-read theme colours, SEO gaps, pages the export can't keep private, and the export's own warnings; each with "Show me" (`src/lib/checker.ts`)
+   ✅ Hover and press effects (Style tab › On hover): background, text, border, shadow, lift, grow, shrink when pressed. Plain CSS in the export, keyboard focus included, no movement with reduced motion (`src/lib/hover.ts`)
+   ✅ Sticky navigation: a section set to "Stick top" can add a shadow once the page scrolls and hide while scrolling down (back on scroll up). Works in Preview, on mobile and in the export (`src/lib/sticky.ts`)
+   ✅ Cookie consent (Settings › Cookie consent): banner with Reject all / Accept all / Choose, words in the site language (English, Serbian Latin and Cyrillic), and "scripts that need consent" that load only after the visitor allows their kind. A link to #cookie-settings reopens it. Preview shows the banner but never runs the scripts (`src/lib/consent.ts`)
 
 ## Phase 6: team workspace
 1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects

@@ -1,5 +1,6 @@
 "use client";
 
+import { templateById } from "@/lib/templates";
 import { DEFAULT_PROJECT, parseProject, type Project } from "@/lib/project";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
 import { emptyRoot } from "@/lib/blocks";
@@ -50,12 +51,18 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function createProject(name: string, workspaceId?: string, folderId?: string | null): Promise<string> {
-  const doc: Project = { ...DEFAULT_PROJECT, settings: { ...DEFAULT_PROJECT.settings, name } };
-  const page: Omit<Page, "id"> = { name: "Home", route: "/", access: "public", roles: [], root: emptyRoot() };
+/** `template`: a starter template's id; its theme and pages are used instead of a blank Home. */
+export async function createProject(name: string, workspaceId?: string, folderId?: string | null, template?: string | null): Promise<string> {
+  const tpl = template ? templateById(template) : undefined;
+  const doc: Project = { ...DEFAULT_PROJECT, settings: { ...DEFAULT_PROJECT.settings, name }, ...(tpl ? { theme: structuredClone(tpl.theme) } : {}) };
+  const [home, ...rest] = tpl?.pages ?? [];
+  const page: Omit<Page, "id"> = { name: "Home", route: "/", access: "public", roles: [], root: home ? home.build() : emptyRoot() };
   const { data, error } = await supabase().rpc("create_project", { p_name: name, p_doc: doc, p_tree: page, ...(workspaceId ? { p_workspace: workspaceId, p_folder: folderId ?? null } : {}) });
   fail(error);
-  return data as string;
+  const id = data as string;
+  const pages = pageBackend(id);
+  for (const p of rest) await pages.create({ name: p.name, route: p.route, access: "public", roles: [], root: p.build() });
+  return id;
 }
 
 export async function deleteProject(id: string) {

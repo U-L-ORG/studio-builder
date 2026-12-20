@@ -106,6 +106,7 @@ export function textStyle(s: Style, container: boolean): Vars {
     if (typeof s.letterSpacing === "number") out.letterSpacing = `${s.letterSpacing}em`;
     if (s.transform === "uppercase") out.textTransform = "uppercase";
     if (s.italic) out.fontStyle = "italic";
+    if (s.underline === false) out.textDecoration = "none";
   }
   return out;
 }
@@ -196,7 +197,8 @@ export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block):
   if (isContainer(b) || fills(b, bp)) return place;
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: b.type === "button" || b.type === "popup" ? "center" : "stretch" };
+  // "safe": content taller than its squares starts at the top instead of spilling above it, where its first lines would be cut off.
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" ? "center" : "stretch" };
 }
 
 /**
@@ -231,7 +233,7 @@ export function spanPlacement(b: Block, bp: Breakpoint, parent: Block | null, li
 }
 
 /** On a section's squares, media fills its block's area. */
-export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video" || b.type === "carousel" || b.type === "chart";
+export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video" || b.type === "carousel" || b.type === "chart" || b.type === "embed";
 
 const textAlign = (b: Block) => str(b.props.align, "center") as CSSProperties["textAlign"];
 
@@ -258,7 +260,20 @@ export function headingStyle(b: Block, bp: Breakpoint, theme: SiteTheme): CSSPro
     ...box,
     ...(box.background ? { padding: "4px 8px" } : {}),
     ...textStyle(s, false),
+    ...(typeof s.size === "number" ? { fontSize: headingSizeAt(s.size, level, bp) } : {}),
   };
+}
+
+/**
+ * A heading's own size (Style tab) is its desktop size. A size bigger than the level's default
+ * shrinks on tablet and mobile like the default does, and is held back on phones so display
+ * headlines still fit; smaller sizes stay as set.
+ */
+export function headingSizeAt(size: number, level: keyof typeof HEADING_SIZE, bp: Breakpoint): number {
+  const def = HEADING_SIZE[level];
+  if (bp === "desktop" || size <= def.desktop) return size;
+  const scaled = Math.round((size * def[bp]) / def.desktop);
+  return bp === "mobile" ? Math.max(def.mobile, Math.min(scaled, Math.round(HEADING_SIZE.h1.mobile * 1.5))) : scaled;
 }
 
 export function paragraphStyle(b: Block, theme: SiteTheme): CSSProperties {
@@ -277,6 +292,45 @@ export function paragraphStyle(b: Block, theme: SiteTheme): CSSProperties {
     ...(box.background ? { padding: "8px 12px" } : {}),
     ...textStyle(s, false),
   };
+}
+
+/** Logo block: the link box that lines the logo up in its space. */
+export function logoBoxStyle(b: Block): CSSProperties {
+  const a = textAlign(b);
+  return {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: a === "center" ? "center" : a === "end" ? "flex-end" : "flex-start",
+    width: "100%",
+    height: "100%",
+    minHeight: num(b.props.height, 36),
+    textDecoration: "none",
+    color: "inherit",
+  };
+}
+
+/** The logo image: its height is set, its width follows the file's shape. */
+export function logoImgStyle(b: Block): CSSProperties {
+  return { display: "block", height: num(b.props.height, 36), width: "auto", maxWidth: "100%", objectFit: "contain" };
+}
+
+/** The brand name, shown when the brand kit has no logo image yet. */
+export function logoTextStyle(b: Block): CSSProperties {
+  return {
+    fontFamily: "var(--site-font-heading)",
+    fontSize: Math.max(12, Math.round(num(b.props.height, 36) * 0.62)),
+    fontWeight: 700,
+    lineHeight: 1,
+    letterSpacing: "-0.01em",
+    color: "var(--fg)",
+    whiteSpace: "nowrap",
+    ...textStyle(styleOf(b), false),
+  };
+}
+
+/** Which logo file a Logo block shows ("" when there is none). */
+export function logoSrc(b: Block, theme: SiteTheme): string {
+  return (b.props.version === "dark" && theme.logoDark) || theme.logo || "";
 }
 
 export function buttonStyle(b: Block, theme: SiteTheme): CSSProperties {
@@ -436,5 +490,8 @@ export function embedQuery(b: Block, autoplay: boolean): string {
 }
 
 /** Page frame: margins per device and the site's base styles. */
-/** Space at the page sides. None: sections run edge to edge, so the site has no white band around it. */
-export const PAGE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile: 0 };
+/**
+ * Space at the page sides. None on desktop and tablet: sections run edge to edge. Phones keep a small
+ * margin so text doesn't touch the screen edge; full-bleed section backgrounds still reach it.
+ */
+export const PAGE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile: 20 };

@@ -30,9 +30,9 @@ describe("compileSite: project files", () => {
     expect(out.files[".gitignore"]).toContain(".env*.local");
   });
 
-  it("gives sub pages a title and the home page none", () => {
-    expect(out.files["app/about/page.tsx"]).toContain(`title: "About · Untitled project"`);
-    expect(out.files["app/page.tsx"]).not.toContain("metadata");
+  it("gives sub pages \"Page · Site\" titles and the home page the site's", () => {
+    expect(out.files["app/about/page.tsx"]).toContain(`"title": "About · Untitled project"`);
+    expect(out.files["app/page.tsx"]).toContain(`"title": "Untitled project"`);
   });
 
   it("renders blocks with one class each and formatted text", () => {

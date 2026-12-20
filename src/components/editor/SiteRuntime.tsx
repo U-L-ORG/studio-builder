@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
+import { STICKY_CSS } from "@/lib/sticky";
+import { useEffect, useMemo, type CSSProperties } from "react";
+import { PAGE_ENTER_CSS, TEXT_FX_CSS } from "@/lib/motion/textfx";
 import { fillVars, splitVars, type Effect } from "@/lib/data/app";
 import { themeVars } from "@/lib/theme";
 import { toastStyles } from "@/lib/widgets";
@@ -64,4 +66,15 @@ export function useRunEffects() {
       showToast(fillVars(text, values));
     });
   };
+}
+
+/** Puts the text-effect and page-transition CSS in the page once (Preview needs the same rules as the export). */
+export function useSiteMotionCss() {
+  useEffect(() => {
+    if (document.getElementById("sb-site-motion")) return;
+    const el = document.createElement("style");
+    el.id = "sb-site-motion";
+    el.textContent = `${TEXT_FX_CSS}\n${PAGE_ENTER_CSS}\n${STICKY_CSS}`;
+    document.head.appendChild(el);
+  }, []);
 }

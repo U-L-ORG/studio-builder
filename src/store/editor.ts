@@ -112,6 +112,8 @@ type EditorState = {
   paste: () => void;
   undo: () => void;
   redo: () => void;
+  /** Step back (negative) or forward (positive) through the undo history, as one jump. */
+  jump: (steps: number) => void;
   dismissLoadError: () => void;
   /** Blank page with fresh history (used by Settings → Reset project). */
   resetPage: () => void;
@@ -655,6 +657,23 @@ export const useEditor = create<EditorState>((set, get) => {
         page: { ...page, root: next },
         past: [...past, page.root],
         future: future.slice(1),
+        selection: get().selection.filter((id) => ids.has(id)),
+      });
+      scheduleSave();
+    },
+
+    jump: (steps) => {
+      const { past, future, page, readOnly } = get();
+      if (readOnly || !steps) return;
+      // All states in order, with the current one at index past.length.
+      const all = [...past, page.root, ...future];
+      const to = Math.max(0, Math.min(all.length - 1, past.length + steps));
+      if (to === past.length) return;
+      const ids = new Set(flatten(all[to]).map((b) => b.id));
+      set({
+        page: { ...page, root: all[to] },
+        past: all.slice(0, to),
+        future: all.slice(to + 1),
         selection: get().selection.filter((id) => ids.has(id)),
       });
       scheduleSave();

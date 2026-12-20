@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { resolveStyles } from "../shared-styles";
 import type { Block, Breakpoint, Page } from "../schema";
 import { formFields, tableColumns, tableQuery } from "../data/blocks";
 import { humanize, ruleAttrs } from "../data/types";
@@ -9,8 +10,13 @@ import { PLAYER_SOURCE, loadCss, waitCss } from "./motion";
 import { DATA_LIB, FORM_COMPONENT, ROW_COMPONENT, TABLE_COMPONENT } from "./data-components";
 import { boundColumn, clickAction, conditionOf, matchRoute, pageRecord, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
 import { siteComponent } from "./site";
+import { PAGE_ENTER_CSS, TEXT_FX_CSS, fxDelay, fxPieces, pageTransitionOf, textFxOf, type TextFx } from "../motion/textfx";
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
+import { inSitemap, pageSeo, siteName, siteOrigin } from "../seo";
+import { hoverCss, hoverOf } from "../hover";
+import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
+import { CONSENT_CSS, consentWords, usedCategories } from "../consent";
 import { isCellParent, layoutCells, sectionFrame, sectionRows } from "../cells";
 import {
   PAGE_MARGIN,
@@ -31,6 +37,10 @@ import {
   imageFrameStyle,
   imagePlaceholderStyle,
   imgStyle,
+  logoBoxStyle,
+  logoImgStyle,
+  logoSrc,
+  logoTextStyle,
   iframeStyle,
   num,
   paragraphStyle,
@@ -47,7 +57,8 @@ import {
 } from "../styles";
 import { googleFontsHref, themeVars } from "../theme";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
-import { CAROUSEL_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT } from "./widgets";
+import { CAROUSEL_COMPONENT, CONSENT_COMPONENT, EMBED_CODE_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
+import { EMBED_ALLOW, EMBED_SANDBOX, embedDoc, embedFrameStyle, embedInlineStyle, embedOf, embedShellStyle } from "../embed";
 
 /**
  * Compiles the page tree into a plain Next.js (App Router) project.
@@ -140,10 +151,23 @@ function textJsx(text: string, ctx: Ctx): string {
 }
 
 /** Formatted text as JSX. Links are checked against the site's pages. */
-function rich(text: string, ctx: Ctx): string {
+function rich(text: string, ctx: Ctx, fx?: TextFx | null): string {
+  let n = 0;
+  const unit = (inner: string) => `<span className="fx-u" style={{ animationDelay: "${fxDelay(fx!, n++)}ms" }}>${inner}</span>`;
+  // With a text effect, each word (or letter) is its own span with a growing delay; {{variables}} stay whole.
+  const animated = (t: string) =>
+    splitVars(t)
+      .map((p, i) =>
+        i % 2
+          ? unit(textJsx(`{{${p}}}`, ctx))
+          : fxPieces(p, fx!.kind)
+              .map((w) => (typeof w === "string" ? `{${js(w)}}` : fx!.kind === "words" ? unit(`{${js(w[0])}}`) : `<span className="fx-w">${w.map((ch) => unit(`{${js(ch)}}`)).join("")}</span>`))
+              .join(""),
+      )
+      .join("");
   return parseRich(text)
     .map((r) => {
-      let el = textJsx(r.t, ctx);
+      let el = fx ? animated(r.t) : textJsx(r.t, ctx);
       if (r.i) el = `<em>${el}</em>`;
       if (r.b) el = `<strong>${el}</strong>`;
       if (!r.href) return el;
@@ -159,8 +183,8 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type Widget = "Tabs" | "Carousel" | "Popup";
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT };
+type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode";
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT };
 
 type Ctx = {
   sheet: Sheet;
@@ -178,6 +202,19 @@ type Ctx = {
   site: Set<string>;
   /** Some button shows a message, so the layout gets the Toaster. */
   toasts: boolean;
+  /** Some text has an effect (CSS for all pages), and this page has one that waits to be scrolled to. */
+  textFx: boolean;
+  textFxObserver: boolean;
+  /** Some page has a transition. */
+  pageEnter: boolean;
+  /** This page has a sticky section with a scroll effect; `stickyCss`: some page has. */
+  sticky: boolean;
+  stickyCss: boolean;
+  /** Hover and press effects, for globals.css. */
+  hoverCss: string[];
+  /** A warning given once per export. */
+  warnedShare: boolean;
+  warnedOrigin: boolean;
   /** Components from components/Row this page uses (Field, RowLink, ...). */
   rowParts: Set<string>;
   /** The open page's row, when it is a detail page. */
@@ -243,6 +280,15 @@ function actionRoute(pageId: string, ctx: Ctx): string | null {
   return r ?? null;
 }
 
+/** Attributes that start a heading's or text's effect; notes what the page needs for it. */
+function fxAttrs(b: Block, ctx: Ctx): string {
+  const fx = textFxOf(b);
+  if (!fx) return "";
+  ctx.textFx = true;
+  if (fx.trigger === "inView") ctx.textFxObserver = true;
+  return ` data-textfx=${js(fx.kind)}${fx.trigger === "load" ? " data-in" : ""}`;
+}
+
 /** A block, inside <When> when it only shows for some value of a site variable. */
 function emitBlock(b: Block, parent: Block, ctx: Ctx): string {
   const out = emit(b, parent, ctx);
@@ -265,6 +311,8 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (b.hidden) return "";
   const c = cls(b);
   animate(b, ctx, c);
+  const hv = hoverOf(b);
+  if (hv) ctx.hoverCss.push(hoverCss(b.type === "section" || ["stack", "card", "grid"].includes(b.type) ? `.${c}` : `.${c}__e`, hv));
   const place = placeFn(b, parent);
   const theme = ctx.project.theme;
   const kids = (block: Block) => block.children.map((k) => emitBlock(k, block, ctx)).filter(Boolean).join("\n");
@@ -272,7 +320,9 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (b.type === "section") {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme), ...pinStyle(b) }));
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
-    return `<section className="${c}">\n  <div className="${c}__g">\n${indent(kids(b), 4)}\n  </div>\n</section>`;
+    const sticky = stickyFxOf(b);
+    if (sticky) ctx.sticky = true;
+    return `<section className="${c}"${sticky ? ` data-sticky=${js(stickyAttr(sticky))}` : ""}>\n  <div className="${c}__g">\n${indent(kids(b), 4)}\n  </div>\n</section>`;
   }
   if (["stack", "card", "grid"].includes(b.type)) {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme) }));
@@ -289,11 +339,14 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "heading": {
       ctx.sheet.add(`.${c}__e`, (bp) => headingStyle(b, bp, theme));
       const T = headingLevel(b);
-      return wrap(`<${T} className="${c}__e">${bound(b, "text", ctx) ?? rich(str(b.props.text), ctx)}</${T}>`);
+      const row = bound(b, "text", ctx);
+      return wrap(`<${T} className="${c}__e"${row ? "" : fxAttrs(b, ctx)}>${row ?? rich(str(b.props.text), ctx, textFxOf(b))}</${T}>`);
     }
-    case "text":
+    case "text": {
       ctx.sheet.add(`.${c}__e`, () => paragraphStyle(b, theme));
-      return wrap(`<p className="${c}__e">${bound(b, "text", ctx) ?? rich(str(b.props.text), ctx)}</p>`);
+      const row = bound(b, "text", ctx);
+      return wrap(`<p className="${c}__e"${row ? "" : fxAttrs(b, ctx)}>${row ?? rich(str(b.props.text), ctx, textFxOf(b))}</p>`);
+    }
     case "button": {
       ctx.sheet.add(`.${c}__e`, () => ({ ...(clickAction(b).kind === "delete" ? { border: 0, background: "transparent", cursor: "pointer" } : {}), ...buttonStyle(b, theme) }));
       const label = bound(b, "label", ctx) ?? textJsx(str(b.props.label, "Button"), ctx);
@@ -335,6 +388,20 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       const tab = b.props.newTab ? ` target="_blank" rel="noopener noreferrer"` : "";
       return wrap(`<a className="${c}__e" href={${js(safeHref(b.props.href))}}${tab}>${label}</a>`);
     }
+    case "logo": {
+      // The brand kit's logo, else its name in the heading font.
+      const name = theme.brandName || "Your brand";
+      ctx.sheet.add(`.${c}__e`, () => logoBoxStyle(b));
+      const src = media(ctx, logoSrc(b, theme));
+      const href = safeHref(str(b.props.href, "/") || "/");
+      checkLink(href, ctx);
+      if (src) {
+        ctx.sheet.add(`.${c}__i`, () => logoImgStyle(b));
+        return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}} alt={${js(name)}} />\n</a>`);
+      }
+      ctx.sheet.add(`.${c}__t`, () => logoTextStyle(b));
+      return wrap(`<a className="${c}__e" href={${js(href)}}>\n  <span className="${c}__t">{${js(name)}}</span>\n</a>`);
+    }
     case "image": {
       ctx.sheet.add(`.${c}__e`, (bp) => imageFrameStyle(b, theme, fill(bp)));
       const alt = str(b.props.alt);
@@ -374,6 +441,26 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
         b.props.controls ? "controls" : "",
       ].filter(Boolean);
       return wrap(`<div className="${c}__e">\n  <Video ${props.join(" ")} />\n</div>`);
+    }
+    case "embed": {
+      ctx.sheet.add(`.${c}__e`, (bp) => embedShellStyle(b, fill(bp)));
+      const e = embedOf(b);
+      if (!e) {
+        if (b.props.mode !== "html" && str(b.props.url).trim()) ctx.warnings.push(`An embed on “${ctx.page}” has a link that can't be embedded (it needs https://), so it was left empty.`);
+        return wrap(`<div className="${c}__e" />`);
+      }
+      if (e.kind === "html" && !e.isolated) {
+        // Runs on the page itself: the visitor's browser adds the code, scripts included, after the page loads.
+        ctx.widgets.add("EmbedCode");
+        ctx.sheet.add(`.${c}__i`, () => embedInlineStyle);
+        return wrap(`<div className="${c}__e">\n  <EmbedCode className="${c}__i" html={${js(e.html)}} />\n</div>`);
+      }
+      ctx.sheet.add(`.${c}__i`, () => embedFrameStyle);
+      const frame =
+        e.kind === "url"
+          ? `<iframe className="${c}__i" src={${js(e.src)}} title={${js(e.title)}} allow=${js(EMBED_ALLOW)} referrerPolicy="strict-origin-when-cross-origin" loading="lazy" />`
+          : `<iframe className="${c}__i" srcDoc={${js(embedDoc(e.html))}} title={${js(e.title)}} sandbox=${js(EMBED_SANDBOX)} loading="lazy" />`;
+      return wrap(`<div className="${c}__e">\n  ${frame}\n</div>`);
     }
     case "collection":
       return wrap(collection(b, ctx, c));
@@ -692,7 +779,63 @@ export default function Video({ className, src, poster, embed, query = "", autop
 }
 `;
 
-export function compileSite({ pages, project, assetPath }: ExportInput): ExportResult {
+/** A page's title, description and link preview, falling back to the site's settings. */
+function pageMetadata(p: Page, ctx: Ctx): string {
+  const { settings } = ctx.project;
+  const seo = pageSeo(p, pageName(p), settings);
+  const origin = siteOrigin(settings.siteUrl);
+  const image = media(ctx, seo.image);
+  if (seo.image && !image && !seo.image.startsWith("asset:")) ctx.warnings.push(`The share image of “${pageName(p)}” isn't a web address, so it was left out.`);
+  if (image && !origin && !/^https?:/i.test(image) && !ctx.warnedShare) {
+    ctx.warnedShare = true;
+    ctx.warnings.push("Share images need the site's address (Settings › Search and sharing) to show in link previews.");
+  }
+  if (settings.siteUrl.trim() && !origin && !ctx.warnedOrigin) {
+    ctx.warnedOrigin = true;
+    ctx.warnings.push(`The site address “${settings.siteUrl.trim()}” isn't a web address, so the sitemap was left out.`);
+  }
+  // A detail page's address changes per row, so it gets no fixed share link.
+  const url = origin && !p.route.includes(":") ? p.route : undefined;
+  const description = seo.description || undefined;
+  const images = image ? [image] : undefined;
+  const meta = {
+    title: seo.title,
+    description,
+    alternates: url ? { canonical: url } : undefined,
+    openGraph: { title: seo.title, description, url, siteName: siteName(settings) || undefined, type: "website", images },
+    twitter: { card: image ? "summary_large_image" : "summary", title: seo.title, description, images },
+    robots: seo.noindex ? { index: false, follow: !settings.noindex } : undefined,
+  };
+  return `export const metadata: Metadata = ${JSON.stringify(meta, null, 2)};\n\n`;
+}
+
+function robotsSource(noindex: boolean, origin: string | null): string {
+  const rules = noindex ? `{ userAgent: "*", disallow: "/" }` : `{ userAgent: "*", allow: "/" }`;
+  return `import type { MetadataRoute } from "next";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: ${rules},${origin && !noindex ? `\n    sitemap: ${js(`${origin}/sitemap.xml`)},` : ""}
+  };
+}
+`;
+}
+
+function sitemapSource(origin: string, routes: string[]): string {
+  const entries = routes.map((r) => `    { url: ${js(origin + (r === "/" ? "/" : r))}, changeFrequency: "monthly", priority: ${r === "/" ? 1 : 0.7} },`);
+  return `import type { MetadataRoute } from "next";
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  return [
+${entries.join("\n")}
+  ];
+}
+`;
+}
+
+export function compileSite({ pages: raw, project, assetPath }: ExportInput): ExportResult {
+  // Blocks linked to a saved style are written with its look.
+  const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
   const ctx: Ctx = {
     sheet: new Sheet(),
     project,
@@ -706,6 +849,14 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     widgets: new Set(),
     site: new Set(),
     toasts: false,
+    textFx: false,
+    textFxObserver: false,
+    pageEnter: false,
+    hoverCss: [],
+    sticky: false,
+    stickyCss: false,
+    warnedShare: false,
+    warnedOrigin: false,
     rowParts: new Set(),
     record: null,
     motionCss: new Map(),
@@ -714,24 +865,26 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     pageRoutes: new Map(pages.map((p) => [p.id, p.route])),
     page: "",
   };
-  const used = { video: false, table: false, form: false, row: false, motion: false, site: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const used = { video: false, table: false, form: false, row: false, motion: false, site: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
     const up = "../".repeat(depth + 1);
     const record = pageRecord(p.route, p.root.props.rowTable);
     if (routeParam(p.route) && !record) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), rowParts: new Set(), record, motion: [], page: pageName(p) });
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, motion: [], page: pageName(p) });
     const body = p.root.children.map((b) => emitBlock(b, p.root, ctx)).filter(Boolean).join("\n\n");
     const rowImports = [...(record ? ["RowPage"] : []), ...ctx.rowParts];
     const imports = [
-      ...(p.route === "/" ? [] : [`import type { Metadata } from "next";`]),
+      `import type { Metadata } from "next";`,
       ...(ctx.motion.length ? [`import Motion from "${up}components/Motion";`] : []),
       ...(ctx.needsVideo ? [`import Video from "${up}components/Video";`] : []),
       ...(ctx.needsTable ? [`import DataTable from "${up}components/DataTable";`] : []),
       ...(ctx.needsForm ? [`import DataForm from "${up}components/DataForm";`] : []),
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
       ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
+      ...(ctx.textFxObserver ? [`import TextFx from "${up}components/TextFx";`] : []),
+      ...(ctx.sticky ? [`import StickyNav from "${up}components/StickyNav";`] : []),
       ...(rowImports.length
         ? [`import ${[record ? "RowPage" : "", ctx.rowParts.size ? `{ ${[...ctx.rowParts].join(", ")} }` : ""].filter(Boolean).join(", ")} from "${up}components/Row";`]
         : []),
@@ -745,11 +898,16 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
     for (const w of ctx.widgets) used.widgets.add(w);
     used.site ||= ctx.site.size > 0;
     for (const [v, path] of ctx.imports) used.content.set(v, path);
-    const site = project.settings.siteTitle || project.settings.name;
-    const meta = p.route === "/" ? "" : `export const metadata: Metadata = { title: ${js(`${pageName(p)} · ${site}`)} };\n\n`;
+    const meta = pageMetadata(p, ctx);
     // Outside the component, so its identity is stable and the animations start once.
     const motion = ctx.motion.length ? `const motion = ${JSON.stringify(ctx.motion, null, 2)};\n\n` : "";
-    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}`;
+    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}${ctx.textFxObserver ? "\n<TextFx />" : ""}${ctx.sticky ? "\n<StickyNav />" : ""}`;
+    used.textFxObserver ||= ctx.textFxObserver;
+    ctx.stickyCss ||= ctx.sticky;
+    // The page's entrance: CSS keyframes on <main>, with this page's length.
+    const enter = pageTransitionOf(p.root);
+    if (enter) ctx.pageEnter = true;
+    const mainTag = enter ? `<main className="page" data-enter=${js(enter.kind)} style={{ animationDuration: "${enter.ms}ms" }}>` : `<main className="page">`;
     const folder = routeFolder(p.route);
     const param = routeParam(p.route);
     // A detail page reads its row in the browser, like the Table block, using the address part as the key.
@@ -758,7 +916,7 @@ export function compileSite({ pages, project, assetPath }: ExportInput): ExportR
         ? `${imports.join("\n")}\n\n${meta}${motion}export default async function Page({ params }: { params: Promise<{ ${param}: string }> }) {
   const value = (await params)[${js(param)}];
   return (
-    <main className="page">
+    ${mainTag}
       <RowPage table={${js(record.table)}} column={${js(record.key)}} value={value}>
 ${indent(content, 8)}
       </RowPage>
@@ -766,9 +924,9 @@ ${indent(content, 8)}
   );
 }
 `
-        : `${imports.length ? imports.join("\n") + "\n\n" : ""}${meta}${motion}export default function Page() {
+        : `${imports.join("\n")}\n\n${meta}${motion}export default function Page() {
   return (
-    <main className="page">
+    ${mainTag}
 ${indent(content, 6)}
     </main>
   );
@@ -852,16 +1010,29 @@ main a {
 /* Blocks */
 
 ${ctx.sheet.toString()}
-${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
+${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
   const favicon = media(ctx, settings.favicon);
+  const origin = siteOrigin(settings.siteUrl);
+  // Cookie banner: on every page, from the layout, with the scripts that wait for consent.
+  const consent = project.consent;
+  const consentOn = consent.enabled;
+  const consentTag = consentOn
+    ? (() => {
+        const words = consentWords(consent, settings.language);
+        const policy = str(consent.policyHref) ? safeHref(consent.policyHref) : "";
+        const scripts = consent.scripts.filter((s) => s.code.trim()).map((s) => ({ category: s.category, code: s.code }));
+        const shown = Object.fromEntries(Object.entries(words).filter(([k]) => k !== "settingsLink"));
+        return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent))}} scripts={${JSON.stringify(scripts)}} />`;
+      })()
+    : "";
   const layout = `import type { Metadata } from "next";
-import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}
+import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}${consentOn ? `\nimport Consent from "../components/Consent";` : ""}
 
-export const metadata: Metadata = {
-  title: ${js(settings.siteTitle || settings.name)},
-  description: ${js(settings.description)},${favicon ? `\n  icons: { icon: ${js(favicon)} },` : ""}
+export const metadata: Metadata = {${origin ? `\n  metadataBase: new URL(${js(origin)}),` : ""}
+  title: ${js(siteName(settings))},
+  description: ${js(settings.description)},${favicon ? `\n  icons: { icon: ${js(favicon)} },` : ""}${settings.noindex ? `\n  robots: { index: false, follow: false },` : ""}
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -878,7 +1049,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         : ""
     }
       <body>
-        {children}${ctx.toasts ? "\n        <Toaster />" : ""}
+        {children}${ctx.toasts ? "\n        <Toaster />" : ""}${consentTag}
       </body>
     </html>
   );
@@ -930,7 +1101,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": css,
+    "app/robots.ts": robotsSource(settings.noindex, origin),
   };
+  if (origin) files["app/sitemap.ts"] = sitemapSource(origin, pages.filter((p) => inSitemap(p, settings)).map((p) => p.route));
   if (used.table) files["components/DataTable.tsx"] = TABLE_COMPONENT;
   if (used.form) files["components/DataForm.tsx"] = FORM_COMPONENT;
   if (used.table || used.form || used.row) {
@@ -944,6 +1117,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
   if (used.site || ctx.toasts) files["components/Site.tsx"] = siteComponent(project.variables);
+  if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
+  if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
+  if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;
   for (const v of used.content.values()) {
     const slug = v.replace("content/", "").replace(".json", "");
     const col = project.collections.find((c) => c.slug === slug);

@@ -20,6 +20,19 @@ const motion = (id: string) => MOTION_PRESETS.find((m) => m.id === id)!.motion;
 
 const project: Project = {
   ...structuredClone(DEFAULT_PROJECT),
+  consent: {
+    enabled: true,
+    position: "bottom",
+    title: "",
+    text: "",
+    policyHref: "/work/case",
+    version: 2,
+    scripts: [
+      { id: "s1", name: "Counter", category: "analytics", code: '<script>window.analyticsRan = (window.analyticsRan || 0) + 1;</script>' },
+      { id: "s2", name: "Ads", category: "marketing", code: '<script>window.adsRan = true; document.title += " <\\/script>";</script>' },
+    ],
+  },
+  settings: { ...DEFAULT_PROJECT.settings, siteTitle: "Studio", description: "A sample site.", siteUrl: "https://example.com", shareImage: "/share.png" },
   collections: [
     {
       id: "c1",
@@ -52,9 +65,13 @@ const home: Page = {
   access: "public",
   roles: [],
   root: root([
+    // Sticky navigation with a shadow and hide-on-scroll.
+    mk("section", { rows: 2, pin: "top", pinShadow: true, pinHide: true }, { children: [mk("button", { label: "Sticky", href: "/work/case" }, { place: { desktop: { col: 1, row: 1, w: 3, h: 1 } } })] }),
     ...PRESETS.map((p) => p.build()),
     mk("stack", {}, { motion: motion("stagger"), children: [mk("heading"), mk("text"), mk("button", {}, { motion: motion("hover-lift") })] }),
-    mk("grid", {}, { children: [mk("card"), mk("image", { src: "https://example.com/b.jpg" })] }),
+    mk("grid", {}, { children: [mk("card", { hover: { lift: 6, shadow: "md" } }), mk("image", { src: "https://example.com/b.jpg", hover: { scale: 104 } })] }),
+    mk("button", { label: "Cookie settings", href: "#cookie-settings", variant: "secondary" }),
+    mk("button", { label: "Hover me", href: "/work/case", hover: { bg: "theme:dark", fg: "theme:onDark", press: true, ms: 150 } }),
     mk("video", { src: "https://youtu.be/dQw4w9WgXcQ", autoplay: true }),
     mk("video", { src: "/clip.mp4", controls: true }),
     mk("collection", { collectionId: "c1", titleField: "f1", textField: "f2", imageField: "f3", limit: 3 }),
@@ -74,6 +91,9 @@ const home: Page = {
     mk("button", { label: "Toggle" }, { actions: [{ trigger: "click", steps: [{ type: "setState", args: { name: "open", op: "toggle", value: "" } }, { type: "navigate", args: { link: true } }] }] }),
     mk("button", { label: "Go with a message" }, { actions: [{ trigger: "click", steps: [{ type: "toast", args: { text: "Welcome!" } }, { type: "navigate", args: { page: "nested" } }] }] }),
     mk("heading", { text: "Shown when open" }, { visibility: { when: "open==true" } }),
+    // Text effects.
+    mk("heading", { text: "Typed **out** {{count}}", textFx: "typewriter", textFxTrigger: "load" }),
+    mk("text", { text: "Words _fade_ in when [scrolled](/work/case) to", textFx: "words", textFxStep: 60 }),
     mk("spacer"),
     mk("divider"),
     // Interactive blocks, loose and on a section's squares.
@@ -84,17 +104,23 @@ const home: Page = {
     mk("popup", { image: "https://example.com/p.jpg", ctaHref: "/work/case" }),
     mk("popup", { opens: "load", variant: "secondary", title: "" }),
     ...["bar", "line", "pie", "donut"].map((chartType) => mk("chart", { chartType, title: chartType, suffix: "%" })),
+    // Embeds: a link, code in its own frame, code that runs on the page, and one on squares.
+    mk("embed", { url: '<iframe src="https://www.google.com/maps/embed?pb=1&amp;x=2" width="600"></iframe>', title: "Map" }),
+    mk("embed", { mode: "html", code: '<p id="hi">Hi</p>\n<script>document.getElementById("hi").textContent = "Framed " + "</" + "p>";</script>' }),
+    mk("embed", { mode: "html", isolated: false, code: '<p id="inline">Waiting</p><script>document.getElementById("inline").textContent = "Ran on the page";</script>' }),
+    mk("embed", { url: "http://insecure.example.com" }),
     mk("section", { rows: 8 }, {
       children: [
         mk("carousel", {}, { place: { desktop: { col: 1, row: 1, w: 9, h: 6 } } }),
         mk("chart", { chartType: "donut" }, { place: { desktop: { col: 10, row: 1, w: 9, h: 6 } } }),
         mk("tabs", {}, { place: { desktop: { col: 1, row: 7, w: 9, h: 2 } } }),
         mk("popup", {}, { place: { desktop: { col: 10, row: 7, w: 3, h: 1 } } }),
+        mk("embed", { url: "https://cal.com/demo" }, { place: { desktop: { col: 13, row: 7, w: 6, h: 2 } } }),
       ],
     }),
   ]),
 };
-const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: root([mk("video", { src: "/clip.mp4" })]) };
+const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: { ...root([mk("video", { src: "/clip.mp4" })]), props: { transition: "up", transitionMs: 600, seoTitle: "A case study", seoDescription: "How we did it.", shareImage: "https://example.com/case.png", noindex: true } } };
 
 const { files, warnings } = compileSite({ pages: [home, nested], project, assetPath: () => null });
 

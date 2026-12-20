@@ -1,3 +1,5 @@
+import { STICKY_SHADOW_AT } from "../sticky";
+
 /**
  * Small client components the exported site gets when it uses Tabs, Carousel or Popup.
  * They are plain React with no dependencies; their look comes from the page's CSS classes, built from
@@ -201,6 +203,237 @@ export default function Popup({ className, id, opens, label = "Open", delay = 3,
         </div>
       </dialog>
     </div>
+  );
+}
+`;
+
+export const TEXT_FX_COMPONENT = `"use client";
+
+import { useEffect } from "react";
+
+/**
+ * Starts text effects (typewriter, words fading in) when their heading or text scrolls into view, once.
+ * The animation itself is CSS in globals.css; this only adds data-in.
+ */
+export default function TextFx() {
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.setAttribute("data-in", "");
+          io.unobserve(e.target);
+        }
+      },
+      { threshold: 0.2 },
+    );
+    const watch = () => document.querySelectorAll("[data-textfx]:not([data-in])").forEach((el) => io.observe(el));
+    watch();
+    // Blocks that appear later (shown by a variable, say) are watched too.
+    const mo = new MutationObserver(watch);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+  return null;
+}
+`;
+
+/**
+ * Embed block code set to run on the page: added after the page loads, scripts re-created so the browser runs them.
+ * (The default is a sandboxed frame, written straight into the page.)
+ */
+export const EMBED_CODE_COMPONENT = `"use client";
+
+import { useEffect, useRef } from "react";
+
+export default function EmbedCode({ html, className }: { html: string; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.innerHTML = html;
+    // Scripts added with innerHTML don't run, so each is replaced with a fresh copy, in order.
+    for (const old of Array.from(el.querySelectorAll("script"))) {
+      const s = document.createElement("script");
+      for (const a of Array.from(old.attributes)) s.setAttribute(a.name, a.value);
+      if (!old.src) s.textContent = old.textContent;
+      else if (!old.async) s.async = false;
+      old.replaceWith(s);
+    }
+    return () => {
+      el.innerHTML = "";
+    };
+  }, [html]);
+  return <div ref={ref} className={className} />;
+}
+`;
+
+/** Sticky navigation: marks sticky sections once the page has scrolled, and while scrolling down (lib/sticky.ts). */
+export const STICKY_COMPONENT = `"use client";
+
+import { useEffect } from "react";
+
+export default function StickyNav() {
+  useEffect(() => {
+    const bars = Array.from(document.querySelectorAll<HTMLElement>("[data-sticky]"));
+    if (!bars.length) return;
+    let last = window.scrollY;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const moved = Math.abs(y - last) > 4;
+      for (const el of bars) {
+        el.toggleAttribute("data-scrolled", y > ${STICKY_SHADOW_AT});
+        if (moved) el.toggleAttribute("data-hidden", y > last && y > el.offsetHeight);
+      }
+      if (moved) last = y;
+    };
+    const on = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", on, { passive: true });
+    update();
+    return () => {
+      window.removeEventListener("scroll", on);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+  return null;
+}
+`;
+
+/**
+ * Cookie consent (lib/consent.ts): the banner, the visitor's choice in localStorage, and the scripts that wait for it.
+ * Rejecting is as easy as accepting; nothing optional runs before a choice; a link to #cookie-settings reopens it.
+ */
+export const CONSENT_COMPONENT = `"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+type Kind = "analytics" | "marketing";
+type Script = { category: Kind; code: string };
+type Words = Record<"title" | "text" | "accept" | "reject" | "customize" | "save" | "policy" | "necessary" | "necessaryHint" | "analytics" | "analyticsHint" | "marketing" | "marketingHint", string>;
+type Choice = Record<Kind, boolean>;
+
+const KEY = "site-consent";
+
+function read(version: number): Choice | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(KEY) || "null");
+    return c && c.v === version ? { analytics: !!c.analytics, marketing: !!c.marketing } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Adds a provider's code to the page; scripts are re-created so the browser runs them. */
+function inject(code: string) {
+  const box = document.createElement("div");
+  box.hidden = true;
+  box.innerHTML = code;
+  for (const old of Array.from(box.querySelectorAll("script"))) {
+    const s = document.createElement("script");
+    for (const a of Array.from(old.attributes)) s.setAttribute(a.name, a.value);
+    if (!old.src) s.textContent = old.textContent;
+    old.replaceWith(s);
+  }
+  document.body.appendChild(box);
+}
+
+export default function Consent({ version, position, words, policy, kinds, scripts }: { version: number; position: string; words: Words; policy: string; kinds: Kind[]; scripts: Script[] }) {
+  const [open, setOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<Choice>({ analytics: false, marketing: false });
+  const loaded = useRef(new Set<number>());
+  const run = (c: Choice) =>
+    scripts.forEach((s, i) => {
+      if (c[s.category] && !loaded.current.has(i)) {
+        loaded.current.add(i);
+        inject(s.code);
+      }
+    });
+
+  useEffect(() => {
+    const c = read(version);
+    if (c) {
+      setPicked(c);
+      run(c);
+    } else setOpen(true);
+    const onClick = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest?.('a[href="#cookie-settings"]')) return;
+      e.preventDefault();
+      setChoosing(true);
+      setOpen(true);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+    // Runs once: the choice and scripts are fixed for this page view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = (c: Choice) => {
+    const before = read(version);
+    localStorage.setItem(KEY, JSON.stringify({ v: version, ...c, at: new Date().toISOString() }));
+    setPicked(c);
+    setOpen(false);
+    setChoosing(false);
+    // Scripts already running can't be unloaded, so taking a permission back reloads the page without them.
+    if (before && ((before.analytics && !c.analytics) || (before.marketing && !c.marketing))) location.reload();
+    else run(c);
+  };
+
+  if (!open) return null;
+  return (
+    <section className="site-consent" data-position={position} role="dialog" aria-labelledby="site-consent-title" aria-describedby="site-consent-text">
+      <h2 id="site-consent-title">{words.title}</h2>
+      <p id="site-consent-text">
+        {words.text}
+        {policy ? (
+          <>
+            {" "}
+            <a href={policy}>{words.policy}</a>
+          </>
+        ) : null}
+      </p>
+      {choosing && (
+        <fieldset>
+          <label>
+            <input type="checkbox" checked disabled />
+            <span>{words.necessary}</span>
+            <small>{words.necessaryHint}</small>
+          </label>
+          {kinds.map((k) => (
+            <label key={k}>
+              <input type="checkbox" checked={picked[k]} onChange={(e) => setPicked({ ...picked, [k]: e.target.checked })} />
+              <span>{words[k]}</span>
+              <small>{words[(k + "Hint") as keyof Words]}</small>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="site-consent-actions">
+        <button type="button" onClick={() => save({ analytics: false, marketing: false })}>
+          {words.reject}
+        </button>
+        <button type="button" onClick={() => save({ analytics: true, marketing: true })}>
+          {words.accept}
+        </button>
+        {kinds.length > 0 &&
+          (choosing ? (
+            <button type="button" data-plain onClick={() => save(picked)}>
+              {words.save}
+            </button>
+          ) : (
+            <button type="button" data-plain onClick={() => setChoosing(true)}>
+              {words.customize}
+            </button>
+          ))}
+      </div>
+    </section>
   );
 }
 `;

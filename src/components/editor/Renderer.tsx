@@ -21,6 +21,10 @@ import {
   imageFrameStyle,
   imagePlaceholderStyle,
   imgStyle,
+  logoBoxStyle,
+  logoImgStyle,
+  logoSrc,
+  logoTextStyle,
   num,
   paragraphStyle,
   pinStyle,
@@ -39,6 +43,7 @@ import { findParent, spanAt } from "@/lib/tree";
 import { useUi } from "@/store/ui";
 import { useEditor } from "@/store/editor";
 import { useSite } from "@/store/project";
+import type { SiteTheme } from "@/lib/theme";
 import { DeleteButton, FormBlock, TableBlock } from "./DataBlocks";
 import { EditableRich, RichText } from "./RichText";
 import { boundValue, clickAction, conditionOf, hrefTo, passes } from "@/lib/data/app";
@@ -48,7 +53,12 @@ import { useRow } from "./RowContext";
 import { Icon } from "./icons";
 import { squareEdges } from "./dnd";
 import { AccordionBlock, CarouselBlock, ChartBlock, PopupBlock, TabsBlock } from "./Widgets";
-import { VarText, useRunEffects, useVarValues } from "./SiteRuntime";
+import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRuntime";
+import { FxText, useReplay } from "./TextFx";
+import { EmbedBlock } from "./EmbedBlock";
+import { hoverCss, hoverOf } from "@/lib/hover";
+import { stickyAttr, stickyFxOf, watchSticky } from "@/lib/sticky";
+import { pageTransitionOf, textFxOf } from "@/lib/motion/textfx";
 import { buttonElementStyle } from "@/lib/widgets";
 
 export { GRID_GAP, fontsInTree, gridStyle, styleOf } from "@/lib/styles";
@@ -90,6 +100,24 @@ function MediaImage({ src, alt, style, placeholder, editable }: { src: unknown; 
   }
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={url} alt={alt} draggable={false} onError={() => setFailed(true)} style={style} />;
+}
+
+/** The brand kit's logo; the brand name in the heading font while there is no logo image. */
+function LogoBlock({ b, theme, editable }: { b: Block; theme: SiteTheme; editable: boolean }) {
+  const { url } = useMediaSrc(logoSrc(b, theme));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  const name = theme.brandName || "Your brand";
+  return (
+    <a href={str(b.props.href, "/") || "/"} style={logoBoxStyle(b)} onClick={editable ? (e) => e.preventDefault() : undefined} tabIndex={editable ? -1 : undefined} aria-label={name}>
+      {url && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={name} draggable={false} onError={() => setFailed(true)} style={logoImgStyle(b)} />
+      ) : (
+        <span style={logoTextStyle(b)}>{name}</span>
+      )}
+    </a>
+  );
 }
 
 function usePrefersReducedMotion() {
@@ -216,6 +244,9 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
   }, [editing]);
   const textKey = "label";
   const s = styleOf(b);
+  const fx = textFxOf(b);
+  // The Play button of the Text effect settings replays the effect here, then the editable text returns.
+  const replay = useReplay(b.id, str(b.props.text), fx);
 
   // Double-click to edit text in place; Enter or blur saves, Escape cancels.
   const inline = (value: string) =>
@@ -259,7 +290,9 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const style = headingStyle(b, bp, theme);
       const fromRow = bound("text");
       if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</Tag>;
+      if (editable && replay !== null && fx) return <FxText key={replay} as={Tag} text={value} style={style} fx={fx} force />;
       if (editable) return <EditableRich as={Tag} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
+      if (fx) return <FxText as={Tag} text={value} style={style} fx={fx} />;
       return (
         <Tag style={style}>
           <RichText text={value} />
@@ -271,7 +304,9 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const style = paragraphStyle(b, theme);
       const fromRow = bound("text");
       if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</p>;
+      if (editable && replay !== null && fx) return <FxText key={replay} as="p" text={value} style={style} fx={fx} force />;
       if (editable) return <EditableRich as="p" text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
+      if (fx) return <FxText as="p" text={value} style={style} fx={fx} />;
       return (
         <p style={style}>
           <RichText text={value} />
@@ -306,6 +341,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
         </a>
       );
     }
+    case "logo":
+      return <LogoBlock b={b} theme={theme} editable={editable} />;
     case "image":
       return (
         <div style={imageFrameStyle(b, theme, !!fill)}>
@@ -352,6 +389,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       );
     case "carousel":
       return <CarouselBlock b={b} editable={editable} fill={!!fill} />;
+    case "embed":
+      return <EmbedBlock b={b} editable={editable} fill={!!fill} />;
     case "popup":
       return <PopupBlock b={b} editable={editable} />;
     case "chart":
@@ -377,35 +416,60 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
 export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp: Breakpoint; parent: Block | null; cell?: Cell }) {
   const theme = useSite((p) => p.theme);
   const values = useVarValues();
+  // In Preview, the page's entrance plays on its top-level blocks (the export animates the whole page).
+  const enterKind = useEditor((st) => (st.preview && parent?.type === "page" ? (pageTransitionOf(st.page.root)?.kind ?? null) : null));
+  const enterMs = useEditor((st) => pageTransitionOf(st.page.root)?.ms ?? 0);
+  const enter = enterKind ? { kind: enterKind, ms: enterMs } : null;
+  useSiteMotionCss();
+  // A sticky section's shadow / hide-on-scroll follows the canvas's scrolling, as the export follows the window's.
+  const sticky = stickyFxOf(b);
+  const stickyRef = useRef<HTMLElement | null>(null);
+  const stickyKey = sticky ? stickyAttr(sticky) : "";
+  useEffect(() => {
+    const el = stickyRef.current;
+    if (!stickyKey || !el) return;
+    let p: HTMLElement | null = el.parentElement;
+    while (p && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement;
+    return watchSticky(el, p ?? window);
+  }, [stickyKey]);
   if (b.hidden) return null;
   // "Show only when" a variable has a value.
   const when = conditionOf(b);
   if (when && !passes(when, values)) return null;
-  const style = isCellParent(parent) ? cellPlacement(cell, bp, b) : spanPlacement(b, bp, parent, null);
+  const placed = isCellParent(parent) ? cellPlacement(cell, bp, b) : spanPlacement(b, bp, parent, null);
+  const style: CSSProperties = enter ? { ...placed, animationDuration: `${enter.ms}ms` } : placed;
+  const enterAttr = enter ? { "data-enter": enter.kind } : {};
+  // Hover and press effects: the same CSS as the export, after the content so it stays the first child.
+  const hv = hoverOf(b);
+  const id = b.id.replace(/["\\]/g, "");
+  const hover = hv ? <style>{hoverCss(isContainer(b) || b.type === "section" ? `[data-block-id="${id}"]` : `[data-block-id="${id}"] > :first-child`, hv, true)}</style> : null;
   if (b.type === "section") {
     const cells = layoutCells(b, bp);
     return (
-      <section data-block-id={b.id} style={{ ...style, ...containerStyle(b, bp, theme), ...pinStyle(b) }}>
+      <section ref={stickyRef} data-block-id={b.id} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...containerStyle(b, bp, theme), ...pinStyle(b) }}>
         <div data-group style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
           {b.children.map((c) => (
             <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
           ))}
         </div>
+        {hover}
       </section>
     );
   }
   if (isContainer(b)) {
     return (
-      <div data-block-id={b.id} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
+      <div data-block-id={b.id} {...enterAttr} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
         {b.children.map((c) => (
           <PreviewBlock key={c.id} block={c} bp={bp} parent={b} />
         ))}
+        {hover}
       </div>
     );
   }
   return (
-    <div data-block-id={b.id} style={style}>
+    <div data-block-id={b.id} {...enterAttr} style={style}>
       <LeafContent block={b} bp={bp} editable={false} fill={!!cell && fills(b, bp)} />
+      {hover}
     </div>
   );
 }

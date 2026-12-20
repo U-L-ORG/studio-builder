@@ -66,6 +66,11 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M8 12h8" />
     </>
   ),
+  logo: (
+    <>
+      <path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" />
+    </>
+  ),
   image: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -297,6 +302,7 @@ const PATHS: Record<string, React.ReactNode> = {
     </>
   ),
   chart: <path d="M4 20h16M7 20v-6M12 20V8M17 20v-9" />,
+  embed: <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />,
   page: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />

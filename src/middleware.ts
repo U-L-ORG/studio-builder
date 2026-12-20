@@ -8,7 +8,9 @@ import { DEV_ADMIN_COOKIE, hasDevAdmin } from "@/lib/cloud/dev-admin";
 export async function middleware(req: NextRequest) {
   if (!cloudEnabled) return NextResponse.next();
   // TEMPORARY, remove before the live version: local Admin Login opens /local without a Supabase session.
-  if (req.nextUrl.pathname === "/local" && (await hasDevAdmin(req.cookies.get(DEV_ADMIN_COOKIE)?.value, req.headers))) return NextResponse.next();
+  // The local editor's stock search goes with it.
+  const devPath = req.nextUrl.pathname === "/local" || req.nextUrl.pathname.startsWith("/api/stock");
+  if (devPath && (await hasDevAdmin(req.cookies.get(DEV_ADMIN_COOKIE)?.value, req.headers))) return NextResponse.next();
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {

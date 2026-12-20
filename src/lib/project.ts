@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ConsentSchema, DEFAULT_CONSENT, type ConsentSettings } from "./consent";
 import { BlockSchema, Motion, type Block } from "./schema";
 import { DEFAULT_THEME, type SiteTheme } from "./theme";
 import { COLUMN_TYPES, EMPTY_DATA, type ProjectData } from "./data/types";
@@ -29,6 +30,12 @@ export type ProjectSettings = {
   description: string;
   language: string;
   favicon: string;
+  /** Default image for link previews (asset: or URL). */
+  shareImage: string;
+  /** The published address, such as https://example.com; used for share links, the sitemap and canonical URLs. */
+  siteUrl: string;
+  /** Ask search engines not to list any page (for a site that isn't ready). */
+  noindex: boolean;
 };
 
 /** A block kept for reuse: a preset (a starting point, copies are independent) or a reusable block (copies stay linked). */
@@ -45,6 +52,9 @@ export type SavedBlock = {
 
 export type SavedMotion = { id: string; name: string; motion: z.infer<typeof Motion> };
 
+/** A named look (the Style tab's values) shared by blocks of one type. Blocks link to it with props.styleRef. */
+export type SavedStyle = { id: string; name: string; type: string; style: Record<string, unknown> };
+
 export type Project = {
   settings: ProjectSettings;
   theme: SiteTheme;
@@ -53,21 +63,27 @@ export type Project = {
   components: SavedBlock[];
   /** Animations saved as presets. */
   motions: SavedMotion[];
+  /** Reusable named styles ("Primary button"); changing one restyles every linked block. */
+  styles: SavedStyle[];
   /** The site's own database: connections and the tables blocks can use. */
   data: ProjectData;
   /** Site variables with their starting values (see lib/data/app.ts). */
   variables: Variable[];
+  /** Cookie banner and the scripts that wait for consent (see lib/consent.ts). */
+  consent: ConsentSettings;
 };
 
 export const DEFAULT_PROJECT: Project = {
-  settings: { name: "Untitled project", siteTitle: "", description: "", language: "en", favicon: "" },
+  settings: { name: "Untitled project", siteTitle: "", description: "", language: "en", favicon: "", shareImage: "", siteUrl: "", noindex: false },
   theme: DEFAULT_THEME,
   collections: [],
   presets: [],
   components: [],
   motions: [],
+  styles: [],
   data: EMPTY_DATA,
   variables: [],
+  consent: DEFAULT_CONSENT,
 };
 
 const SavedBlockSchema = z.object({
@@ -96,6 +112,9 @@ const ThemeSchema = z.object({
   bodyFont: z.string(),
   baseSize: z.number(),
   radius: z.number(),
+  brandName: z.string().default(""),
+  logo: z.string().default(""),
+  logoDark: z.string().default(""),
 });
 
 export const ProjectSchema = z.object({
@@ -105,6 +124,9 @@ export const ProjectSchema = z.object({
     description: z.string(),
     language: z.string(),
     favicon: z.string().default(""),
+    shareImage: z.string().default(""),
+    siteUrl: z.string().default(""),
+    noindex: z.boolean().default(false),
   }),
   theme: ThemeSchema,
   collections: z.array(
@@ -126,8 +148,10 @@ export const ProjectSchema = z.object({
   presets: z.array(SavedBlockSchema).default([]),
   components: z.array(SavedBlockSchema).default([]),
   motions: z.array(z.object({ id: z.string(), name: z.string(), motion: Motion })).default([]),
+  styles: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), style: z.record(z.unknown()) })).default([]),
   data: DataSchema.default({}),
   variables: z.array(z.object({ name: z.string(), value: z.string() })).default([]),
+  consent: ConsentSchema.default(DEFAULT_CONSENT),
 });
 
 /** Read a stored project, filling any keys a newer version added. */
@@ -140,8 +164,10 @@ export function parseProject(raw: unknown): Project {
     presets: p.presets,
     components: p.components,
     motions: p.motions,
+    styles: p.styles,
     data: p.data,
     variables: p.variables,
+    consent: p.consent,
   };
 }
 

@@ -1,0 +1,204 @@
+import type { Block, Page } from "./schema";
+import type { Project } from "./project";
+import { BLOCKS } from "./blocks";
+import { pageName } from "./pages";
+import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
+import { clickAction, matchRoute } from "./data/app";
+import { contrastRatio } from "./theme";
+import { embedOf } from "./embed";
+import { slides } from "./widgets";
+import { formFields } from "./data/blocks";
+import { CONSENT_SETTINGS_HREF } from "./consent";
+
+/**
+ * The site check: what to fix before a site is handed over or published. Pure, so it runs on any project
+ * (the editor's Site check panel, and tests). Export problems (missing files, unknown variables) come from the
+ * compiler's warnings and are added by the panel.
+ */
+export type IssueLevel = "fix" | "review" | "tip";
+export type IssueArea = "Launch" | "Search" | "Accessibility" | "Links" | "Content";
+
+export type Issue = {
+  level: IssueLevel;
+  area: IssueArea;
+  message: string;
+  /** What to do about it. */
+  fix?: string;
+  pageId?: string;
+  blockId?: string;
+  /** Where the fix is made, for site-wide issues: Settings or the Brand kit. */
+  panel?: "settings" | "theme";
+};
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+function* walk(b: Block): Generator<Block> {
+  for (const k of b.children) {
+    if (k.hidden) continue;
+    yield k;
+    yield* walk(k);
+  }
+}
+
+/** A short name for a block in a message: its own name, else its type and a bit of its text. */
+function label(b: Block): string {
+  if (b.name) return `“${b.name}”`;
+  const def = BLOCKS[b.type]?.label ?? b.type;
+  const t = str(b.props.text) || str(b.props.label) || str(b.props.title);
+  const plain = t.replace(/[*_[\]]|\(.*?\)|\{\{|\}\}/g, "");
+  return plain ? `${def} “${plain.length > 32 ? `${plain.slice(0, 31)}…` : plain}”` : def;
+}
+
+/** Internal links in a heading or text: [words](/path). */
+const textLinks = (text: string) => [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+
+/** Where a link leads: fine, a page that doesn't exist, nowhere, or an insecure address. */
+function linkProblem(href: string, routes: string[]): "missing" | "empty" | "insecure" | null {
+  const h = href.trim();
+  if (!h || h === "#") return "empty";
+  if (/^http:\/\//i.test(h)) return "insecure";
+  if (h.startsWith("/") && !h.startsWith("//")) {
+    const path = h.replace(/[?#].*$/, "") || "/";
+    if (!routes.some((r) => r === path || matchRoute(r, path) !== null)) return "missing";
+  }
+  return null;
+}
+
+export function checkSite(pages: Page[], project: Project): Issue[] {
+  const out: Issue[] = [];
+  const add = (i: Issue) => out.push(i);
+  const { settings, theme } = project;
+  const routes = pages.map((p) => p.route);
+
+  // Launch and search, site-wide.
+  if (settings.noindex) add({ level: "fix", area: "Launch", message: "The whole site is hidden from search engines.", fix: "Turn off “Hide the whole site” in Settings before launch." , panel: "settings" });
+  if (!siteOrigin(settings.siteUrl)) add({ level: "review", area: "Search", message: settings.siteUrl.trim() ? "The site address isn't a web address." : "The site has no address yet.", fix: "Add the domain in Settings, so share links, the sitemap and search engines work." , panel: "settings" });
+  if (!settings.siteTitle.trim()) add({ level: "review", area: "Search", message: "The site has no title, so tabs and search results show the project name.", fix: "Set the site title in Settings." , panel: "settings" });
+  if (!settings.description.trim()) add({ level: "review", area: "Search", message: "The site has no description for search results.", fix: "Write one in Settings, or one per page." , panel: "settings" });
+  if (!settings.favicon.trim()) add({ level: "review", area: "Launch", message: "The site has no favicon, the small icon in browser tabs.", fix: "Pick one in Settings." , panel: "settings" });
+  if (!settings.shareImage.trim() && pages.every((p) => !str(p.root.props.shareImage))) add({ level: "tip", area: "Search", message: "No share image, so links shared in chats show no picture.", fix: "Add one in Settings (1200 × 630)." , panel: "settings" });
+
+  // Theme colours readable together.
+  const c = theme.colors;
+  const pair = (a: string, b: string, what: string, min: number) => {
+    const r = contrastRatio(a, b);
+    if (r !== null && r < min) add({ level: min >= 4.5 ? "fix" : "review", area: "Accessibility", message: `${what} are hard to read together (contrast ${r.toFixed(1)}:1, needs ${min}:1).`, fix: "Adjust the colours in the Brand kit.", panel: "theme" });
+  };
+  pair(c.text, c.background, "Text and background colours", 4.5);
+  pair(c.onAccent, c.accent, "Button text and accent colours", 4.5);
+  pair(c.muted, c.background, "Muted text and background colours", 3);
+  pair(c.onDark, c.dark, "Light text on the dark colour", 4.5);
+
+  // Titles used by more than one page.
+  const titles = new Map<string, Page[]>();
+  for (const p of pages) {
+    const t = pageSeo(p, pageName(p), settings).title.toLowerCase();
+    titles.set(t, [...(titles.get(t) ?? []), p]);
+  }
+  for (const [, same] of titles) {
+    if (same.length > 1) add({ level: "review", area: "Search", message: `${same.length} pages share the title “${pageSeo(same[0], pageName(same[0]), settings).title}”: ${same.map((p) => pageName(p)).join(", ")}.`, fix: "Give each page its own title (click an empty spot on its canvas).", pageId: same[1].id });
+  }
+
+  for (const p of pages) {
+    const name = pageName(p);
+    const at = { pageId: p.id };
+    const seo = pageSeo(p, name, settings);
+    const blocks = [...walk(p.root)];
+
+    if (!blocks.length) add({ level: "review", area: "Content", message: `“${name}” is empty.`, fix: "Add content or delete the page.", ...at });
+    if (p.access !== "public") add({ level: "review", area: "Launch", message: `“${name}” is set to ${p.access === "roles" ? "some roles" : "signed-in visitors"} only, but the exported site shows it to everyone.`, fix: "Leave out anything private, or keep the page in the builder only.", ...at });
+    if (seo.title.length > SEO_LIMITS.title) add({ level: "tip", area: "Search", message: `The title of “${name}” is ${seo.title.length} characters; search results cut it off after about ${SEO_LIMITS.title}.`, ...at });
+    if (seo.description.length > SEO_LIMITS.description) add({ level: "tip", area: "Search", message: `The description of “${name}” is ${seo.description.length} characters; search results show about ${SEO_LIMITS.description}.`, ...at });
+    if (seo.noindex && !settings.noindex) add({ level: "tip", area: "Search", message: `“${name}” is hidden from search engines.`, fix: "Fine for thank-you or private pages; turn it off otherwise.", ...at });
+
+    // Headings: one h1 per page, no skipped levels.
+    const levels = blocks.filter((b) => b.type === "heading").map((b) => ({ b, n: Number(str(b.props.level).slice(1)) || 2 }));
+    const h1s = levels.filter((h) => h.n === 1);
+    if (blocks.length && !h1s.length) add({ level: "review", area: "Accessibility", message: `“${name}” has no main heading (H1).`, fix: "Set the page's top heading to H1; search engines and screen readers use it.", ...at, blockId: levels[0]?.b.id });
+    if (h1s.length > 1) add({ level: "tip", area: "Accessibility", message: `“${name}” has ${h1s.length} H1 headings.`, fix: "Keep one H1 and make the others H2.", ...at, blockId: h1s[1].b.id });
+    for (let i = 1; i < levels.length; i++) {
+      if (levels[i].n > levels[i - 1].n + 1) {
+        add({ level: "tip", area: "Accessibility", message: `${label(levels[i].b)} on “${name}” jumps from H${levels[i - 1].n} to H${levels[i].n}.`, fix: `Use H${levels[i - 1].n + 1}, so the outline has no gaps.`, ...at, blockId: levels[i].b.id });
+        break;
+      }
+    }
+
+    for (const b of blocks) {
+      const here = { ...at, blockId: b.id };
+      const def = BLOCKS[b.type];
+      const starter = (key: string) => def && str(b.props[key]) && str(b.props[key]) === str(def.defaultProps[key]);
+      switch (b.type) {
+        case "heading":
+        case "text": {
+          const text = str(b.props.text);
+          if (!text) add({ level: "review", area: "Content", message: `An empty ${def?.label.toLowerCase() ?? b.type} on “${name}”.`, fix: "Write something or delete it.", ...here });
+          else if (starter("text") || /lorem ipsum/i.test(text)) add({ level: "fix", area: "Content", message: `${label(b)} on “${name}” still has placeholder text.`, fix: "Replace it with the real text.", ...here });
+          for (const href of textLinks(text)) {
+            const pr = linkProblem(href, routes);
+            if (pr === "missing") add({ level: "fix", area: "Links", message: `A link in ${label(b)} on “${name}” goes to ${href}, which isn't a page.`, fix: "Point it at an existing page.", ...here });
+            if (pr === "insecure") add({ level: "tip", area: "Links", message: `A link in ${label(b)} on “${name}” uses http://.`, fix: "Use https:// if the site supports it.", ...here });
+          }
+          break;
+        }
+        case "button": {
+          if (!str(b.props.label)) add({ level: "fix", area: "Accessibility", message: `A button on “${name}” has no label.`, fix: "Give it a label that says what it does.", ...here });
+          else if (starter("label")) add({ level: "fix", area: "Content", message: `A button on “${name}” still says “${str(b.props.label)}”.`, fix: "Give it a label that says what it does.", ...here });
+          const action = clickAction(b);
+          if (action.kind === "link") {
+            const pr = linkProblem(str(b.props.href), routes);
+            if (pr === "empty") add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” doesn't go anywhere.`, fix: "Set its link, or choose “Stay on this page” in its actions.", ...here });
+            if (pr === "missing") add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” goes to ${str(b.props.href)}, which isn't a page.`, fix: "Point it at an existing page.", ...here });
+            if (pr === "insecure") add({ level: "tip", area: "Links", message: `${label(b)} on “${name}” links with http://.`, fix: "Use https:// if the site supports it.", ...here });
+          }
+          if (action.kind === "navigate" && !pages.some((x) => x.id === action.page)) add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” goes to a page that no longer exists.`, fix: "Choose another page in its actions.", ...here });
+          break;
+        }
+        case "image":
+          if (!str(b.props.src)) add({ level: "review", area: "Content", message: `An image on “${name}” has no picture.`, fix: "Choose a picture or delete the block.", ...here });
+          else if (!str(b.props.alt)) add({ level: "review", area: "Accessibility", message: `An image on “${name}” has no alt text.`, fix: "Describe the picture in a few words for screen readers and search.", ...here });
+          break;
+        case "carousel": {
+          const missing = slides(b).filter((s) => s.src && !s.alt).length;
+          if (missing) add({ level: "review", area: "Accessibility", message: `${missing} ${missing === 1 ? "slide" : "slides"} in a carousel on “${name}” ${missing === 1 ? "has" : "have"} no alt text.`, fix: "Describe each picture for screen readers.", ...here });
+          break;
+        }
+        case "video":
+          if (!str(b.props.src)) add({ level: "review", area: "Content", message: `A video on “${name}” has nothing to play.`, fix: "Choose a video or delete the block.", ...here });
+          break;
+        case "embed": {
+          const e = embedOf(b);
+          if (!e) add({ level: "review", area: "Content", message: `An embed on “${name}” shows nothing${b.props.mode !== "html" && str(b.props.url) ? " (its link needs https://)" : ""}.`, fix: "Paste a link or code, or delete the block.", ...here });
+          else if (!str(b.props.title)) add({ level: "tip", area: "Accessibility", message: `An embed on “${name}” has no description.`, fix: "Say what it shows (“Map of our office”) for screen readers.", ...here });
+          if (e?.kind === "html" && /\bsrc\s*=\s*["']http:\/\//i.test(e.html)) add({ level: "review", area: "Links", message: `Code in an embed on “${name}” loads a file over http://, which browsers block on https sites.`, fix: "Change it to https://.", ...here });
+          break;
+        }
+        case "form": {
+          const unlabeled = formFields(b).filter((f) => !str(f.label)).length;
+          if (unlabeled) add({ level: "review", area: "Accessibility", message: `${unlabeled} ${unlabeled === 1 ? "field" : "fields"} in a form on “${name}” ${unlabeled === 1 ? "has" : "have"} no label.`, fix: "Label every field.", ...here });
+          break;
+        }
+      }
+    }
+  }
+  // Cookie consent: a way back to the choice, and tracking code that would skip the banner.
+  const all = pages.flatMap((p) => [...walk(p.root)].map((b) => ({ p, b })));
+  const reopen = all.some(({ b }) => str(b.props.href) === CONSENT_SETTINGS_HREF || str(b.props.text).includes(`(${CONSENT_SETTINGS_HREF})`));
+  if (project.consent.enabled && !reopen) add({ level: "review", area: "Launch", message: "Visitors can't change their cookie choice later.", fix: `Add a link to ${CONSENT_SETTINGS_HREF} in the footer (a button or [Cookie settings](${CONSENT_SETTINGS_HREF}) in text).` });
+  for (const { p, b } of all) {
+    if (b.type === "embed" && b.props.mode === "html" && /gtag\(|googletagmanager|fbq\(|connect\.facebook\.net|hotjar|clarity\.ms/i.test(str(b.props.code))) {
+      add({ level: "fix", area: "Launch", message: `An embed on “${pageName(p)}” has tracking code, which runs before visitors agree to cookies.`, fix: "Move it to Settings › Cookie consent › Scripts that need consent.", pageId: p.id, blockId: b.id });
+    }
+  }
+
+  const order: IssueLevel[] = ["fix", "review", "tip"];
+  return out.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
+}
+
+/** Export warnings that the check already explains better, by their start. */
+const COVERED = [" links to ", "goes to a page that no longer exists"];
+/** Compiler warnings as issues (missing uploads, unknown variables, rows on non-detail pages). */
+export function exportIssues(warnings: string[]): Issue[] {
+  return warnings
+    .filter((w) => !COVERED.some((c) => w.includes(c)))
+    .map((w) => ({ level: w.startsWith("The site reads your database") ? ("tip" as const) : ("review" as const), area: "Launch" as const, message: w }));
+}

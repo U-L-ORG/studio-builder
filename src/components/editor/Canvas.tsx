@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { googleFontsHref, themeVars } from "@/lib/theme";
 import { useEditor } from "@/store/editor";
-import { useProject } from "@/store/project";
+import { useProject, useSite } from "@/store/project";
+import { TemplateDialog } from "./Templates";
+import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
+import { ConsentPreview } from "./Consent";
 import { colsOf, pageBands, type Frame } from "@/lib/cells";
 import { pageGridStyle, sectionGrid } from "@/lib/styles";
 import { useCloud } from "@/components/cloud/context";
@@ -27,6 +31,9 @@ const SIDE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile:
 /** Page frame at the device's real width, zoomed down to fit the canvas area. */
 export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const root = useEditor((s) => s.page.root);
+  const sharedStyles = useSite((p) => p.styles);
+  // Blocks linked to a saved style are drawn with it (see shared-styles.ts).
+  const shown = useMemo(() => resolveStyles(root, sharedStyles), [root, sharedStyles]);
   const bp = useEditor((s) => s.breakpoint);
   const preview = useEditor((s) => s.preview);
   const select = useEditor((s) => s.select);
@@ -60,7 +67,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
     return () => ro.disconnect();
   }, [width, onZoom, chosen, preview]);
 
-  const fontsHref = useMemo(() => googleFontsHref([theme.headingFont, theme.bodyFont, ...fontsInTree(root)]), [theme.headingFont, theme.bodyFont, root]);
+  const fontsHref = useMemo(() => googleFontsHref([theme.headingFont, theme.bodyFont, ...fontsInTree(shown)]), [theme.headingFont, theme.bodyFont, shown]);
 
   // Preview plays the page's animations as the site does. Before paint, so nothing flashes first.
   useLayoutEffect(() => {
@@ -191,8 +198,9 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         >
           <RowNotice editable={!preview} />
           {preview
-            ? root.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={root} />)
-            : withGaps(root, bp, showFiller)}
+            ? shown.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={shown} />)
+            : withGaps(shown, bp, showFiller)}
+          {preview && <ConsentPreview />}
           {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}
@@ -274,8 +282,29 @@ function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly:
       <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--panel)" }}>
         <strong style={{ fontSize: 22, color: "var(--ink)" }}>This page is empty</strong>
         <span style={{ fontSize: 16, color: "var(--muted)" }}>{hint}</span>
+        {!preview && !readOnly && <TemplateButton />}
       </div>
     </div>
+  );
+}
+
+/** Opens the template picker; works over the squares, which ignore the pointer around it. */
+function TemplateButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="sb-btn sb-btn--primary sb-empty-template" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        Start from a template
+      </button>
+      {open &&
+        createPortal(
+          // Outside the zoomed canvas, and its clicks don't reach the canvas (selection, marquee).
+          <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <TemplateDialog onClose={() => setOpen(false)} />
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 

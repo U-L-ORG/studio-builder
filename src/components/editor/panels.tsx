@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { deleteAsset, formatBytes, uploadAsset, useAssets, useMediaSrc, type AssetMeta } from "@/lib/assets";
 import { makeBlock } from "@/lib/blocks";
-import { FONTS, THEME_COLOR_LABELS, contrastRatio, type ThemeColorKey } from "@/lib/theme";
+import { describeChange } from "@/lib/changes";
+import { BRAND_PALETTES, FONTS, FONT_PAIRS, THEME_COLOR_LABELS, contrastRatio, fontStack, googleFontsHref, type ThemeColorKey } from "@/lib/theme";
 import { useProject } from "@/store/project";
 import { useEditor } from "@/store/editor";
 import { useVersions, type Version } from "@/store/versions";
 import { useCloud } from "@/components/cloud/context";
 import { flatten } from "@/lib/tree";
-import { NumberField } from "./controls";
+import { MediaField, NumberField } from "./controls";
 import { Icon } from "./icons";
 import { addBelowSelection } from "./Library";
 
@@ -131,7 +132,7 @@ function AssetTile({ asset: a }: { asset: AssetMeta }) {
 /** Site-wide fonts, colours, base size and corners. Every block reads these. */
 export function ThemePanel() {
   const theme = useProject((s) => s.project.theme);
-  const { setThemeColor, updateTheme, addSwatch, updateSwatch, removeSwatch } = useProject.getState();
+  const { setThemeColor, setThemeColors, updateTheme, addSwatch, updateSwatch, removeSwatch } = useProject.getState();
   const pairs: [ThemeColorKey, ThemeColorKey, string][] = [
     ["text", "background", "Text on page"],
     ["onAccent", "accent", "Button text"],
@@ -141,9 +142,66 @@ export function ThemePanel() {
   return (
     <div className="sb-panel">
       <div className="sb-panel-head">
-        <h2 className="sb-panel-title">Theme</h2>
+        <h2 className="sb-panel-title">Brand kit</h2>
       </div>
       <div className="sb-panel-body sb-stack" style={{ gap: 22 }}>
+        <p className="sb-hint" style={{ margin: 0 }}>Set the client&apos;s logo, colours and fonts once. Every block, and the exported site, follows them.</p>
+        <section className="sb-section">
+          <h3 className="sb-section-title">Logo</h3>
+          <label className="sb-field">
+            <span>Brand name</span>
+            <input
+              key={theme.brandName}
+              className="sb-input"
+              defaultValue={theme.brandName}
+              placeholder="Shown when there is no logo image"
+              onBlur={(e) => e.target.value.trim() !== theme.brandName && updateTheme({ brandName: e.target.value.trim() })}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+          </label>
+          <MediaField label="Logo" accept="image" value={theme.logo} onChange={(v) => updateTheme({ logo: v })} />
+          <MediaField label="Logo for dark backgrounds (optional)" accept="image" value={theme.logoDark} onChange={(v) => updateTheme({ logoDark: v })} />
+          <p className="sb-hint">Add a Logo block from Elements to show it. Navigation and footer sections already use it.</p>
+        </section>
+
+        <section className="sb-section">
+          <h3 className="sb-section-title">Colour sets</h3>
+          <div className="sb-brand-palettes">
+            {BRAND_PALETTES.map((p) => {
+              const on = (Object.keys(p.colors) as ThemeColorKey[]).every((k) => p.colors[k].toLowerCase() === theme.colors[k]?.toLowerCase());
+              return (
+                <button key={p.name} type="button" className="sb-brand-palette" aria-pressed={on} title={p.name} onClick={() => setThemeColors(p.colors)}>
+                  <span className="sb-brand-palette-chips" style={{ background: p.colors.background }}>
+                    {(["accent", "text", "surface", "dark"] as const).map((k) => (
+                      <i key={k} style={{ background: p.colors[k] }} />
+                    ))}
+                  </span>
+                  <span>{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="sb-section">
+          <h3 className="sb-section-title">Font pairs</h3>
+          {googleFontsHref(FONT_PAIRS.flatMap((f) => [f.heading, f.body])) && <link rel="stylesheet" href={googleFontsHref(FONT_PAIRS.flatMap((f) => [f.heading, f.body]))!} />}
+          <div className="sb-brand-fonts">
+            {FONT_PAIRS.map((f) => (
+              <button
+                key={f.heading + f.body}
+                type="button"
+                className="sb-brand-font"
+                aria-pressed={theme.headingFont === f.heading && theme.bodyFont === f.body}
+                onClick={() => updateTheme({ headingFont: f.heading, bodyFont: f.body })}
+              >
+                <b style={{ fontFamily: fontStack(f.heading, "Inter") }}>{f.heading}</b>
+                <span style={{ fontFamily: fontStack(f.body, "Inter") }}>with {f.body}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="sb-section">
           <h3 className="sb-section-title">Fonts</h3>
           {(["headingFont", "bodyFont"] as const).map((k) => (
@@ -245,6 +303,48 @@ const when = (at: number) => {
   return today ? `Today ${time}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
 };
 
+/**
+ * Every undo step of this page since it was opened, newest first, each described in a few words.
+ * Click a row to jump straight back (or forward again) to that point; the steps in between stay redoable.
+ */
+function RecentChanges() {
+  const past = useEditor((s) => s.past);
+  const future = useEditor((s) => s.future);
+  const root = useEditor((s) => s.page.root);
+  const jump = useEditor((s) => s.jump);
+  const rows = useMemo(() => {
+    const all = [...past, root, ...future];
+    // Row i is the change that produced state i (state 0 is how the page was when it opened).
+    return all.slice(1).map((after, i) => ({ state: i + 1, text: describeChange(all[i], after) }));
+  }, [past, root, future]);
+  const now = past.length;
+  if (!rows.length) return <p className="sb-hint">Changes you make to this page appear here. Click one to go back to that point.</p>;
+  return (
+    <section className="sb-section" style={{ gap: 6 }}>
+      <h3 className="sb-section-title">Recent changes</h3>
+      <ol className="sb-changes">
+        {[...rows].reverse().map((r) => (
+          <li key={r.state}>
+            <button type="button" className="sb-change" data-undone={r.state > now || undefined} aria-current={r.state === now ? "step" : undefined} onClick={() => jump(r.state - now)}>
+              <span className="sb-change-dot" aria-hidden="true" />
+              <span className="sb-change-text">{r.text}</span>
+              {r.state === now && <span className="sb-change-tag">Now</span>}
+              {r.state > now && <span className="sb-change-tag">Undone</span>}
+            </button>
+          </li>
+        ))}
+        <li>
+          <button type="button" className="sb-change" aria-current={now === 0 ? "step" : undefined} onClick={() => jump(-now)}>
+            <span className="sb-change-dot" aria-hidden="true" />
+            <span className="sb-change-text">Opened the page</span>
+            {now === 0 && <span className="sb-change-tag">Now</span>}
+          </button>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
 /** Version history: save named versions, see autosaved ones, restore any of them. */
 export function HistoryPanel() {
   const cloud = useCloud();
@@ -297,6 +397,10 @@ export function HistoryPanel() {
         )}
       </div>
       <div className="sb-panel-body">
+        <RecentChanges />
+        <h3 className="sb-section-title" style={{ margin: "18px 0 8px" }}>
+          Saved versions
+        </h3>
         {versions.length === 0 ? (
           <p className="sb-hint">No versions yet. While you work, a version is saved automatically every few minutes; name one above to keep it.</p>
         ) : (

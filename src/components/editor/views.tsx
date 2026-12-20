@@ -7,6 +7,8 @@ import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { MediaField } from "./controls";
 import { Icon } from "./icons";
+import { SiteSeoSettings } from "./SeoSettings";
+import { ConsentSettings } from "./Consent";
 
 /** CMS: collections, their fields and items. Collection list blocks read from here. */
 export function CmsView() {
@@ -343,6 +345,12 @@ export function SettingsView() {
             {text("siteTitle", "Site title", "Used in the browser tab and search results.")}
             {text("description", "Description", `${settings.description.length}/160 characters recommended.`, true)}
             <MediaField label="Favicon" accept="image" value={settings.favicon} onChange={(v) => updateSettings({ favicon: v })} />
+            <SiteSeoSettings />
+            <p className="sb-hint">Each page can set its own title, description and share image: open the page and click an empty spot on the canvas.</p>
+          </section>
+          <section className="sb-section">
+            <h3 className="sb-section-title">Cookie consent</h3>
+            <ConsentSettings />
           </section>
           <section className="sb-section">
             <h3 className="sb-section-title">Slug preview</h3>

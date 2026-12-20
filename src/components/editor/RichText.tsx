@@ -7,15 +7,35 @@ import { usePages } from "@/store/pages";
 import { pageName } from "@/lib/pages";
 import { Icon } from "./icons";
 import { VarText } from "./SiteRuntime";
-import { hasVars } from "@/lib/data/app";
+import { hasVars, splitVars } from "@/lib/data/app";
+import { fxDelay, fxPieces, type TextFx } from "@/lib/motion/textfx";
 
-/** Formatted text of a Heading or Text block, as visitors see it. */
-export function RichText({ text }: { text: string }) {
+/**
+ * Formatted text of a Heading or Text block, as visitors see it. With a text effect, the words or letters
+ * are cut into spans with growing delays (the CSS in lib/motion/textfx.ts plays them).
+ */
+export function RichText({ text, fx }: { text: string; fx?: TextFx | null }) {
+  let n = 0;
+  const unit = (t: React.ReactNode, key: string) => (
+    <span key={key} className="fx-u" style={{ animationDelay: `${fxDelay(fx!, n++)}ms` }}>
+      {t}
+    </span>
+  );
+  const body = (t: string, key: number): React.ReactNode => {
+    // {{name}} shows a site variable's value.
+    if (!fx) return hasVars(t) ? <VarText text={t} /> : t;
+    return splitVars(t).map((p, i) =>
+      i % 2
+        ? unit(<VarText text={`{{${p}}}`} />, `${key}v${i}`)
+        : fxPieces(p, fx.kind).map((w, j) =>
+            typeof w === "string" ? w : fx.kind === "words" ? unit(w[0], `${key}-${i}-${j}`) : <span key={`${key}-${i}-${j}`} className="fx-w">{w.map((ch, k) => unit(ch, `${key}-${i}-${j}-${k}`))}</span>,
+          ),
+    );
+  };
   return (
     <>
       {parseRich(text).map((r, i) => {
-        // {{name}} shows a site variable's value.
-        let el: React.ReactNode = hasVars(r.t) ? <VarText text={r.t} /> : r.t;
+        let el: React.ReactNode = body(r.t, i);
         if (r.i) el = <em>{el}</em>;
         if (r.b) el = <strong>{el}</strong>;
         return r.href ? (
@@ -58,6 +78,19 @@ export function EditableRich({ as: Tag, text, style, locked, bold, onSave }: { a
     return () => cancelAnimationFrame(raf);
   }, [editing]);
 
+  // If the editor is taken away mid-edit (the block re-renders, the page changes), keep what was typed.
+  const draft = useRef<string | null>(null);
+  const saveRef = useRef(onSave);
+  saveRef.current = onSave;
+  const textRef = useRef(text);
+  textRef.current = text;
+  useEffect(
+    () => () => {
+      if (draft.current !== null && draft.current !== textRef.current) saveRef.current(draft.current);
+    },
+    [],
+  );
+
   if (!editing)
     return (
       <Tag
@@ -78,7 +111,8 @@ export function EditableRich({ as: Tag, text, style, locked, bold, onSave }: { a
     );
 
   const finish = (save: boolean) => {
-    const next = el.current ? readRich(el.current) : text;
+    const next = el.current ? readRich(el.current) : (draft.current ?? text);
+    draft.current = null;
     setEditing(false);
     if (save && next !== text) onSave(next);
   };
@@ -99,6 +133,9 @@ export function EditableRich({ as: Tag, text, style, locked, bold, onSave }: { a
         style={style}
         dangerouslySetInnerHTML={{ __html: richHtml(text) }}
         onBlur={onBlur}
+        onInput={() => {
+          if (el.current) draft.current = readRich(el.current);
+        }}
         onPaste={(e) => {
           // Only the words: pasted styles would not survive saving anyway.
           e.preventDefault();

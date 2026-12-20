@@ -29,6 +29,7 @@ import { Inspector } from "./Inspector";
 import { Layers } from "./Layers";
 import { Library } from "./Library";
 import { AssetsPanel, HistoryPanel, ThemePanel } from "./panels";
+import { SiteCheckPanel } from "./SiteCheck";
 import { CommandPalette } from "./CommandPalette";
 import { DataPanel } from "./DataPanel";
 import { MotionPanel, applyMotion } from "./MotionPanel";
@@ -69,10 +70,11 @@ const PANELS: (PanelDef & { mode?: Mode })[] = [
   { id: "pages", label: "Pages", icon: "page", place: "tab" },
   { id: "layers", label: "Layers", icon: "layers", place: "tab" },
   { id: "assets", label: "Assets", icon: "assets", place: "tab" },
-  { id: "theme", label: "Theme", icon: "theme", place: "left" },
+  { id: "theme", label: "Brand kit", icon: "theme", place: "left" },
   { id: "cms", label: "CMS", icon: "cms", place: "left" },
   { id: "comments", label: "Comments", icon: "comment", place: "right" },
   { id: "history", label: "History", icon: "history", place: "right" },
+  { id: "check", label: "Site check", icon: "check", place: "right" },
   { id: "settings", label: "Settings", icon: "settings", place: "right" },
 ];
 
@@ -384,6 +386,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
               {panel === "assets" && <AssetsPanel />}
               {panel === "theme" && <ThemePanel />}
               {panel === "history" && <HistoryPanel />}
+              {panel === "check" && <SiteCheckPanel />}
               {panel === "comments" && <CommentsPanel />}
               </div>
             </aside>

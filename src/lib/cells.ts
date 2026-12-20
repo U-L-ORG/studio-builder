@@ -57,6 +57,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   carousel: { w: 12, h: 6 },
   popup: { w: 3, h: 1 },
   chart: { w: 9, h: 5 },
+  embed: { w: 9, h: 6 },
   divider: { w: 18, h: 1 },
 };
 
@@ -103,13 +104,13 @@ export function frameFor(section: Block | null | undefined, bp: Breakpoint): Fra
 }
 
 /** Blocks that take the full width of a phone (text and media read best that way). */
-const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart"]);
+const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart", "embed"]);
 
 /** Size of a block on mobile's 6 squares, from its desktop size. Rows still grow to fit content. */
 export function mobileSize(b: Block, desk: Cell): { w: number; h: number } {
   const w = FULL_ON_MOBILE.has(b.type) ? MOBILE_COLS : Math.max(2, Math.min(MOBILE_COLS, Math.ceil(desk.w / 3)));
   // Media keeps its shape; everything else keeps its rows (and grows if its content needs more).
-  const h = ["image", "video", "carousel", "chart"].includes(b.type) ? Math.max(1, Math.round((w * desk.h) / desk.w)) : desk.h;
+  const h = ["image", "video", "carousel", "chart", "embed"].includes(b.type) ? Math.max(1, Math.round((w * desk.h) / desk.w)) : desk.h;
   return { w, h: Math.max(1, Math.min(150, h)) };
 }
 

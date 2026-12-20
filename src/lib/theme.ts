@@ -15,6 +15,11 @@ export type SiteTheme = {
   bodyFont: string;
   baseSize: number;
   radius: number;
+  /** Brand kit: the name shown by Logo blocks when there is no logo image. */
+  brandName: string;
+  /** Logo image ("asset:<id>" or a URL), and an optional version for dark backgrounds. */
+  logo: string;
+  logoDark: string;
 };
 
 export const THEME_COLOR_LABELS: Record<ThemeColorKey, string> = {
@@ -44,7 +49,30 @@ export const DEFAULT_THEME: SiteTheme = {
   bodyFont: "Inter",
   baseSize: 16,
   radius: 10,
+  brandName: "",
+  logo: "",
+  logoDark: "",
 };
+
+/** Ready-made colour sets for the brand kit. Picking one sets every theme colour at once. */
+export const BRAND_PALETTES: { name: string; colors: Record<ThemeColorKey, string> }[] = [
+  { name: "Classic blue", colors: { ...DEFAULT_THEME.colors } },
+  { name: "Terracotta", colors: { background: "#fbf7f1", surface: "#f1e8dc", text: "#2a1d14", muted: "#6e5a4a", accent: "#b4532a", onAccent: "#ffffff", dark: "#1f1611", onDark: "#f6efe6" } },
+  { name: "Monochrome", colors: { background: "#ffffff", surface: "#f3f3f1", text: "#111111", muted: "#6b6b6b", accent: "#111111", onAccent: "#ffffff", dark: "#111111", onDark: "#ffffff" } },
+  { name: "Midnight violet", colors: { background: "#0f1115", surface: "#1a1d25", text: "#f3f4f6", muted: "#a1a7b3", accent: "#7c5cff", onAccent: "#ffffff", dark: "#06070a", onDark: "#ffffff" } },
+  { name: "Forest", colors: { background: "#f6f7f2", surface: "#e7ebdf", text: "#1b261d", muted: "#55635a", accent: "#2f6b47", onAccent: "#ffffff", dark: "#15201a", onDark: "#f1f4ee" } },
+  { name: "Sunset", colors: { background: "#fff8f3", surface: "#ffe9dc", text: "#2b1a1f", muted: "#6f5a5f", accent: "#e04f3a", onAccent: "#ffffff", dark: "#2b1a1f", onDark: "#fff3ec" } },
+];
+
+/** Heading and body fonts that go well together. */
+export const FONT_PAIRS: { heading: string; body: string }[] = [
+  { heading: "Inter", body: "Inter" },
+  { heading: "Playfair Display", body: "DM Sans" },
+  { heading: "Space Grotesk", body: "Inter" },
+  { heading: "Sora", body: "Inter" },
+  { heading: "Fraunces", body: "Work Sans" },
+  { heading: "DM Serif Display", body: "Manrope" },
+];
 
 /** Google Fonts offered in the pickers. "System" uses the visitor's own UI font. */
 export const FONTS: { name: string; kind: "Sans" | "Serif" | "Display" | "Mono" }[] = [

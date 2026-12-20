@@ -1,5 +1,6 @@
 "use client";
 
+import { StockPicker } from "./StockPicker";
 import { useRef, useState } from "react";
 import { formatBytes, isAssetRef, uploadAsset, useAssets, useMediaSrc } from "@/lib/assets";
 import { FONTS, THEME_COLOR_LABELS, colorValue, type ThemeColorKey } from "@/lib/theme";
@@ -223,6 +224,7 @@ export function MediaField({ label, accept, value, onChange, disabled }: { label
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showLib, setShowLib] = useState(false);
+  const [showStock, setShowStock] = useState(false);
   const mine = (assets ?? []).filter((a) => a.type.startsWith(`${accept}/`));
   const current = isAssetRef(v) ? assets?.find((a) => `asset:${a.id}` === v) : undefined;
 
@@ -271,7 +273,10 @@ export function MediaField({ label, accept, value, onChange, disabled }: { label
         <button className="sb-btn sb-btn--sm" disabled={disabled || busy} onClick={() => file.current?.click()}>
           <Icon name="upload" size={14} /> {busy ? "Uploading…" : "Upload"}
         </button>
-        <button className="sb-btn sb-btn--sm" disabled={disabled || !mine.length} aria-expanded={showLib} onClick={() => setShowLib(!showLib)}>
+        <button className="sb-btn sb-btn--sm" disabled={disabled} aria-expanded={showStock} onClick={() => (setShowStock(!showStock), setShowLib(false))} title={`Free stock ${accept === "video" ? "videos" : "photos"}`}>
+          Stock
+        </button>
+        <button className="sb-btn sb-btn--sm" disabled={disabled || !mine.length} aria-expanded={showLib} onClick={() => (setShowLib(!showLib), setShowStock(false))}>
           Library{mine.length ? ` (${mine.length})` : ""}
         </button>
         {v && (
@@ -281,6 +286,15 @@ export function MediaField({ label, accept, value, onChange, disabled }: { label
         )}
       </div>
       <input ref={file} type="file" accept={`${accept}/*`} hidden onChange={(e) => upload(e.target.files?.[0])} />
+      {showStock && !disabled && (
+        <StockPicker
+          kind={accept}
+          onPick={(ref) => {
+            onChange(ref);
+            setShowStock(false);
+          }}
+        />
+      )}
       {showLib && (
         <div className="sb-media-lib">
           {mine.map((a) => (
