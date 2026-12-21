@@ -8,6 +8,7 @@ import { googleFontsHref, themeVars } from "@/lib/theme";
 import { useEditor } from "@/store/editor";
 import { useProject, useSite } from "@/store/project";
 import { TemplateDialog } from "./Templates";
+import { ImportDialog } from "./ImportSite";
 import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
 import { ConsentPreview } from "./Consent";
@@ -282,7 +283,12 @@ function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly:
       <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--panel)" }}>
         <strong style={{ fontSize: 22, color: "var(--ink)" }}>This page is empty</strong>
         <span style={{ fontSize: 16, color: "var(--muted)" }}>{hint}</span>
-        {!preview && !readOnly && <TemplateButton />}
+        {!preview && !readOnly && (
+          <span style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+            <TemplateButton />
+            <ImportButton />
+          </span>
+        )}
       </div>
     </div>
   );
@@ -301,6 +307,25 @@ function TemplateButton() {
           // Outside the zoomed canvas, and its clicks don't reach the canvas (selection, marquee).
           <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
             <TemplateDialog onClose={() => setOpen(false)} />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** Opens the website import, like the template button. */
+function ImportButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="sb-btn sb-empty-template" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        Import a website
+      </button>
+      {open &&
+        createPortal(
+          <div onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <ImportDialog onClose={() => setOpen(false)} />
           </div>,
           document.body,
         )}

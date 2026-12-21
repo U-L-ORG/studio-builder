@@ -1,5 +1,6 @@
 import type { Page } from "./schema";
 import type { ProjectSettings } from "./project";
+import { isLocked } from "./access";
 
 /** Lengths search engines show before cutting text off. */
 export const SEO_LIMITS = { title: 60, description: 160 } as const;
@@ -68,5 +69,5 @@ export function siteOrigin(raw: unknown): string | null {
 
 /** A page can be listed in the sitemap: a fixed address that search engines may index. */
 export function inSitemap(page: Pick<Page, "route" | "root">, settings: ProjectSettings): boolean {
-  return !page.route.includes(":") && !pageSeo(page, "", settings).noindex;
+  return !page.route.includes(":") && !isLocked(page) && !pageSeo(page, "", settings).noindex;
 }

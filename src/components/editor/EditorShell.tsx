@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ImportFromLink } from "./ImportSite";
 import {
   DndContext,
   DragOverlay,
@@ -317,7 +318,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     }
     if (t.apart && t.cell) s.placeApart(data.kind === "new" ? (built.current ?? data.build()) : data.id, t.apart, t.cell);
     else if (data.kind === "new") s.insert(built.current ?? data.build(), t.parentId, t.index, t.cell, t.offset);
-    else s.move(data.id, t.parentId, t.index, t.cell, t.offset);
+    else s.move(data.id, t.parentId, t.index, t.cell, t.offset, t.layer);
     info.current = null;
     built.current = null;
   };
@@ -341,6 +342,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     >
       <div className="sb-app" data-preview={preview || undefined}>
         <TopBar panels={panels} panel={panel} />
+        {editable && <ImportFromLink />}
         {notice && (
           <div className="sb-banner" role="alert">
             <span>{notice}</span>
@@ -468,6 +470,9 @@ function useKeyboardShortcuts() {
       if (mod && k === "z") return run(e.shiftKey ? s.redo : s.undo);
       if (mod && k === "y") return run(s.redo);
       if (mod && k === "d") return run(s.duplicateSelected);
+      // Like Photoshop: Ctrl+] / Ctrl+[ move the selected block up or down a layer, with Shift to the top or bottom.
+      if (mod && e.code === "BracketRight") return run(() => s.layerSelected(e.shiftKey ? "top" : "up"));
+      if (mod && e.code === "BracketLeft") return run(() => s.layerSelected(e.shiftKey ? "bottom" : "down"));
       if (mod && k === "c") return s.selection.length ? run(s.copySelected) : undefined;
       if (mod && k === "v") return run(s.paste);
       if (mod && k === "a") return run(s.selectAll);

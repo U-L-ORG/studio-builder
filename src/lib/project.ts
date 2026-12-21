@@ -36,6 +36,8 @@ export type ProjectSettings = {
   siteUrl: string;
   /** Ask search engines not to list any page (for a site that isn't ready). */
   noindex: boolean;
+  /** Pages the last starter template filled, so the next template replaces them instead of mixing in. */
+  templatePages?: string[];
 };
 
 /** A block kept for reuse: a preset (a starting point, copies are independent) or a reusable block (copies stay linked). */
@@ -127,6 +129,7 @@ export const ProjectSchema = z.object({
     shareImage: z.string().default(""),
     siteUrl: z.string().default(""),
     noindex: z.boolean().default(false),
+    templatePages: z.array(z.string()).optional(),
   }),
   theme: ThemeSchema,
   collections: z.array(

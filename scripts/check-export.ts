@@ -122,7 +122,10 @@ const home: Page = {
 };
 const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: { ...root([mk("video", { src: "/clip.mp4" })]), props: { transition: "up", transitionMs: 600, seoTitle: "A case study", seoDescription: "How we did it.", shareImage: "https://example.com/case.png", noindex: true } } };
 
-const { files, warnings } = compileSite({ pages: [home, nested], project, assetPath: () => null });
+// A password-protected page: adds the middleware, the password page and its route handler.
+const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password" } } };
+
+const { files, warnings } = compileSite({ pages: [home, nested, members], project, assetPath: () => null });
 
 const out = join(process.cwd(), ".export-check");
 rmSync(out, { recursive: true, force: true });

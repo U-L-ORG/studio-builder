@@ -70,6 +70,8 @@ export function ProjectsHome() {
   const [ask, setAsk] = useState<Ask | null>(null);
   /** The starter template picked in the New project dialog (null: blank). */
   const [template, setTemplate] = useState<string | null>(null);
+  /** A live website to import into the new project instead ("" for none). */
+  const [importUrl, setImportUrl] = useState("");
 
   const load = useCallback(
     () =>
@@ -375,13 +377,23 @@ export function ProjectsHome() {
           action="Create"
           onClose={close}
           onSubmit={async (name) => {
-            router.push(`/p/${await createProject(name, home?.ready ? ws?.id : undefined, folder?.id, template)}`);
+            const url = importUrl.trim();
+            const id = await createProject(name, home?.ready ? ws?.id : undefined, folder?.id, url ? null : template);
+            // The editor starts the import as it opens.
+            router.push(`/p/${id}${url ? `?import=${encodeURIComponent(url)}` : ""}`);
           }}
         >
-          <div className="sb-field sb-tpl-dialog">
-            <span>Start from</span>
-            <TemplateGallery blank picked={template} onPick={setTemplate} />
-          </div>
+          <label className="sb-field">
+            <span>Import from a live website</span>
+            <input type="text" inputMode="url" placeholder="clientsite.com (optional)" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} />
+            <small className="sb-hint">Copies every page of the site, with its text, pictures, colours and fonts. Only for sites your client owns or lets you use.</small>
+          </label>
+          {!importUrl.trim() && (
+            <div className="sb-field sb-tpl-dialog">
+              <span>Or start from</span>
+              <TemplateGallery blank picked={template} onPick={setTemplate} />
+            </div>
+          )}
         </AskDialog>
       )}
       {ask?.kind === "folder" && ws && (

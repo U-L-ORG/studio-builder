@@ -1,6 +1,6 @@
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
 import { gridCols, isContainer, usesCells } from "@/lib/blocks";
-import { CELL_COLS, clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, layoutCells, overlaps, sectionFrame, sectionRows, type Apart, type Frame } from "@/lib/cells";
+import { CELL_COLS, clampCell, colsOf, fitCols, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, stackOrder, type Apart, type Frame } from "@/lib/cells";
 import { findBlock, findParent, isAncestor, spanAt } from "@/lib/tree";
 
 /** Where a drop lands, plus the line (or box) to draw, in viewport coordinates. */
@@ -14,6 +14,8 @@ export type DropTarget = {
   indicator: { x: number; y: number; w: number; h: number; box?: boolean; squares?: Rect[] };
   /** Set when the block becomes a section of its own beside others (`cell` is then in page columns). */
   apart?: Apart;
+  /** Layers panel, in a section: the block's spot in its layers, top first (counted without the block). */
+  layer?: number;
   /** Sections that slide down (or up) to show where a dragged section will go, in screen px. */
   shifts?: Record<string, number>;
 };
@@ -53,7 +55,7 @@ export type DragInfo = {
 
 /**
  * A drop for a dragged group: every selected block moves by the same squares as the one under the
- * pointer, with a box for each. Null when one of them would leave the section or land on a block.
+ * pointer, with a box for each. Null when one of them would leave the section.
  */
 export function groupTarget(t: DropTarget, info: DragInfo, root: Block, bp: Breakpoint): DropTarget | null {
   const g = info.group;
@@ -65,10 +67,8 @@ export function groupTarget(t: DropTarget, info: DragInfo, root: Block, bp: Brea
   const dx = t.cell.col - g.origin.col;
   const dy = t.cell.row - g.origin.row;
   const f = frameFor(section, bp);
-  const moving = new Set([info.movingId, ...g.members.map((m) => m.id)]);
-  const others = [...layoutCells(section, bp)].filter(([id]) => !moving.has(id)).map(([, c]) => c);
   const cells = [t.cell, ...g.members.map((m) => ({ ...m.cell, col: m.cell.col + dx, row: m.cell.row + dy }))];
-  if (cells.some((c) => c.col < f.col || c.col + c.w > f.col + f.w || c.row < 1 || others.some((o) => overlaps(o, c)))) return null;
+  if (cells.some((c) => c.col < f.col || c.col + c.w > f.col + f.w || c.row < 1)) return null;
   return { ...t, indicator: { ...t.indicator, squares: cells.flatMap((c) => squaresOf(edges, c)) } };
 }
 
@@ -285,9 +285,8 @@ function cellTarget(section: Block, px: number, py: number, bp: Breakpoint, info
   // Top-left square under the dragged block's top-left corner (a few px in, so it snaps to the nearest).
   const frame = frameFor(section, bp);
   const want = clampCell({ col: edges.colAt(px - info.grab.x + 6), row: edges.rowAt(py - info.grab.y + 6), ...info.size }, frame);
-  // Blocks never share a square: if the spot is taken, the block lands on the first free one below.
-  const taken = [...layoutCells(section, bp)].filter(([id]) => id !== info.movingId).map(([, c]) => c);
-  const cell = freeCell(want, taken, frame);
+  // The block lands exactly there, on top of any block already on those squares (it becomes the top layer).
+  const cell = want;
   const x = edges.left(cell.col);
   const y = edges.top(cell.row);
   return {
@@ -435,6 +434,7 @@ function insideTarget(container: Block, px: number, py: number): DropTarget | nu
 /**
  * Drop target for a pointer over a row in the Layers panel.
  * Top third: before the row. Bottom third: after it. Middle of a container: inside, at the end.
+ * Inside a section the rows are its layers, top first, so before a row means drawn over that block.
  */
 export function computeLayerTarget(root: Block, overId: string, py: number, movingId: string | null): DropTarget | null {
   const over = findBlock(root, overId);
@@ -446,9 +446,20 @@ export function computeLayerTarget(root: Block, overId: string, py: number, movi
   const rel = (py - r.top) / r.height;
   const indent = parseFloat(el.style.paddingLeft || "0");
   if (isContainer(over) && rel > 0.3 && rel < 0.7) {
-    return { parentId: over.id, index: over.children.length, indicator: { x: r.left, y: r.top, w: r.width, h: r.height, box: true } };
+    // Into a section: on top of its layers.
+    return { parentId: over.id, index: over.children.length, layer: isCellParent(over) ? 0 : undefined, indicator: { x: r.left, y: r.top, w: r.width, h: r.height, box: true } };
   }
   const before = isContainer(over) ? rel <= 0.3 : rel < 0.5;
+  if (isCellParent(at.parent)) {
+    const list = stackOrder(at.parent).reverse().filter((c) => c.id !== movingId);
+    const pos = list.findIndex((c) => c.id === overId) + (before ? 0 : 1);
+    return {
+      parentId: at.parent.id,
+      index: at.parent.children.length,
+      layer: pos,
+      indicator: { x: r.left + indent, y: before ? r.top - 1 : r.bottom - 1, w: r.width - indent, h: 2 },
+    };
+  }
   return {
     parentId: at.parent.id,
     index: at.index + (before ? 0 : 1),

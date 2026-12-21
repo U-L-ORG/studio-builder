@@ -14,10 +14,11 @@ import { PAGE_ENTER_CSS, TEXT_FX_CSS, fxDelay, fxPieces, pageTransitionOf, textF
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
 import { inSitemap, pageSeo, siteName, siteOrigin } from "../seo";
+import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
 import { hoverCss, hoverOf } from "../hover";
 import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
 import { CONSENT_CSS, consentWords, usedCategories } from "../consent";
-import { isCellParent, layoutCells, sectionFrame, sectionRows } from "../cells";
+import { isCellParent, layoutCells, sectionFrame, sectionRows, stackZ } from "../cells";
 import {
   PAGE_MARGIN,
   boxStyle,
@@ -25,6 +26,7 @@ import {
   cellPlacement,
   collectionStyles,
   containerStyle,
+  bgImageStyle,
   dividerStyle,
   embedQuery,
   embedUrl,
@@ -243,7 +245,10 @@ function media(ctx: Ctx, src: unknown): string | null {
 
 /** Wrapper position for a block inside its parent, per breakpoint. */
 function placeFn(b: Block, parent: Block): (bp: Breakpoint) => CSSProperties {
-  if (isCellParent(parent)) return (bp) => cellPlacement(layoutCells(parent, bp).get(b.id), bp, b);
+  if (isCellParent(parent)) {
+    const layer = stackZ(parent).get(b.id);
+    return (bp) => cellPlacement(layoutCells(parent, bp).get(b.id), bp, b, layer);
+  }
   return (bp) => spanPlacement(b, bp, parent, null);
 }
 
@@ -318,7 +323,11 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   const kids = (block: Block) => block.children.map((k) => emitBlock(k, block, ctx)).filter(Boolean).join("\n");
 
   if (b.type === "section") {
-    ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme), ...pinStyle(b) }));
+    const bgImage = media(ctx, styleOf(b).bgImage);
+    ctx.sheet.add(`.${c}`, (bp) => {
+      const box = containerStyle(b, bp, theme);
+      return { ...place(bp), ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0)), ...pinStyle(b) };
+    });
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
     const sticky = stickyFxOf(b);
     if (sticky) ctx.sticky = true;
@@ -804,7 +813,8 @@ function pageMetadata(p: Page, ctx: Ctx): string {
     alternates: url ? { canonical: url } : undefined,
     openGraph: { title: seo.title, description, url, siteName: siteName(settings) || undefined, type: "website", images },
     twitter: { card: image ? "summary_large_image" : "summary", title: seo.title, description, images },
-    robots: seo.noindex ? { index: false, follow: !settings.noindex } : undefined,
+    // Password pages stay out of search results too.
+    robots: seo.noindex || isLocked(p) ? { index: false, follow: !settings.noindex } : undefined,
   };
   return `export const metadata: Metadata = ${JSON.stringify(meta, null, 2)};\n\n`;
 }
@@ -1056,6 +1066,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 `;
 
+  // Password-protected pages: a middleware sends visitors to a password page first.
+  const locked = pages.filter(isLocked);
+  const unlock = unlockRoute(pages.map((p) => p.route));
+
   const files: Record<string, string> = {
     "package.json":
       JSON.stringify(
@@ -1097,10 +1111,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       ) + "\n",
     "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nexport default nextConfig;\n`,
     ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n",
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${used.table || used.form || used.row ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}`,
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${used.table || used.form || used.row ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
-    "app/globals.css": css,
+    "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
     "app/robots.ts": robotsSource(settings.noindex, origin),
   };
   if (origin) files["app/sitemap.ts"] = sitemapSource(origin, pages.filter((p) => inSitemap(p, settings)).map((p) => p.route));
@@ -1112,6 +1126,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // The address only: each copy of the site gets its key from its own environment.
     files[".env.example"] = `# Copy to .env.local and fill in the key\nNEXT_PUBLIC_SUPABASE_URL=${project.data.prod?.url ?? project.data.dev?.url ?? ""}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\n`;
     ctx.warnings.push("The site reads your database: copy .env.example to .env.local and add your publishable key before running it.");
+  }
+  if (locked.length) {
+    files["middleware.ts"] = middlewareSource(locked.map((p) => p.route));
+    files["lib/site-pass.ts"] = sitePassLib(unlock);
+    files["app/api/site-pass/route.ts"] = SITE_PASS_ROUTE;
+    files[`app/${routeFolder(unlock)}/page.tsx`] = unlockPageSource("../".repeat(unlock.split("/").filter(Boolean).length + 1), siteName(settings));
+    files[".env.example"] = `${files[".env.example"] ?? "# Copy to .env.local and fill in\n"}${PASSWORD_ENV}=\n`;
+    ctx.warnings.push(`${locked.map((p) => `“${pageName(p)}”`).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for a password: set ${PASSWORD_ENV} in your hosting settings (on Vercel: Settings › Environment Variables) before you publish.`);
   }
   if (used.motion) files["components/Motion.tsx"] = PLAYER_SOURCE;
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;

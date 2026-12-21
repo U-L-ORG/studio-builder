@@ -33,7 +33,13 @@ export type Cell = z.infer<typeof Cell>;
  * Cell position per breakpoint. Tablet falls back to desktop. Mobile (6 squares across) restacks
  * the blocks automatically in reading order until a block is moved or resized there.
  */
-export const Place = z.object({ desktop: Cell.optional(), tablet: Cell.optional(), mobile: Cell.optional() });
+export const Place = z.object({
+  desktop: Cell.optional(),
+  tablet: Cell.optional(),
+  mobile: Cell.optional(),
+  /** Layer in its section, 1 = bottom: blocks higher in the Layers panel draw on top (all breakpoints). */
+  z: z.number().int().min(1).optional(),
+});
 
 export const Binding = z.object({
   prop: z.string(),

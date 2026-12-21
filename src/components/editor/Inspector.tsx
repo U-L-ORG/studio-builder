@@ -21,6 +21,7 @@ import { styleOf } from "./Renderer";
 import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
 import { PageTransitionSettings, TextEffectSettings } from "./MotionSettings";
 import { PageSeoSettings } from "./SeoSettings";
+import { PageAccessSettings } from "./AccessSettings";
 import { HoverSettings } from "./HoverSettings";
 import { clickAction } from "@/lib/data/app";
 
@@ -60,6 +61,7 @@ export function Inspector() {
           <>
             <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
             <PageRowSettings />
+            <PageAccessSettings />
             <PageSeoSettings />
             <PageTransitionSettings />
             <SiteVariables />
@@ -603,6 +605,8 @@ function StyleTab({ b }: { b: Block }) {
         <section className="sb-section">
           <h3 className="sb-section-title">{b.type === "divider" ? "Line" : "Background and border"}</h3>
           {b.type !== "image" && b.type !== "video" && <ColorField label={b.type === "divider" ? "Line colour" : "Background"} value={s.bg} onChange={(v) => set({ bg: v })} />}
+          {b.type === "section" && <MediaField label="Background picture" accept="image" value={s.bgImage} disabled={disabled} onChange={(v) => set({ bgImage: v || undefined })} />}
+          {b.type === "section" && typeof s.bgImage === "string" && s.bgImage && <NumberField label="Darken picture" unit="%" min={0} max={90} step={5} value={s.bgDim} placeholder="0" disabled={disabled} onChange={(v) => set({ bgDim: v })} />}
           {b.type !== "divider" && (
             <>
               <div className="sb-row2">

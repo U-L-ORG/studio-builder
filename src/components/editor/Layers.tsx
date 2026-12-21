@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block } from "@/lib/schema";
 import { blockDef, isContainer, labelsFor } from "@/lib/blocks";
+import { isCellParent, stackOrder } from "@/lib/cells";
 import { useEditor } from "@/store/editor";
 import { Icon } from "./icons";
 
@@ -25,7 +26,7 @@ export function Layers() {
           <p className="sb-hint" style={{ margin: 8 }}>No layers yet. Blocks you add show up here.</p>
         )}
       </div>
-      <p className="sb-panel-foot">Drag rows to move blocks between sections. Double-click a name to rename.</p>
+      <p className="sb-panel-foot">Like Photoshop: in a section, blocks higher in the list show on top of the ones below. Drag rows to restack them (or Ctrl+] / Ctrl+[) or move them to another section. Double-click a name to rename.</p>
     </div>
   );
 }
@@ -38,6 +39,8 @@ function LayerRow({ block: b, depth }: { block: Block; depth: number }) {
   const [open, setOpen] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const hasKids = b.children.length > 0;
+  // A section's blocks are listed as layers: the one drawn on top first.
+  const kids = isCellParent(b) ? stackOrder(b).reverse() : b.children;
   const container = isContainer(b);
 
   const drag = useDraggable({ id: `lyr:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked || renaming });
@@ -141,7 +144,7 @@ function LayerRow({ block: b, depth }: { block: Block; depth: number }) {
       </div>
       {hasKids && open && (
         <ul role="group" className="sb-tree">
-          {b.children.map((c) => (
+          {kids.map((c) => (
             <LayerRow key={c.id} block={c} depth={depth + 1} />
           ))}
         </ul>

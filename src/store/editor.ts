@@ -5,7 +5,7 @@ import { BlockSchema, PageSchema, type Block, type Breakpoint, type Cell, type P
 import { emptyRoot, makeBlock } from "@/lib/blocks";
 import { fillCopy, refreshCopies } from "@/lib/components";
 import type { SavedBlock } from "@/lib/project";
-import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
+import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, stackOrder, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
 import type { Motion } from "@/lib/motion/model";
 import { useVersions } from "./versions";
 import {
@@ -77,7 +77,10 @@ type EditorState = {
 
   /** `cell` places the block on a section's squares at the current breakpoint. */
   insert: (block: Block, parentId: string, index: number, cell?: Cell, offset?: number) => void;
-  move: (id: string, parentId: string, index: number, cell?: Cell, offset?: number) => void;
+  /** `layer`: in a section, the block's spot in the Layers list (0 = top, counted without the block). */
+  move: (id: string, parentId: string, index: number, cell?: Cell, offset?: number, layer?: number) => void;
+  /** Move the selected block up or down its section's layers (which one shows on top where blocks overlap). */
+  layerSelected: (to: "up" | "down" | "top" | "bottom") => void;
   setCell: (id: string, bp: Breakpoint, cell: Cell) => void;
   /**
    * Put a block (new, or moved by id) in a section of its own beside other sections, at `cell` in page
@@ -102,6 +105,8 @@ type EditorState = {
   /** Replace the page (restoring a version). Undoable. */
   restoreRoot: (root: Block) => void;
   removeSelected: () => void;
+  /** Remove every block from the current page, as one undoable step. */
+  clearCanvas: () => void;
   duplicateSelected: () => void;
   nudgeSelected: (dir: -1 | 1) => void;
   /** Move the selected blocks on squares by (dx, dy) squares together; refused where one would leave its section or hit a block. */
@@ -161,6 +166,20 @@ function withCell(b: Block, bp: Breakpoint, cell: Cell): Block {
   // Mobile positions are on 6 squares, so they never stand in for a missing desktop position.
   if (key === "mobile") return { ...b, place: { ...b.place, mobile: c } };
   return { ...b, place: { ...b.place, [key]: c, ...(key === "desktop" ? {} : { desktop: b.place?.desktop ?? c }) } };
+}
+
+/**
+ * Put block `id` at spot `pos` of section `sectionId`'s layers, top first (0 = drawn over all the
+ * others), and renumber the section's layers.
+ */
+function withLayer(root: Block, sectionId: string, id: string, pos: number): Block {
+  const sec = findBlock(root, sectionId);
+  const me = sec?.children.find((c) => c.id === id);
+  if (!sec || !me || !isCellParent(sec)) return root;
+  const top = stackOrder(sec).reverse().filter((c) => c.id !== id);
+  top.splice(Math.max(0, Math.min(top.length, pos)), 0, me);
+  const z = new Map(top.map((c, i) => [c.id, top.length - i]));
+  return mapBlock(root, sectionId, (s) => ({ ...s, children: s.children.map((c) => (c.place?.z === z.get(c.id) ? c : { ...c, place: { ...c.place, z: z.get(c.id) } })) }));
 }
 
 /** Bring a section saved on an older grid onto the 18-square grid before writing a position into it. */
@@ -323,7 +342,7 @@ export const useEditor = create<EditorState>((set, get) => {
       commit(root, [toPage && b !== block ? block.id : b.id]);
     },
 
-    move: (id, parentId, index, cell, offset) => {
+    move: (id, parentId, index, cell, offset, layer) => {
       const { page, breakpoint } = get();
       const b = findBlock(page.root, id);
       const from = findParent(page.root, id)?.parent.id;
@@ -342,6 +361,7 @@ export const useEditor = create<EditorState>((set, get) => {
             cell ? withCell(from === parentId ? blk : { ...blk, place: undefined }, breakpoint, cell) : from === parentId ? blk : { ...blk, place: undefined },
           );
         } else if (b.place) root = mapBlock(root, id, (blk) => ({ ...blk, place: undefined }));
+        if (layer !== undefined && isCellParent(target)) root = withLayer(root, parentId, id, layer);
       }
       commit(settle(root, [from, parentId]), [id]);
     },
@@ -408,9 +428,21 @@ export const useEditor = create<EditorState>((set, get) => {
       const b = findBlock(root, id);
       const at = findParent(root, id);
       if (!b || b.locked || !at) return;
-      // Blocks never share a square: a spot that is taken moves down to the first free one.
-      const others = [...layoutCells(at.parent, bp)].filter(([k]) => k !== id).map(([, c]) => c);
-      commit(settle(mapBlock(root, id, (blk) => withCell(blk, bp, freeCell(cell, others, frameFor(at.parent, bp)))), [at.parent.id]));
+      // Blocks may overlap: the layer order decides which one shows on top.
+      commit(settle(mapBlock(root, id, (blk) => withCell(blk, bp, clampCell(cell, frameFor(at.parent, bp)))), [at.parent.id]));
+    },
+
+    layerSelected: (to) => {
+      const ids = editableSelection();
+      if (ids.length !== 1) return;
+      const root = get().page.root;
+      const at = findParent(root, ids[0]);
+      if (!at || !isCellParent(at.parent)) return;
+      const top = stackOrder(at.parent).reverse().map((c) => c.id);
+      const i = top.indexOf(ids[0]);
+      const pos = to === "top" ? 0 : to === "bottom" ? top.length - 1 : to === "up" ? i - 1 : i + 1;
+      if (pos < 0 || pos >= top.length || pos === i) return;
+      commit(settle(withLayer(root, at.parent.id, ids[0], pos), [at.parent.id]), ids);
     },
 
     updateProps: (id, props) =>
@@ -482,6 +514,12 @@ export const useEditor = create<EditorState>((set, get) => {
       );
     },
 
+    clearCanvas: () => {
+      const root = get().page.root;
+      if (!root.children.length) return;
+      commit({ ...root, children: [] }, []);
+    },
+
     duplicateSelected: () => {
       const ids = editableSelection();
       if (!ids.length) return;
@@ -523,9 +561,7 @@ export const useEditor = create<EditorState>((set, get) => {
         const f = frameFor(at.parent, bp);
         const next = { ...c, col: c.col + dx, row: c.row + dy };
         if (next.col < f.col || next.col + next.w > f.col + f.w || next.row < 1) return;
-        // Blocks moving together don't block each other.
-        const others = [...cells].filter(([k]) => !ids.includes(k)).map(([, o]) => o);
-        if (others.some((o) => overlaps(o, next))) return;
+        // Moving over another block is fine: the layer order decides which one shows on top.
         moves.push({ id, parent: at.parent.id, cell: next });
       }
       if (!moves.length) return;
@@ -554,8 +590,7 @@ export const useEditor = create<EditorState>((set, get) => {
         const top = Math.min(...mine.map((x) => x.c.row));
         const bottom = Math.max(...mine.map((x) => x.c.row + x.c.h));
         const frame = frameFor(sec, bp);
-        // Blocks that aren't moving stay put; a block that would land on another goes to the first free spot below.
-        const taken = [...cells].filter(([k]) => !group.includes(k)).map(([, c]) => c);
+        // Blocks line up exactly, even over each other (the layer order decides which shows on top).
         for (const { id, c } of mine.sort((a, b) => a.c.row - b.c.row || a.c.col - b.c.col)) {
           const want =
             to === "left" ? { ...c, col: left }
@@ -564,8 +599,7 @@ export const useEditor = create<EditorState>((set, get) => {
             : to === "top" ? { ...c, row: top }
             : to === "bottom" ? { ...c, row: bottom - c.h }
             : { ...c, row: Math.round((top + bottom - c.h) / 2) };
-          const cell = freeCell(want, taken, frame);
-          taken.push(cell);
+          const cell = clampCell(want, frame);
           root = mapBlock(root, id, (blk) => withCell(blk, bp, cell));
         }
         touched.push(sid);

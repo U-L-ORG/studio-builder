@@ -9,7 +9,9 @@ import { DEV_ADMIN_COOKIE, credentialsMatch, devAdminEnabled, devAdminToken, isL
  * Answers 404 unless running `next dev` on localhost with both values set, so production builds never have it.
  */
 export async function POST(req: NextRequest) {
-  if (!devAdminEnabled() || !isLocalRequest(req.headers)) return new NextResponse(null, { status: 404 });
+  if (!devAdminEnabled()) return new NextResponse(null, { status: 404 });
+  if (!isLocalRequest(req.headers))
+    return NextResponse.json({ error: "Admin Login only works at http://localhost:3000, not a network address. Open that link instead." }, { status: 403 });
   const body = (await req.json().catch(() => null)) as { email?: unknown; password?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email : "";
   const password = typeof body?.password === "string" ? body.password : "";

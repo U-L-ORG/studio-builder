@@ -9,6 +9,7 @@ import { embedOf } from "./embed";
 import { slides } from "./widgets";
 import { formFields } from "./data/blocks";
 import { CONSENT_SETTINGS_HREF } from "./consent";
+import { PASSWORD_ENV, isLocked } from "./access";
 
 /**
  * The site check: what to fix before a site is handed over or published. Pure, so it runs on any project
@@ -106,6 +107,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
     const blocks = [...walk(p.root)];
 
     if (!blocks.length) add({ level: "review", area: "Content", message: `“${name}” is empty.`, fix: "Add content or delete the page.", ...at });
+    if (isLocked(p)) add({ level: "tip", area: "Launch", message: `“${name}” asks for the site password.`, fix: `Set ${PASSWORD_ENV} in the host's environment variables (on Vercel: Settings › Environment Variables) before you publish.`, ...at });
     if (p.access !== "public") add({ level: "review", area: "Launch", message: `“${name}” is set to ${p.access === "roles" ? "some roles" : "signed-in visitors"} only, but the exported site shows it to everyone.`, fix: "Leave out anything private, or keep the page in the builder only.", ...at });
     if (seo.title.length > SEO_LIMITS.title) add({ level: "tip", area: "Search", message: `The title of “${name}” is ${seo.title.length} characters; search results cut it off after about ${SEO_LIMITS.title}.`, ...at });
     if (seo.description.length > SEO_LIMITS.description) add({ level: "tip", area: "Search", message: `The description of “${name}” is ${seo.description.length} characters; search results show about ${SEO_LIMITS.description}.`, ...at });

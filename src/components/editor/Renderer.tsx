@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
-import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, overlaps, sectionFrame, sectionRows, type Frame } from "@/lib/cells";
+import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, stackZ, type Frame } from "@/lib/cells";
 import { blockDef, isContainer, labelsFor, usesCells } from "@/lib/blocks";
 import { isAssetRef, uploadAsset, useMediaSrc } from "@/lib/assets";
 import {
@@ -36,6 +36,7 @@ import {
   boxStyle,
   GRID_GAP,
   styleOf,
+  bgImageStyle,
   videoShellStyle,
   videoStyle,
 } from "@/lib/styles";
@@ -412,10 +413,17 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
   }
 }
 
+/** A container's own box; a section also draws its background picture. */
+function sectionBox(b: Block, bp: Breakpoint, theme: SiteTheme, bgImage: string | null): CSSProperties {
+  const box = containerStyle(b, bp, theme);
+  return b.type === "section" && bgImage ? { ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0)) } : box;
+}
+
 /** Preview: plain markup, no editor wiring. */
 export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp: Breakpoint; parent: Block | null; cell?: Cell }) {
   const theme = useSite((p) => p.theme);
   const values = useVarValues();
+  const bgImage = useMediaSrc(b.type === "section" ? styleOf(b).bgImage : "").url;
   // In Preview, the page's entrance plays on its top-level blocks (the export animates the whole page).
   const enterKind = useEditor((st) => (st.preview && parent?.type === "page" ? (pageTransitionOf(st.page.root)?.kind ?? null) : null));
   const enterMs = useEditor((st) => pageTransitionOf(st.page.root)?.ms ?? 0);
@@ -436,7 +444,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
   // "Show only when" a variable has a value.
   const when = conditionOf(b);
   if (when && !passes(when, values)) return null;
-  const placed = isCellParent(parent) ? cellPlacement(cell, bp, b) : spanPlacement(b, bp, parent, null);
+  const placed = isCellParent(parent) ? cellPlacement(cell, bp, b, stackZ(parent!).get(b.id)) : spanPlacement(b, bp, parent, null);
   const style: CSSProperties = enter ? { ...placed, animationDuration: `${enter.ms}ms` } : placed;
   const enterAttr = enter ? { "data-enter": enter.kind } : {};
   // Hover and press effects: the same CSS as the export, after the content so it stays the first child.
@@ -446,7 +454,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
   if (b.type === "section") {
     const cells = layoutCells(b, bp);
     return (
-      <section ref={stickyRef} data-block-id={b.id} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...containerStyle(b, bp, theme), ...pinStyle(b) }}>
+      <section ref={stickyRef} data-block-id={b.id} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...sectionBox(b, bp, theme, bgImage), ...pinStyle(b) }}>
         <div data-group style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
           {b.children.map((c) => (
             <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
@@ -485,9 +493,11 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
   const resizeBlocked = useEditor((s) => s.resizing?.id === b.id && !!s.resizing.blocked);
   const squaresHidden = useUi((s) => !!s.hiddenSquares[b.id]);
   const label = useEditor((s) => labelsFor(s.page.root).get(b.id) ?? b.type);
+  const layer = isCellParent(parent) ? stackZ(parent).get(b.id) : undefined;
   const select = useEditor((s) => s.select);
   const updateProps = useEditor((s) => s.updateProps);
   const theme = useSite((p) => p.theme);
+  const bgImage = useMediaSrc(b.type === "section" ? styleOf(b).bgImage : "").url;
   const [fileOver, setFileOver] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -586,9 +596,9 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
         select(b.id, e.shiftKey || e.metaKey || e.ctrlKey);
       }}
       style={{
-        ...(onSquares ? cellPlacement(here ?? undefined, bp, b) : spanPlacement(b, bp, parent, live)),
+        ...(onSquares ? cellPlacement(here ?? undefined, bp, b, layer) : spanPlacement(b, bp, parent, live)),
         position: "relative",
-        ...(container ? containerStyle(shownBlock, bp, theme) : {}),
+        ...(container ? sectionBox(shownBlock, bp, theme, bgImage) : {}),
       }}
     >
       {inner}
@@ -782,7 +792,7 @@ function resizedCell(c: Cell, dir: Edge, dx: number, dy: number, frame: Frame = 
 function CellResizeHandle({ block, cell, bp, dir }: { block: Block; cell: Cell; bp: Breakpoint; dir: Edge }) {
   const setResizing = useEditor((s) => s.setResizing);
   const setCell = useEditor((s) => s.setCell);
-  const start = useRef<{ x: number; y: number; cell: Cell; pitch: { x: number; y: number }; gapY: number; others: Cell[]; frame: Frame; el: Element | null; blocked: boolean; want: Cell } | null>(null);
+  const start = useRef<{ x: number; y: number; cell: Cell; pitch: { x: number; y: number }; gapY: number; frame: Frame; el: Element | null; blocked: boolean; want: Cell } | null>(null);
 
   const wanted = (e: React.PointerEvent) => {
     const s = start.current!;
@@ -791,10 +801,10 @@ function CellResizeHandle({ block, cell, bp, dir }: { block: Block; cell: Cell; 
   const preview = (want: Cell) => {
     const s = start.current!;
     s.want = want;
-    const hitsNeighbour = s.others.some((o) => overlaps(want, o));
-    s.blocked = hitsNeighbour;
-    setResizing({ id: block.id, cell: want, blocked: hitsNeighbour });
-    if (hitsNeighbour) return;
+    // Blocks may grow over each other (layer order decides which shows on top); only content
+    // that wouldn't fit refuses the size.
+    s.blocked = false;
+    setResizing({ id: block.id, cell: want, blocked: false });
     afterPaint(() => {
       const now = start.current;
       if (!now || now.want !== want) return;
@@ -814,9 +824,8 @@ function CellResizeHandle({ block, cell, bp, dir }: { block: Block; cell: Cell; 
     if (!edges) return;
     const root = useEditor.getState().page.root;
     const section = findParent(root, block.id)?.parent;
-    const others = section ? [...layoutCells(section, bp)].filter(([id]) => id !== block.id).map(([, c]) => c) : [];
     const gapY = edges.pitch.y - (edges.right(1) - edges.left(1));
-    start.current = { x: e.clientX, y: e.clientY, cell, pitch: edges.pitch, gapY, others, frame: frameFor(section, bp), el, blocked: false, want: cell };
+    start.current = { x: e.clientX, y: e.clientY, cell, pitch: edges.pitch, gapY, frame: frameFor(section, bp), el, blocked: false, want: cell };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -856,7 +865,7 @@ function CellResizeHandle({ block, cell, bp, dir }: { block: Block; cell: Cell; 
 /**
  * Drag a section's top or bottom edge to make it taller or shorter in whole rows, or a side to make it
  * narrower or wider in whole squares. Empty rows or columns on the dragged side go first; past them the
- * blocks inside grow or shrink with it. If they can't (they would
+ * blocks inside grow or shrink with it. If they can't (two that sit apart would
  * overlap, lose all their rows or columns, or their content wouldn't fit), the section turns red and the
  * size is not applied.
  */

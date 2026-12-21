@@ -25,6 +25,14 @@ export const isCellParent = (b: Block | null | undefined): boolean => b?.type ==
 
 export const isLegacySection = (b: Block) => b.type === "section" && b.props.cellGrid !== CELL_GRID;
 
+/**
+ * Marker on a section whose blocks may overlap (layers, Dec 2026). Before, overlapping saved
+ * positions were moved apart when read, and unmarked sections (older pages, fresh templates) still
+ * are, so they keep their look. `migrateSection` writes those positions and sets the marker the
+ * first time the section is edited.
+ */
+export const isLayered = (b: Block) => b.props.layered === true && !isLegacySection(b);
+
 /** How many of today's squares one saved square of this section is. */
 const scaleOf = (section: Block) => CELL_COLS / (section.props.cellGrid === 6 ? 6 : 24);
 
@@ -115,8 +123,27 @@ export function mobileSize(b: Block, desk: Cell): { w: number; h: number } {
 }
 
 /**
+ * Blocks that overlap on desktop (text laid over a picture), in groups: each group moves as one
+ * piece on mobile, so what sits on top of something stays on top of it there too.
+ */
+function overlapGroups(blocks: Block[], desk: Map<string, Cell>): Block[][] {
+  const groups: { members: Block[]; cells: Cell[] }[] = [];
+  for (const b of blocks) {
+    const cell = desk.get(b.id)!;
+    const hits = groups.filter((g) => g.cells.some((c) => overlaps(c, cell)));
+    const merged = { members: [...hits.flatMap((g) => g.members), b], cells: [...hits.flatMap((g) => g.cells), cell] };
+    for (const g of hits) groups.splice(groups.indexOf(g), 1);
+    groups.push(merged);
+  }
+  // In reading order of each group's first block.
+  const first = (g: { members: Block[] }) => Math.min(...g.members.map((m) => blocks.indexOf(m)));
+  return groups.sort((a, b) => first(a) - first(b)).map((g) => g.members.sort((x, y) => blocks.indexOf(x) - blocks.indexOf(y)));
+}
+
+/**
  * Mobile layout: blocks moved or resized on mobile keep that spot; the rest flow left to right and
- * top to bottom in desktop reading order, each at its mobile size, skipping taken squares.
+ * top to bottom in desktop reading order, each at its mobile size, skipping taken squares. Blocks
+ * that overlap on desktop move as one piece, scaled together, so they overlap the same way on a phone.
  */
 function layoutMobile(section: Block): Map<string, Cell> {
   const frame = { col: 1, w: MOBILE_COLS };
@@ -129,13 +156,21 @@ function layoutMobile(section: Block): Map<string, Cell> {
   });
   for (const c of order) {
     const p = c.place?.mobile;
-    if (p) out.set(c.id, freeCell(clampCell(p, frame), out.values(), frame));
+    if (p) out.set(c.id, isLayered(section) ? clampCell(p, frame) : freeCell(clampCell(p, frame), out.values(), frame));
   }
   let row = 1;
   let col = 1;
-  for (const c of order) {
-    if (out.has(c.id)) continue;
-    const { w, h } = mobileSize(c, desk.get(c.id)!);
+  for (const group of overlapGroups(order.filter((c) => !out.has(c.id)), desk)) {
+    // The group's box on desktop, and its size on mobile (its biggest block sets how it scales).
+    const cells = group.map((c) => desk.get(c.id)!);
+    const left = Math.min(...cells.map((c) => c.col));
+    const top = Math.min(...cells.map((c) => c.row));
+    const box = { col: left, row: top, w: Math.max(...cells.map((c) => c.col + c.w)) - left, h: Math.max(...cells.map((c) => c.row + c.h)) - top };
+    let big = 0;
+    cells.forEach((c, i) => {
+      if (c.w * c.h > cells[big].w * cells[big].h) big = i;
+    });
+    const { w, h } = mobileSize(group[big], box);
     let cell: Cell | null = null;
     for (let r = row; !cell && r < row + 400; r++)
       for (let k = r === row ? col : 1; k + w - 1 <= MOBILE_COLS; k++) {
@@ -145,10 +180,23 @@ function layoutMobile(section: Block): Map<string, Cell> {
           break;
         }
       }
-    cell ??= { col: 1, row, w, h };
-    out.set(c.id, cell);
-    row = cell.row;
-    col = cell.col + w;
+    const at: Cell = cell ?? { col: 1, row, w, h };
+    if (group.length === 1) out.set(group[0].id, at);
+    else {
+      // Each block keeps its place inside the group, scaled from the desktop box to the mobile one.
+      const fx = at.w / box.w;
+      const fy = at.h / box.h;
+      group.forEach((c, i) => {
+        const d = cells[i];
+        const c0 = Math.min(at.w - 1, Math.round((d.col - box.col) * fx));
+        const r0 = Math.min(at.h - 1, Math.round((d.row - box.row) * fy));
+        const c1 = Math.min(at.w, Math.max(c0 + 1, Math.round((d.col + d.w - box.col) * fx)));
+        const r1 = Math.max(r0 + 1, Math.round((d.row + d.h - box.row) * fy));
+        out.set(c.id, { col: at.col + c0, row: at.row + r0, w: c1 - c0, h: r1 - r0 });
+      });
+    }
+    row = at.row;
+    col = at.col + w;
   }
   return out;
 }
@@ -163,29 +211,37 @@ export function clampCell(c: Cell, frame: Frame = FULL_FRAME): Cell {
 }
 
 /**
- * Cell of every child of a section at a breakpoint, in squares. Blocks never share a square:
- * if two stored positions overlap (an old page converted to bigger squares), the later one in
- * reading order moves down to the first free spot. Children without a stored position
- * (added from the library without a drop point) are packed left to right below the others.
+ * Cell of every child of a section at a breakpoint, in squares. Blocks may overlap (text laid over
+ * a picture); which one shows on top is the section's layer order (`stackOrder`). Only a section
+ * saved on an older grid moves overlapping blocks apart, since there the overlap came from
+ * converting to bigger squares. Children without a stored position (added from the library
+ * without a drop point) are packed left to right below the others.
  */
 export function layoutCells(section: Block, bp: Breakpoint): Map<string, Cell> {
   if (bp === "mobile") return layoutMobile(section);
   const out = new Map<string, Cell>();
   const key = placeKey(bp);
   const legacy = isLegacySection(section);
+  const apart = !isLayered(section);
   const f = scaleOf(section);
   const frame = sectionFrame(section);
   const loose: Block[] = [];
-  const placed: { id: string; cell: Cell }[] = [];
+  const placed: { id: string; cell: Cell; fitted: boolean }[] = [];
   for (const c of section.children) {
     const p = (key === "tablet" ? (c.place?.tablet ?? c.place?.desktop) : c.place?.desktop) ?? null;
-    if (p) placed.push({ id: c.id, cell: clampCell(legacy ? fromLegacy(p, f) : p, frame) });
-    else loose.push(c);
+    if (!p) {
+      loose.push(c);
+      continue;
+    }
+    const raw = legacy ? fromLegacy(p, f) : p;
+    const cell = clampCell(raw, frame);
+    // `fitted`: pulled inside a narrower section; an overlap that makes wasn't asked for.
+    placed.push({ id: c.id, cell, fitted: cell.col !== raw.col || cell.row !== raw.row || cell.w !== raw.w || cell.h !== raw.h });
   }
   placed.sort((a, b) => a.cell.row - b.cell.row || a.cell.col - b.cell.col);
   let bottom = 0;
-  for (const { id, cell } of placed) {
-    const c = freeCell(cell, out.values(), frame);
+  for (const { id, cell, fitted } of placed) {
+    const c = apart || fitted ? freeCell(cell, out.values(), frame) : cell;
     out.set(id, c);
     bottom = Math.max(bottom, c.row + c.h - 1);
   }
@@ -226,18 +282,26 @@ export function sectionRows(section: Block, cells: Map<string, Cell>, bp: Breakp
 
 /**
  * Rewrite a section saved on an older grid in 18-square units (positions, tablet
- * positions and height), and mark it. Sections already on the new grid are returned as is.
+ * positions and height), or saved before blocks could overlap with its blocks moved apart as they
+ * were shown, and mark it (`cellGrid`, `layered`). Sections already up to date are returned as is.
  */
 export function migrateSection(section: Block): Block {
-  if (!isLegacySection(section)) return section;
+  if (section.type !== "section" || isLayered(section)) return section;
+  const legacy = isLegacySection(section);
   const desk = layoutCells(section, "desktop");
   const tab = layoutCells(section, "tablet");
+  const mob = legacy ? null : layoutCells(section, "mobile");
   const children = section.children.map((c) => {
     if (!c.place) return c;
-    const place = { desktop: c.place.desktop ? desk.get(c.id) : undefined, tablet: c.place.tablet ? tab.get(c.id) : undefined };
+    const place = {
+      desktop: c.place.desktop ? desk.get(c.id) : undefined,
+      tablet: c.place.tablet ? tab.get(c.id) : undefined,
+      mobile: c.place.mobile && mob ? mob.get(c.id) : undefined,
+      z: c.place.z,
+    };
     return { ...c, place };
   });
-  return { ...section, props: { ...section.props, cellGrid: CELL_GRID, rows: ownRows(section) }, children };
+  return { ...section, props: { ...section.props, cellGrid: CELL_GRID, rows: ownRows(section), layered: true }, children };
 }
 
 /**
@@ -249,10 +313,13 @@ export function migrateSection(section: Block): Block {
 export function settleSection(input: Block): Block {
   const section = migrateSection(input);
   const cells = layoutCells(section, "desktop");
+  // Layers are renumbered 1..n, so blocks without one (just added) get theirs, on top.
+  const z = stackZ(section);
   const children = section.children.map((c) => {
     const at = cells.get(c.id)!;
     const d = c.place?.desktop;
-    return d && d.col === at.col && d.row === at.row && d.w === at.w && d.h === at.h ? c : { ...c, place: { ...c.place, desktop: at } };
+    const layer = z.get(c.id);
+    return d && d.col === at.col && d.row === at.row && d.w === at.w && d.h === at.h && c.place?.z === layer ? c : { ...c, place: { ...c.place, desktop: at, z: layer } };
   });
   const pos = (c: Block) => c.place!.desktop!;
   const sorted = [...children].sort((a, b) => pos(a).row - pos(b).row || pos(a).col - pos(b).col);
@@ -261,9 +328,34 @@ export function settleSection(input: Block): Block {
 }
 
 /**
+ * Layer order of a section's blocks, bottom first (the Layers panel lists it top first, like
+ * Photoshop). Stored as `place.z` (1 = bottom). A block without one (just added, pasted, or moved
+ * in from another section) goes on top, in reading order among such blocks.
+ */
+export function stackOrder(section: Block): Block[] {
+  const z = (c: Block) => (typeof c.place?.z === "number" && Number.isFinite(c.place.z) ? c.place.z : Infinity);
+  return section.children
+    .map((c, i) => ({ c, i, z: z(c) }))
+    .sort((a, b) => (a.z === b.z ? a.i - b.i : a.z - b.z))
+    .map((x) => x.c);
+}
+
+/** Each block's layer in its section, 1 for the bottom one; also its CSS z-index. */
+export function stackZ(section: Block): Map<string, number> {
+  return new Map(stackOrder(section).map((c, i) => [c.id, i + 1]));
+}
+
+/** True when `cell` (block `id` after a rescale) lands on a block placed so far that it didn't overlap before. */
+function newOverlap(before: Map<string, Cell>, after: Map<string, Cell>, id: string, cell: Cell): boolean {
+  const was = before.get(id)!;
+  for (const [k, o] of after) if (overlaps(o, cell) && !overlaps(before.get(k)!, was)) return true;
+  return false;
+}
+
+/**
  * A section's blocks rescaled from `from` rows to `to` rows, so they grow or shrink with it.
  * Each block keeps its columns; its top and bottom edges move in proportion. Null when that
- * isn't possible (a block would get no rows, or two blocks would share a square): the section
+ * isn't possible (a block would get no rows, or two blocks that didn't overlap would): the section
  * can't be made that small without breaking its blocks.
  */
 export function scaleRows(cells: Map<string, Cell>, from: number, to: number): Map<string, Cell> | null {
@@ -274,7 +366,7 @@ export function scaleRows(cells: Map<string, Cell>, from: number, to: number): M
     const end = Math.round(((c.row + c.h - 1) * to) / from);
     if (end < top) return null;
     const cell = { ...c, row: top, h: end - top + 1 };
-    for (const o of out.values()) if (overlaps(o, cell)) return null;
+    if (newOverlap(cells, out, id, cell)) return null;
     out.set(id, cell);
   }
   return out;
@@ -283,7 +375,7 @@ export function scaleRows(cells: Map<string, Cell>, from: number, to: number): M
 /**
  * A section's blocks rescaled from the columns `from` to the columns `to` (the section was narrowed
  * or widened from a side). Each block keeps its rows; its left and right edges move in proportion.
- * Null when a block would get no columns or two blocks would share a square.
+ * Null when a block would get no columns or two blocks that didn't overlap would.
  */
 export function scaleCols(cells: Map<string, Cell>, from: Frame, to: Frame): Map<string, Cell> | null {
   if (to.w < 1 || from.w < 1) return null;
@@ -293,7 +385,7 @@ export function scaleCols(cells: Map<string, Cell>, from: Frame, to: Frame): Map
     const end = Math.round(((c.col + c.w - from.col) * to.w) / from.w) + to.col - 1;
     if (end < left) return null;
     const cell = { ...c, col: left, w: end - left + 1 };
-    for (const o of out.values()) if (overlaps(o, cell)) return null;
+    if (newOverlap(cells, out, id, cell)) return null;
     out.set(id, cell);
   }
   return out;
@@ -397,6 +489,6 @@ export function shiftSection(input: Block, rows: number): Block {
   return {
     ...section,
     props: { ...section.props, rows: sectionRows(section, cells) + rows },
-    children: section.children.map((c) => ({ ...c, place: { desktop: down(cells.get(c.id)), tablet: down(c.place?.tablet) } })),
+    children: section.children.map((c) => ({ ...c, place: { desktop: down(cells.get(c.id)), tablet: down(c.place?.tablet), z: c.place?.z } })),
   };
 }

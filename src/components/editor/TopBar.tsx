@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { Icon } from "./icons";
+import { TemplateDialog } from "./Templates";
+import { ImportSwitch } from "./ImportSite";
 import Link from "next/link";
 import { useCloud } from "@/components/cloud/context";
 import { ShareDialog } from "@/components/cloud/ShareDialog";
@@ -42,6 +45,42 @@ function EnvSwitch() {
         </button>
       ))}
     </div>
+  );
+}
+
+/** Empty the current page in one step; Recent changes (or undo) brings it back. */
+function ClearCanvas() {
+  const empty = useEditor((s) => s.page.root.children.length === 0);
+  const readOnly = useEditor((s) => s.readOnly);
+  if (readOnly) return null;
+  return (
+    <button
+      className="sb-bar-btn sb-bar-btn--danger"
+      disabled={empty}
+      title={empty ? "The canvas is already empty" : "Remove every element from this page"}
+      onClick={() => {
+        if (confirm("Clear the canvas? Every element on this page will be removed. You can bring it back from Recent changes.")) useEditor.getState().clearCanvas();
+      }}
+    >
+      <Icon name="trash" size={13} />
+      Clear
+    </button>
+  );
+}
+
+/** Pick a template to replace this page (and the pages of any template used before). */
+function TemplateSwitch() {
+  const readOnly = useEditor((s) => s.readOnly);
+  const [open, setOpen] = useState(false);
+  if (readOnly) return null;
+  return (
+    <>
+      <button className="sb-bar-btn" title="Replace this page with a template" onClick={() => setOpen(true)}>
+        <Icon name="blocks" size={13} />
+        Template
+      </button>
+      {open && createPortal(<TemplateDialog onClose={() => setOpen(false)} />, document.body)}
+    </>
   );
 }
 
@@ -114,6 +153,9 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             {save.text}
           </span>
         )}
+        {editable && !preview && <TemplateSwitch />}
+        {editable && !preview && <ImportSwitch />}
+        {editable && !preview && <ClearCanvas />}
       </nav>
       <div className="sb-topbar-end">
         {editable && !preview && mode === "app" && <EnvSwitch />}

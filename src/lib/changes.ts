@@ -8,6 +8,11 @@ import { flatten } from "./tree";
  */
 const cache = new WeakMap<Block, { before: Block; text: string }>();
 
+/** Give a change its own line in the list (when the trees alone can't say what it was, e.g. a template). */
+export function nameChange(before: Block, after: Block, text: string) {
+  cache.set(after, { before, text });
+}
+
 export function describeChange(before: Block, after: Block): string {
   const hit = cache.get(after);
   if (hit?.before === before) return hit.text;
@@ -17,6 +22,7 @@ export function describeChange(before: Block, after: Block): string {
 }
 
 function describe(before: Block, after: Block): string {
+  if (before.children.length && !after.children.length) return "Cleared the canvas";
   const a = new Map(flatten(before).map((b) => [b.id, b]));
   const b = new Map(flatten(after).map((x) => [x.id, x]));
   const labels = labelsFor(after);

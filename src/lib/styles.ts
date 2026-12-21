@@ -82,6 +82,20 @@ export function boxStyle(s: Style, theme: SiteTheme, fallbackRadius?: string): V
   return out;
 }
 
+/**
+ * A section's background picture (style.bgImage), cropped to fill the band, over its colour.
+ * `url` is what the picture loads from (an asset's resolved link in the editor, its public path in the export).
+ */
+export function bgImageStyle(url: string | null | undefined, box: CSSProperties, dim = 0): CSSProperties {
+  if (!url) return {};
+  const safe = url.replace(/["\\\n\r<>]/g, "");
+  const color = typeof box.background === "string" ? ` ${box.background}` : "";
+  // "Darken picture": a black layer over it, so light words on top stay readable.
+  const a = Math.max(0, Math.min(90, Math.round(dim))) / 100;
+  const shade = a ? `linear-gradient(rgb(0 0 0 / ${a}), rgb(0 0 0 / ${a})), ` : "";
+  return { background: `${shade}url("${safe}") center / cover no-repeat${color}` };
+}
+
 /** Typography overrides. On containers they are inherited by every child. */
 export function textStyle(s: Style, container: boolean): Vars {
   const out: Vars = {};
@@ -190,10 +204,16 @@ export function sectionGrid(rows: number, bp: Breakpoint, frame: Frame = FULL_FR
   };
 }
 
-/** Where a child of a section sits: its squares (18 across, or 6 on mobile). */
-export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block): CSSProperties {
+/**
+ * Where a child of a section sits: its squares (18 across, or 6 on mobile). `layer` is its place in
+ * the section's layer order (1 = bottom), so overlapping blocks stack as the Layers panel shows.
+ */
+export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block, layer = 1): CSSProperties {
   if (!cell) return { minWidth: 0 };
-  const place: CSSProperties = { gridColumn: `${cell.col} / span ${cell.w}`, gridRow: `${cell.row} / span ${cell.h}`, minWidth: 0, minHeight: 0, maxWidth: "100%", overflowWrap: "anywhere", position: "relative", zIndex: 1 };
+  const place: CSSProperties = { gridColumn: `${cell.col} / span ${cell.w}`, gridRow: `${cell.row} / span ${cell.h}`, minWidth: 0, minHeight: 0, maxWidth: "100%", overflowWrap: "anywhere", position: "relative", zIndex: layer };
+  // A picture or video takes exactly its squares. Without this its own shape sets the height: made
+  // wider, it grows taller than its rows, pushes them down, and a resize gets refused as "too small".
+  if (b.type === "image" || b.type === "video") return { ...place, contain: "size" };
   if (isContainer(b) || fills(b, bp)) return place;
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
