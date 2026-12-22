@@ -11,5 +11,5 @@ export async function GET(req: NextRequest) {
     const { error } = await sb.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(next, req.nextUrl.origin));
   }
-  return NextResponse.redirect(new URL("/login?error=google", req.nextUrl.origin));
+  return NextResponse.redirect(new URL(`/login?error=failed&next=${encodeURIComponent(next)}`, req.nextUrl.origin));
 }
