@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useAppearance } from "@/lib/appearance";
 import type { Breakpoint } from "@/lib/schema";
 import { useEditor } from "@/store/editor";
 import { useUi } from "@/store/ui";
@@ -19,7 +19,7 @@ export function CanvasBar({ zoom }: { zoom: number }) {
   const preview = useEditor((s) => s.preview);
   const chosen = useUi((s) => s.zoom);
   const { setZoom, setPalette } = useUi.getState();
-  const [theme, setTheme] = useEditorTheme();
+  const [theme, setTheme] = useAppearance();
 
   return (
     <div className="sb-canvas-bar" role="toolbar" aria-label="Canvas">
@@ -83,19 +83,4 @@ export function CanvasBar({ zoom }: { zoom: number }) {
       )}
     </div>
   );
-}
-
-/** Dark until the person picks light. Only their own choice is remembered. */
-function useEditorTheme() {
-  const [theme, set] = useState<"light" | "dark">("dark");
-  useEffect(() => {
-    // app/layout.tsx applied the saved choice before the first paint.
-    if (document.documentElement.dataset.theme === "light") set("light");
-  }, []);
-  const choose = (t: "light" | "dark") => {
-    set(t);
-    document.documentElement.dataset.theme = t;
-    localStorage.setItem("sb:appearance", t);
-  };
-  return [theme, choose] as const;
 }

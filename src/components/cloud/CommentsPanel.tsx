@@ -5,11 +5,11 @@ import { labelsFor } from "@/lib/blocks";
 import { useComments } from "@/lib/cloud/comments";
 import { canComment } from "@/lib/cloud/config";
 import type { Comment, Member } from "@/lib/cloud/data";
-import { colorFor as colorOf } from "@/lib/cloud/live";
 import { useMembers } from "@/lib/cloud/members";
 import { findBlock } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { Icon } from "@/components/editor/icons";
+import { Avatar } from "./Avatar";
 import { useCloud } from "./context";
 
 const when = (iso: string) => {
@@ -207,14 +207,6 @@ function withMentions(body: string, members: Member[]) {
     ) : (
       part
     ),
-  );
-}
-
-export function Avatar({ name, id, size = 22 }: { name: string; id: string; size?: number }) {
-  return (
-    <span className="sb-avatar" style={{ width: size, height: size, ["--who" as string]: colorOf(id) }} aria-hidden="true">
-      {name.slice(0, 1).toUpperCase()}
-    </span>
   );
 }
 
