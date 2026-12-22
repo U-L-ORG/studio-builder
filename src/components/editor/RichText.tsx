@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { parseRich, readRich, richHtml } from "@/lib/richtext";
 import { useEditor } from "@/store/editor";
-import { usePages } from "@/store/pages";
-import { pageName } from "@/lib/pages";
+import { LinkOptions, keepAnchor } from "./LinkPicker";
 import { Icon } from "./icons";
 import { VarText } from "./SiteRuntime";
 import { hasVars, splitVars } from "@/lib/data/app";
@@ -165,7 +164,6 @@ function FormatBar({ ref, target, bold, onBlur }: { ref: React.RefObject<HTMLDiv
   const [linking, setLinking] = useState(false);
   const [href, setHref] = useState("");
   const range = useRef<Range | null>(null);
-  const pages = usePages((s) => s.list);
 
   const restore = () => {
     target.current?.focus();
@@ -196,6 +194,7 @@ function FormatBar({ ref, target, bold, onBlur }: { ref: React.RefObject<HTMLDiv
     restore();
     if (!h) document.execCommand("unlink");
     else document.execCommand("createLink", false, /^[\w-]+(\.[\w-]+)+/.test(h) ? `https://${h}` : h);
+    keepAnchor(h);
   };
   return (
     <div ref={ref} className="sb-format" role="toolbar" aria-label="Text formatting" onBlur={onBlur} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -211,7 +210,7 @@ function FormatBar({ ref, target, bold, onBlur }: { ref: React.RefObject<HTMLDiv
             list="sb-page-links"
             aria-label="Link address"
             value={href}
-            placeholder="/page or https://…"
+            placeholder="/page, /page#section or https://…"
             onChange={(e) => setHref(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation();
@@ -221,13 +220,7 @@ function FormatBar({ ref, target, bold, onBlur }: { ref: React.RefObject<HTMLDiv
               }
             }}
           />
-          <datalist id="sb-page-links">
-            {pages.map((p) => (
-              <option key={p.id} value={p.route}>
-                {pageName(p)}
-              </option>
-            ))}
-          </datalist>
+          <LinkOptions id="sb-page-links" />
           <button type="submit">{href.trim() ? "Link" : "Remove"}</button>
         </form>
       ) : (

@@ -28,6 +28,7 @@ import {
 import { HomeLogo } from "@/components/HomeLogo";
 import { Icon } from "@/components/editor/icons";
 import { Avatar } from "./CommentsPanel";
+import { ImportDialog } from "./ImportDialog";
 import { ProjectThumb } from "./ProjectThumb";
 import { TeamDialog } from "./TeamDialog";
 import { AskDialog, Menu, type MenuItem } from "./ui";
@@ -51,7 +52,7 @@ type Sort = keyof typeof SORTS;
 /** "all", "archive", "shared" (projects of workspaces this person isn't in) or a folder's id. */
 type View = string;
 type Ask =
-  | { kind: "team" | "workspace" | "project" | "folder" }
+  | { kind: "team" | "workspace" | "project" | "import" | "folder" }
   | { kind: "renameFolder" | "deleteFolder"; folder: Folder }
   | { kind: "rename" | "move" | "delete"; project: HomeProject };
 
@@ -301,9 +302,14 @@ export function ProjectsHome() {
             ))}
           </select>
           {(mayAdd || (home && !home.ready)) && (
-            <button className="sb-btn sb-btn--primary" onClick={() => setAsk({ kind: "project" })}>
-              New project
-            </button>
+            <>
+              <button className="sb-btn" title="Open a zip from the Export button as a new project" onClick={() => setAsk({ kind: "import" })}>
+                Import project
+              </button>
+              <button className="sb-btn sb-btn--primary" onClick={() => setAsk({ kind: "project" })}>
+                New project
+              </button>
+            </>
           )}
         </header>
         {error && (
@@ -385,6 +391,9 @@ export function ProjectsHome() {
             <TemplateGallery blank picked={template} onPick={setTemplate} />
           </div>
         </AskDialog>
+      )}
+      {ask?.kind === "import" && (
+        <ImportDialog taken={projects.map((p) => p.name)} workspaceId={home?.ready ? ws?.id : undefined} folderId={folder?.id} onOpen={(id) => router.push(`/p/${id}`)} onClose={close} />
       )}
       {ask?.kind === "folder" && ws && (
         <AskDialog

@@ -66,6 +66,8 @@ const home: Page = {
   access: "public",
   roles: [],
   root: root([
+    // Links to sections, on this page and another one, and blocks hidden on some devices.
+    mk("section", { rows: 4, anchor: "links" }, { children: [mk("button", { label: "To links", href: "/#links" }), mk("text", { text: "[Case](/work/case#details)" }, { visibility: { hiddenOn: ["mobile"] } }), mk("logo", { href: "#links" }, { visibility: { hiddenOn: ["desktop", "tablet"] } })] }),
     // Sticky navigation with a shadow and hide-on-scroll.
     mk("section", { rows: 2, pin: "top", pinShadow: true, pinHide: true }, { children: [mk("button", { label: "Sticky", href: "/work/case" }, { place: { desktop: { col: 1, row: 1, w: 3, h: 1 } } })] }),
     ...PRESETS.map((p) => p.build()),
@@ -121,7 +123,7 @@ const home: Page = {
     }),
   ]),
 };
-const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: { ...root([mk("video", { src: "/clip.mp4" })]), props: { transition: "up", transitionMs: 600, seoTitle: "A case study", seoDescription: "How we did it.", shareImage: "https://example.com/case.png", noindex: true } } };
+const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: { ...root([mk("video", { src: "/clip.mp4" }), mk("section", { rows: 2 }, { name: "Details" })]), props: { transition: "up", transitionMs: 600, seoTitle: "A case study", seoDescription: "How we did it.", shareImage: "https://example.com/case.png", noindex: true } } };
 
 // A password-protected page: adds the middleware, the password page and its route handler.
 const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password" } } };

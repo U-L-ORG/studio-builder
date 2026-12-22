@@ -192,7 +192,8 @@ export default function Popup({ className, id, opens, label = "Open", delay = 3,
           if (once) sessionStorage.setItem(key, "1");
         }}
         onClick={(e) => {
-          if (e.target === e.currentTarget) ref.current?.close();
+          // A click outside, or on a link to a section of this page.
+          if (e.target === e.currentTarget || (e.target as Element).closest('a[href^="#"]')) ref.current?.close();
         }}
       >
         <div className="pp-panel">
@@ -268,6 +269,78 @@ export default function EmbedCode({ html, className }: { html: string; className
     };
   }, [html]);
   return <div ref={ref} className={className} />;
+}
+`;
+
+/**
+ * Links to a section (lib/anchors.ts) on a page with a sticky bar: leaves room for the bar, so it doesn't
+ * cover the section's top. The browser does the scrolling. Coming from another page, the section is lined
+ * up again while pictures and rows are still loading, until the visitor scrolls.
+ */
+export const SECTION_LINKS_COMPONENT = `"use client";
+
+import { useEffect } from "react";
+
+function find(hash: string): HTMLElement | null {
+  try {
+    return hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+  } catch {
+    return null;
+  }
+}
+
+function leaveRoom(el: HTMLElement, clicked: boolean) {
+  // An entrance animation may still be holding the section away from its place.
+  const shift = new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+  const top = el.getBoundingClientRect().top - shift;
+  let room = 0;
+  for (const bar of document.querySelectorAll<HTMLElement>('[data-pin="top"]')) {
+    if (bar === el || !(bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    // A bar that hides while scrolling down is gone by the time the section arrives. Coming from another page counts as down.
+    const away = (bar.dataset.sticky ?? "").includes("hide") && (!clicked || top > 4) && window.scrollY + top > bar.offsetHeight;
+    if (away && !clicked) bar.setAttribute("data-hidden", "");
+    if (!away) room = Math.max(room, bar.offsetHeight);
+  }
+  el.style.scrollMarginTop = \`\${room + shift}px\`;
+}
+
+export default function SectionLinks() {
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a");
+      if (!a || !a.hash || a.origin !== location.origin || a.pathname !== location.pathname) return;
+      const el = find(a.hash);
+      if (el) leaveRoom(el, true);
+    };
+    document.addEventListener("click", onClick, true);
+
+    const align = () => {
+      const el = find(location.hash);
+      if (!el) return;
+      leaveRoom(el, false);
+      el.scrollIntoView({ behavior: "instant", block: "start" });
+    };
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const watch = new ResizeObserver(align);
+    const stop = () => {
+      watch.disconnect();
+      for (const t of inputs) window.removeEventListener(t, stop);
+    };
+    // Not after a reload or the back button: the browser puts those back where the visitor was.
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (location.hash && (nav?.type ?? "navigate") === "navigate") {
+      watch.observe(document.body);
+      for (const t of inputs) window.addEventListener(t, stop, { passive: true });
+      timer = setTimeout(stop, 6000);
+    }
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      clearTimeout(timer);
+      stop();
+    };
+  }, []);
+  return null;
 }
 `;
 

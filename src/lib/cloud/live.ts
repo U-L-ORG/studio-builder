@@ -3,7 +3,7 @@
 import * as Y from "yjs";
 import { create } from "zustand";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import type { Project } from "@/lib/project";
+import { DEFAULT_PROJECT, type Project } from "@/lib/project";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { refreshAssets } from "@/lib/assets";
@@ -59,7 +59,11 @@ const b64 = (u: Uint8Array) => {
 };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-const PROJECT_KEYS = ["settings", "theme", "collections", "presets", "components", "motions", "data"] as const;
+/**
+ * Every part of the project is shared. Each editor saves the whole project, so a part left out here would be
+ * overwritten by whoever saves next with an older copy of it.
+ */
+const PROJECT_KEYS = Object.keys(DEFAULT_PROJECT) as (keyof Project)[];
 
 let session: { stop: () => void; presence: (p: Partial<Pick<Peer, "selection" | "cursor" | "bp">>) => void; ping: (event: string) => void; openPage: (id: string) => void } | null = null;
 

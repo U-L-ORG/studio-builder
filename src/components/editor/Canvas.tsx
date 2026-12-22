@@ -21,12 +21,31 @@ import { Icon } from "./icons";
 import { usePages } from "@/store/pages";
 import { PresenceLayer } from "@/components/cloud/PresenceLayer";
 import { matchRoute } from "@/lib/data/app";
+import { sectionAnchors, siteLink } from "@/lib/anchors";
+import { stickyRoom } from "@/lib/sticky";
 import { RowNotice, RowProvider, RowTag } from "./RowContext";
 
 export const DEVICE_WIDTH: Record<Breakpoint, number> = { desktop: 1440, tablet: 820, mobile: 390 };
 export const DEVICE_NAME: Record<Breakpoint, string> = { desktop: "Desktop", tablet: "Tablet", mobile: "Mobile" };
 // No page margin: sections run edge to edge, so a built site has no white band around it.
 const SIDE_MARGIN: Record<Breakpoint, number> = { desktop: 0, tablet: 0, mobile: 0 };
+
+/** Preview: scroll to a section by its name in links, as the site does; "top" or "" is the top of the page. */
+function scrollToSection(area: HTMLElement, name: string, smooth: boolean): boolean {
+  const behavior = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant";
+  if (!name || name === "top") {
+    area.scrollTo({ top: 0, behavior });
+    return true;
+  }
+  const hit = [...sectionAnchors(useEditor.getState().page.root).values()].find((a) => a.name === name);
+  const el = hit && area.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(hit.id)}"]`);
+  if (!el) return false;
+  // An entrance animation may still be holding the section away from its place.
+  const shift = new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+  const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top - shift;
+  area.scrollTo({ top: area.scrollTop + top - stickyRoom(el, area.querySelectorAll<HTMLElement>('[data-pin="top"]'), top, area.scrollTop), behavior });
+  return true;
+}
 
 /** Page frame at the device's real width, zoomed down to fit the canvas area. */
 export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
@@ -158,13 +177,31 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         e.preventDefault();
         const href = a.getAttribute("href") ?? "";
         const path = href.replace(/[?#].*$/, "");
+        const link = siteLink(href);
+        const open = useEditor.getState().page;
+        // A section of this page.
+        if (link && href.includes("#") && (link.path === "" || link.path === open.route)) {
+          if (area.current && scrollToSection(area.current, link.hash, true)) a.closest("dialog")?.close();
+          return;
+        }
         const list = usePages.getState().list;
         // A fixed address first, then a detail page (/clients/:id), which then shows that row.
         const page = list.find((p) => p.route === path) ?? list.find((p) => matchRoute(p.route, path) !== null);
         if (page) {
           const value = matchRoute(page.route, path);
           if (value !== null && page.route !== path) useUi.getState().setRowParam(page.id, value);
-          void usePages.getState().open(page.id);
+          void usePages
+            .getState()
+            .open(page.id)
+            .then((ok) => {
+              if (!ok || !link?.hash) return;
+              // Once the opened page is drawn (a few frames), go to the link's section.
+              let tries = 30;
+              const go = () => {
+                if (area.current && !scrollToSection(area.current, link.hash, false) && --tries) requestAnimationFrame(go);
+              };
+              requestAnimationFrame(go);
+            });
         }
         else if (/^(https?:)?\/\//i.test(href)) window.open(a.href, "_blank", "noopener");
       }}

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { BlockSchema, PageSchema, type Block, type Breakpoint, type Cell, type Page } from "@/lib/schema";
 import { emptyRoot, makeBlock } from "@/lib/blocks";
 import { fillCopy, refreshCopies } from "@/lib/components";
+import { renameAnchor } from "@/lib/anchors";
 import type { SavedBlock } from "@/lib/project";
 import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, stackOrder, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
 import type { Motion } from "@/lib/motion/model";
@@ -91,6 +92,8 @@ type EditorState = {
   /** Forget a block's own tablet or mobile position, so it follows desktop (tablet) or restacks (mobile) again. */
   resetCell: (id: string, bp: "tablet" | "mobile") => void;
   updateProps: (id: string, props: Record<string, unknown>) => void;
+  /** Name a section for links (#name); links to it on this page follow. "" = automatic. One undo step. */
+  setAnchor: (id: string, name: string) => void;
   setSpan: (id: string, bp: Breakpoint, span: number) => void;
   replaceSpan: (id: string, span: Block["span"]) => void;
   patch: (id: string, patch: Partial<Pick<Block, "name" | "hidden" | "locked" | "component" | "componentRev" | "variant" | "motion" | "bindings" | "actions" | "visibility">>) => void;
@@ -444,6 +447,8 @@ export const useEditor = create<EditorState>((set, get) => {
       if (pos < 0 || pos >= top.length || pos === i) return;
       commit(settle(withLayer(root, at.parent.id, ids[0], pos), [at.parent.id]), ids);
     },
+
+    setAnchor: (id, name) => commit(renameAnchor(get().page.root, get().page.route, id, name)),
 
     updateProps: (id, props) =>
       commit(mapBlock(get().page.root, id, (b) => ({ ...b, props: { ...b.props, ...props } }))),

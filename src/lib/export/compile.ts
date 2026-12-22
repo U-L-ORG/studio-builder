@@ -19,6 +19,8 @@ import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
 import { inSitemap, pageSeo, pageSeoFields, siteName, siteOrigin } from "../seo";
 import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
 import { hoverCss, hoverOf } from "../hover";
+import { linkedSection, linksIn, sectionAnchors, siteLink, type Anchor } from "../anchors";
+import { hiddenAt } from "../tree";
 import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
 import { CONSENT_CSS, consentWords, usedCategories } from "../consent";
 import { isCellParent, layoutCells, sectionFrame, sectionRows, stackZ } from "../cells";
@@ -62,7 +64,7 @@ import {
 } from "../styles";
 import { googleFontsHref, themeVars } from "../theme";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
-import { CAROUSEL_COMPONENT, CONSENT_COMPONENT, EMBED_CODE_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
+import { CAROUSEL_COMPONENT, CONSENT_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { EMBED_ALLOW, EMBED_SANDBOX, embedDoc, embedFrameStyle, embedInlineStyle, embedOf, embedShellStyle } from "../embed";
 
 /**
@@ -110,8 +112,24 @@ function decls(style: CSSProperties | Record<string, unknown>): Map<string, stri
 class Sheet {
   private rules = new Map<string, Record<Breakpoint, Map<string, string>>>();
 
+  /** Boxes left out on some devices, by selector. */
+  private hidden = new Map<string, Breakpoint[]>();
+
   add(selector: string, per: (bp: Breakpoint) => CSSProperties | Record<string, unknown>) {
-    this.rules.set(selector, { desktop: decls(per("desktop")), tablet: decls(per("tablet")), mobile: decls(per("mobile")) });
+    const off = this.hidden.get(selector);
+    const at = (bp: Breakpoint) => {
+      const d = decls(per(bp));
+      if (off?.includes(bp)) d.set("display", "none");
+      // Said outright, so the next size down doesn't inherit "none".
+      else if (off && !d.has("display")) d.set("display", "block");
+      return d;
+    };
+    this.rules.set(selector, { desktop: at("desktop"), tablet: at("tablet"), mobile: at("mobile") });
+  }
+
+  /** Don't show `selector` on these devices. Call before its rule is added. */
+  hide(selector: string, on: Breakpoint[]) {
+    this.hidden.set(selector, on);
   }
 
   toString(): string {
@@ -177,9 +195,15 @@ function rich(text: string, ctx: Ctx, fx?: TextFx | null): string {
       if (r.b) el = `<strong>${el}</strong>`;
       if (!r.href) return el;
       checkLink(r.href, ctx);
-      return `<a href={${js(r.href)}}>${el}</a>`;
+      return `<a href={${js(siteHref(r.href, ctx))}}>${el}</a>`;
     })
     .join("");
+}
+
+/** A link to a section of the page being written is "#name", so the browser scrolls there without loading the page again. */
+function siteHref(href: string, ctx: Ctx): string {
+  const l = siteLink(href);
+  return l && l.hash && l.path === ctx.route ? href.slice(href.indexOf("#")) : href;
 }
 
 /** Warn about links to pages that don't exist. */
@@ -239,8 +263,11 @@ type Ctx = {
   /** Animations: CSS for all pages, and what this page's player starts. */
   motionCss: Map<string, string>;
   motion: { el: string; targets: string; clip: unknown }[];
-  /** Name of the page being written, for warnings. */
+  /** Name of the page being written, for warnings; its address. */
   page: string;
+  route: string;
+  /** Names in links of this page's sections, by block id: the ones a link leads to or that were named by hand. */
+  sectionIds: Map<string, string>;
 };
 
 function media(ctx: Ctx, src: unknown): string | null {
@@ -339,6 +366,10 @@ function effectsJson(effects: Effect[] | undefined, ctx: Ctx): string {
 function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (b.hidden) return "";
   const c = cls(b);
+  const off = BPS.filter((bp) => hiddenAt(b, bp));
+  // Shown nowhere: nothing to write.
+  if (off.length === BPS.length) return "";
+  if (off.length) ctx.sheet.hide(`.${c}`, off);
   animate(b, ctx, c);
   const hv = hoverOf(b);
   if (hv) ctx.hoverCss.push(hoverCss(b.type === "section" || ["stack", "card", "grid"].includes(b.type) ? `.${c}` : `.${c}__e`, hv));
@@ -355,7 +386,9 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
     const sticky = stickyFxOf(b);
     if (sticky) ctx.sticky = true;
-    return `<section className="${c}"${sticky ? ` data-sticky=${js(stickyAttr(sticky))}` : ""}>\n  <div className="${c}__g">\n${indent(kids(b), 4)}\n  </div>\n</section>`;
+    const id = ctx.sectionIds.get(b.id);
+    const pinned = ctx.sectionIds.size && b.props.pin === "top" ? ` data-pin="top"` : "";
+    return `<section${id ? ` id={${js(id)}}` : ""} className="${c}"${pinned}${sticky ? ` data-sticky=${js(stickyAttr(sticky))}` : ""}>\n  <div className="${c}__g">\n${indent(kids(b), 4)}\n  </div>\n</section>`;
   }
   if (["stack", "card", "grid"].includes(b.type)) {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme) }));
@@ -436,20 +469,22 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
         return wrap(`<a className="${c}__e" href={${js(to)}}>${label}</a>`);
       }
       checkLink(safeHref(b.props.href), ctx);
+      const href = siteHref(safeHref(b.props.href), ctx);
       if (fx) {
         ctx.site.add("ActionLink");
-        return wrap(`<ActionLink className="${c}__e" href={${js(safeHref(b.props.href))}}${b.props.newTab ? " newTab" : ""} effects={${fx}}>${label}</ActionLink>`);
+        return wrap(`<ActionLink className="${c}__e" href={${js(href)}}${b.props.newTab ? " newTab" : ""} effects={${fx}}>${label}</ActionLink>`);
       }
       const tab = b.props.newTab ? ` target="_blank" rel="noopener noreferrer"` : "";
-      return wrap(`<a className="${c}__e" href={${js(safeHref(b.props.href))}}${tab}>${label}</a>`);
+      return wrap(`<a className="${c}__e" href={${js(href)}}${tab}>${label}</a>`);
     }
     case "logo": {
       // The brand kit's logo, else its name in the heading font.
       const name = theme.brandName || "Your brand";
       ctx.sheet.add(`.${c}__e`, () => logoBoxStyle(b));
       const src = media(ctx, logoSrc(b, theme));
-      const href = safeHref(str(b.props.href, "/") || "/");
-      checkLink(href, ctx);
+      const to = safeHref(str(b.props.href, "/") || "/");
+      checkLink(to, ctx);
+      const href = siteHref(to, ctx);
       if (src) {
         ctx.sheet.add(`.${c}__i`, () => logoImgStyle(b));
         return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}} alt={${js(name)}} />\n</a>`);
@@ -641,7 +676,7 @@ function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean
       img ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="pp-image" src={${js(img)}} alt="" />` : "",
       title ? `<h2 className="pp-title" id=${js(titleId)}>{${js(title)}}</h2>` : "",
       str(b.props.text) ? `<p className="pp-text">${rich(str(b.props.text), ctx)}</p>` : "",
-      cta ? `<a className="pp-cta" href={${js(safeHref(b.props.ctaHref))}}>{${js(cta)}}</a>` : "",
+      cta ? `<a className="pp-cta" href={${js(siteHref(safeHref(b.props.ctaHref), ctx))}}>{${js(cta)}}</a>` : "",
     ].filter(Boolean);
     const load = b.props.opens === "load";
     const props = [
@@ -927,6 +962,26 @@ ${entries.join("\n")}
 `;
 }
 
+/** Per page, the sections that get an id in the page: linked to from anywhere on the site, or named by hand. */
+function linkedSections(pages: Page[], project: Project, ctx: Ctx): Map<Page, Map<string, string>> {
+  const all = new Map(pages.map((p) => [p, sectionAnchors(p.root)]));
+  const anchors = (p: Page): Map<string, Anchor> => all.get(p)!;
+  const out = new Map(pages.map((p) => [p, new Map([...anchors(p).values()].filter((a) => a.own).map((a) => [a.id, a.name]))]));
+  const follow = (href: string, from: Page) => {
+    const at = linkedSection(href, from, pages, anchors);
+    if (at === "missing") ctx.warnings.push(`“${pageName(from)}” links to ${href}, but that page has no section with that name.`);
+    else if (at) out.get(at.page)!.set(at.id, anchors(at.page).get(at.id)!.name);
+  };
+  const walk = (b: Block, from: Page) => {
+    if (b.hidden) return;
+    for (const href of linksIn(b)) follow(href, from);
+    for (const k of b.children) walk(k, from);
+  };
+  for (const p of pages) walk(p.root, p);
+  if (project.consent.enabled && pages[0] && str(project.consent.policyHref)) follow(str(project.consent.policyHref), pages[0]);
+  return out;
+}
+
 export function compileSite({ pages: raw, project, assetPath }: ExportInput): ExportResult {
   // Blocks linked to a saved style are written with its look.
   const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
@@ -963,8 +1018,11 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     routes: new Set(pages.map((p) => p.route)),
     pageRoutes: new Map(pages.map((p) => [p.id, p.route])),
     page: "",
+    route: "",
+    sectionIds: new Map(),
   };
-  const used = { show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const sectionIds = linkedSections(pages, project, ctx);
+  const used = { show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
@@ -975,8 +1033,11 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsShow: false, needsSave: false, motion: [], page: pageName(p) });
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
     const body = p.root.children.map((b) => emitBlock(b, p.root, ctx)).filter(Boolean).join("\n\n");
+    // Room for a sticky bar above a linked section, and sections that appear once the page's row has loaded.
+    const sectionLinks = ctx.sectionIds.size > 0 && (!!record || p.root.children.some((b) => b.type === "section" && b.props.pin === "top" && !b.hidden));
+    used.sectionLinks ||= sectionLinks;
     // The item page's own data, from the same content file as the collection's lists.
     const itemsVar = item ? `items_${slugify(item.slug).replace(/-/g, "_")}` : "";
     if (item) ctx.imports.set(itemsVar, `content/${item.slug}.json`);
@@ -993,6 +1054,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
       ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
       ...(ctx.textFxObserver ? [`import TextFx from "${up}components/TextFx";`] : []),
+      ...(sectionLinks ? [`import SectionLinks from "${up}components/SectionLinks";`] : []),
       ...(ctx.sticky ? [`import StickyNav from "${up}components/StickyNav";`] : []),
       ...(rowImports.length
         ? [`import ${[record ? "RowPage" : "", ctx.rowParts.size ? `{ ${[...ctx.rowParts].join(", ")} }` : ""].filter(Boolean).join(", ")} from "${up}components/Row";`]
@@ -1012,7 +1074,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     const meta = pageMetadata(p, ctx);
     // Outside the component, so its identity is stable and the animations start once.
     const motion = ctx.motion.length ? `const motion = ${JSON.stringify(ctx.motion, null, 2)};\n\n` : "";
-    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}${ctx.textFxObserver ? "\n<TextFx />" : ""}${ctx.sticky ? "\n<StickyNav />" : ""}`;
+    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}${ctx.textFxObserver ? "\n<TextFx />" : ""}${sectionLinks ? "\n<SectionLinks />" : ""}${ctx.sticky ? "\n<StickyNav />" : ""}`;
     used.textFxObserver ||= ctx.textFxObserver;
     ctx.stickyCss ||= ctx.sticky;
     // The page's entrance: CSS keyframes on <main>, with this page's length.
@@ -1120,7 +1182,7 @@ main a {
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion: no-preference) {\n  html {\n    scroll-behavior: smooth;\n  }\n}\n\n` : ""}@media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -1263,6 +1325,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
+  if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;
   for (const v of used.content.values()) {

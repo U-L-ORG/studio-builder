@@ -1,4 +1,5 @@
 import type { Block, Breakpoint, Cell } from "./schema";
+import { hiddenAt } from "./tree";
 
 /**
  * Sections lay their children out on a grid of square cells, 18 across.
@@ -144,16 +145,19 @@ function overlapGroups(blocks: Block[], desk: Map<string, Cell>): Block[][] {
  * Mobile layout: blocks moved or resized on mobile keep that spot; the rest flow left to right and
  * top to bottom in desktop reading order, each at its mobile size, skipping taken squares. Blocks
  * that overlap on desktop move as one piece, scaled together, so they overlap the same way on a phone.
+ * Blocks hidden on phones take no room; they get a spot after the others, for when they are shown again.
  */
 function layoutMobile(section: Block): Map<string, Cell> {
   const frame = { col: 1, w: MOBILE_COLS };
   const desk = layoutCells(section, "desktop");
   const out = new Map<string, Cell>();
-  const order = [...section.children].sort((a, b) => {
-    const x = desk.get(a.id)!;
-    const y = desk.get(b.id)!;
-    return x.row - y.row || x.col - y.col;
-  });
+  const order = section.children
+    .filter((c) => !hiddenAt(c, "mobile"))
+    .sort((a, b) => {
+      const x = desk.get(a.id)!;
+      const y = desk.get(b.id)!;
+      return x.row - y.row || x.col - y.col;
+    });
   for (const c of order) {
     const p = c.place?.mobile;
     if (p) out.set(c.id, isLayered(section) ? clampCell(p, frame) : freeCell(clampCell(p, frame), out.values(), frame));
@@ -197,6 +201,12 @@ function layoutMobile(section: Block): Map<string, Cell> {
     }
     row = at.row;
     col = at.col + w;
+  }
+  let below = 1;
+  for (const c of out.values()) below = Math.max(below, c.row + c.h);
+  for (const c of section.children) {
+    if (out.has(c.id)) continue;
+    out.set(c.id, clampCell(c.place?.mobile ?? { col: 1, row: below, ...mobileSize(c, desk.get(c.id)!) }, frame));
   }
   return out;
 }
@@ -271,12 +281,21 @@ export function ownRows(section: Block): number {
   return Math.max(MIN_ROWS, isLegacySection(section) ? Math.ceil(r * scaleOf(section)) : Math.round(r));
 }
 
-/** Rows a section shows: its own height setting, or more if a child reaches further down. */
+/** The cells of the blocks this device shows. */
+export function shownCells(section: Block, cells: Map<string, Cell>, bp: Breakpoint): Map<string, Cell> {
+  const off = section.children.filter((c) => hiddenAt(c, bp));
+  if (!off.length) return cells;
+  const out = new Map(cells);
+  for (const c of off) out.delete(c.id);
+  return out;
+}
+
+/** Rows a section shows: its own height setting, or more if a child shown on this device reaches further down. */
 export function sectionRows(section: Block, cells: Map<string, Cell>, bp: Breakpoint = "desktop"): number {
   // On mobile the blocks restack, so the desktop height setting doesn't apply (unless it is empty).
   const own = bp === "mobile" && cells.size ? 0 : ownRows(section);
   let bottom = 0;
-  for (const c of cells.values()) bottom = Math.max(bottom, c.row + c.h - 1);
+  for (const c of shownCells(section, cells, bp).values()) bottom = Math.max(bottom, c.row + c.h - 1);
   return Math.max(MIN_ROWS, own, bottom);
 }
 
@@ -452,7 +471,7 @@ export function pageBands(root: Block, bp: Breakpoint): Band[] {
   let cur: Band | null = null;
   let next = CELL_COLS + 1;
   root.children.forEach((c, index) => {
-    if (c.hidden) return;
+    if (c.hidden || hiddenAt(c, bp)) return;
     const frame = isCellParent(c) && bp !== "mobile" ? sectionFrame(c) : FULL_FRAME;
     if (!cur || frame.col < next) {
       cur = { members: [], gaps: [], rows: 0 };

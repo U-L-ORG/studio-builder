@@ -34,6 +34,22 @@ export const STICKY_CSS = `[data-sticky] {
   }
 }`;
 
+/**
+ * How much of the top of the screen sticky bars cover once `el` is scrolled to: only bars before it on
+ * the page, and not one that slides away on the way down. `top` is how far `el` is below the scroller's
+ * top now, `y` how far the page is scrolled. The export has the same logic (export/widgets.ts).
+ */
+export function stickyRoom(el: Element, bars: Iterable<HTMLElement>, top: number, y: number): number {
+  let room = 0;
+  for (const bar of bars) {
+    if (bar === el || !(bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    const h = bar.getBoundingClientRect().height;
+    const slidesAway = (bar.dataset.sticky ?? "").includes("hide") && top > 4 && y + top > h;
+    if (!slidesAway) room = Math.max(room, h);
+  }
+  return room;
+}
+
 /** The data-sticky value for a section. */
 export const stickyAttr = (fx: StickyFx) => [fx.shadow ? "shadow" : "", fx.hide ? "hide" : ""].filter(Boolean).join(" ");
 

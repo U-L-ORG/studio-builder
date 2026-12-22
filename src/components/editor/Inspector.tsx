@@ -6,11 +6,9 @@ import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/l
 import { blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
 import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
 import { linkedStyle } from "@/lib/shared-styles";
-import { findBlock, findParent, flatten, spanAt } from "@/lib/tree";
+import { findBlock, findParent, flatten, hiddenAt, spanAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
-import { usePages } from "@/store/pages";
-import { pageName } from "@/lib/pages";
 import { INPUT_TYPES, PATTERNS, humanize, inputFor, type FormField } from "@/lib/data/types";
 import { fieldsFor, formFields, tableColumns } from "@/lib/data/blocks";
 import { useUi } from "@/store/ui";
@@ -22,6 +20,7 @@ import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
 import { PageTransitionSettings, TextEffectSettings } from "./MotionSettings";
 import { PageSeoSettings } from "./SeoSettings";
 import { PageAccessSettings } from "./AccessSettings";
+import { AnchorField, LinkOptions, LinkPicker, keepAnchor } from "./LinkPicker";
 import { HoverSettings } from "./HoverSettings";
 import { clickAction } from "@/lib/data/app";
 
@@ -148,6 +147,7 @@ function ContentTab({ b }: { b: Block }) {
       {fields.map((f) => (
         <Field key={f.key} b={b} field={f} disabled={!!b.locked} onChange={(v) => updateProps(b.id, { [f.key]: v })} />
       ))}
+      {b.type === "section" && <AnchorField b={b} />}
       <AppSection b={b} />
     </div>
   );
@@ -158,7 +158,6 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
   const onSquares = useEditor((s) => isCellParent(findParent(s.page.root, b.id)?.parent));
   const collections = useProject((s) => s.project.collections);
   const tables = useProject((s) => s.project.data.tables);
-  const pages = usePages((s) => s.list);
   const updateProps = useEditor((s) => s.updateProps);
   const table = tables.find((t) => t.name === b.props.table);
   // The condition only matters once a column is chosen.
@@ -293,7 +292,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       );
     }
     default: {
-      return (
+      const text = (
         <label className="sb-field">
           <span>{f.label}</span>
           <DraftText
@@ -302,18 +301,17 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
             value={typeof value === "string" ? value : ""}
             placeholder={"placeholder" in f ? f.placeholder : undefined}
             disabled={disabled}
-            onChange={onChange}
+            onChange={
+              f.kind === "url"
+                ? (v) => {
+                    keepAnchor(v);
+                    onChange(v);
+                  }
+                : onChange
+            }
             list={f.kind === "url" ? "sb-inspector-pages" : undefined}
           />
-          {f.kind === "url" && (
-            <datalist id="sb-inspector-pages">
-              {pages.map((p) => (
-                <option key={p.id} value={p.route}>
-                  {pageName(p)}
-                </option>
-              ))}
-            </datalist>
-          )}
+          {f.kind === "url" && <LinkOptions id="sb-inspector-pages" />}
           {"hint" in f && f.hint && <small className="sb-hint">{f.hint}</small>}
           {f.kind === "textarea" && (b.type === "text" || b.type === "heading") && (
             <small className="sb-hint">
@@ -321,6 +319,13 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
             </small>
           )}
         </label>
+      );
+      if (f.kind !== "url") return text;
+      return (
+        <div className="sb-field">
+          {text}
+          <LinkPicker label={f.label} value={typeof value === "string" ? value : ""} disabled={disabled} onPick={onChange} />
+        </div>
       );
     }
   }
@@ -864,6 +869,8 @@ function LayoutTab({ b }: { b: Block }) {
       </section>
       )}
 
+      <ShowOn b={b} />
+
       <ReuseSection key={b.id} b={b} />
 
       <section className="sb-section" aria-labelledby="arrange-h">
@@ -875,9 +882,42 @@ function LayoutTab({ b }: { b: Block }) {
           <button className="sb-btn sb-btn--danger" disabled={locked} onClick={removeSelected}>Delete</button>
         </div>
         <Toggle label="Lock block" hint="Stops moving, resizing and editing" checked={locked} onChange={(v) => patch(b.id, { locked: v || undefined })} />
-        <Toggle label="Hide in editor" checked={!!b.hidden} onChange={(v) => patch(b.id, { hidden: v || undefined })} />
+        <Toggle label="Hide everywhere" hint="On the canvas and on the site" checked={!!b.hidden} onChange={(v) => patch(b.id, { hidden: v || undefined })} />
       </section>
     </div>
+  );
+}
+
+/** Which devices show the block. Hidden ones stay in Layers, where they can be selected and shown again. */
+function ShowOn({ b }: { b: Block }) {
+  const patch = useEditor((s) => s.patch);
+  const bp = useEditor((s) => s.breakpoint);
+  const off = BPS.filter((x) => hiddenAt(b, x.bp)).map((x) => x.bp);
+  const toggle = (k: Breakpoint) => {
+    const next = off.includes(k) ? off.filter((x) => x !== k) : [...off, k];
+    const { hiddenOn: _, ...rest } = b.visibility ?? {};
+    const visibility = next.length ? { ...rest, hiddenOn: next } : rest;
+    patch(b.id, { visibility: Object.keys(visibility).length ? visibility : undefined });
+  };
+  return (
+    <section className="sb-section" aria-labelledby="show-h">
+      <h3 id="show-h" className="sb-section-title">Show on</h3>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+        {BPS.map(({ bp: k, label }) => (
+          <button key={k} className="sb-btn" style={{ padding: "0 6px" }} aria-pressed={!off.includes(k)} title={off.includes(k) ? `Hidden on ${label.toLowerCase()}. Click to show it.` : `Shown on ${label.toLowerCase()}. Click to hide it.`} onClick={() => toggle(k)}>
+            <Icon name={k} size={14} />
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="sb-hint">
+        {off.length === BPS.length
+          ? "Hidden on every device, so visitors never see it."
+          : off.includes(bp)
+            ? "Not on the canvas now, because it is hidden on this device. Click the device above to show it again."
+            : "Click a device to hide this block there. On the site, mobile is up to 640 px wide and tablet up to 1100 px."}
+      </p>
+    </section>
   );
 }
 
