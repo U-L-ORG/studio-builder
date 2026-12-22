@@ -225,6 +225,10 @@ export function design(theme: SiteTheme, look: Look = {}) {
     const n = look.tones?.length ?? 0;
     return n ? look.tones![(from + c + r * (n === 2 ? 1 : 2)) % n] : undefined;
   };
+  /** Skips the next picture tone when it is the colour of the band behind it. */
+  const against = (bg?: string) => {
+    if (bg && look.tones && look.tones.length > 1 && look.tones[toneAt % look.tones.length] === bg) toneAt++;
+  };
   const pic = (alt: string, col: number, row: number, w: number, hgt: number, o: { delay?: number; load?: boolean; tone?: string; radius?: number; z?: number; still?: boolean } & At = {}) => {
     const { delay = 0, load = false, tone, radius, z, still, ...rest } = o;
     const own = tone ?? (look.tones?.length ? look.tones[toneAt++ % look.tones.length] : undefined);
@@ -650,6 +654,7 @@ export function design(theme: SiteTheme, look: Look = {}) {
       });
       const end = title.next + o.items.length;
       const rows = Math.max(9, end + (o.b ? 1 : 0) + 1);
+      against(o.bg);
       return sec(rows, [pic(o.pic, pc, 2, 7 + (o.flip ? 0 : 1), rows - 2), ...(o.l ? [label(o.l, 2, { col: tc, w: 7, bg: o.bg })] : []), title.b, ...kids, ...(o.b ? [at("button", button(o.b, "primary", o.bg), tc, end, buttonWidth(o.b[0]), 1)] : [])], o);
     },
     /** Large names in rows with a line and a link. */
@@ -728,6 +733,7 @@ export function design(theme: SiteTheme, look: Look = {}) {
       const items = (o.list ?? []).map((x, i) => at("text", t(`✓  ${x}`, "md", { weight: 500 }), col, p.next + i, 7, 1, { motion: move(100 + i * 60) }));
       const end = p.next + items.length;
       const rows = Math.max(o.height ?? 9, end + (o.b ? 2 : 1));
+      against(o.bg);
       const image = o.edge ? pic(o.pic, o.flip ? 10 : 1, 1, 9, rows, { radius: 0 }) : pic(o.pic, o.flip ? 10 : 2, 2, 8, rows - 2);
       return sec(rows, [image, label(o.l, 2, { col, w: 7, bg: o.bg }), a.b, p.b, ...items, ...(o.b ? [at("button", button(o.b, "primary", o.bg), col, end, buttonWidth(o.b[0]), 1)] : [])], o);
     },
