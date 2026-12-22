@@ -697,12 +697,16 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 
 /* ─── Starter templates ─── */
 .sb-empty-template { margin-top: 8px; pointer-events: auto; }
-.sb-dialog:has(.sb-tpl-browser) { width: min(1280px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 24px); }
+/* The window fills the screen; the list takes whatever height the rest leaves. */
+.sb-dialog:has(.sb-tpl-browser) { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 16px 24px; border: 0; border-radius: 0; overflow: hidden; }
+.sb-dialog:has(.sb-tpl-browser)[open] { display: flex; flex-direction: column; }
+.sb-dialog:has(.sb-tpl-browser) > .sb-stack, .sb-tpl-dialog, .sb-tpl-browser, .sb-tpl-main { flex: 1; min-height: 0; }
+.sb-dialog:has(.sb-tpl-browser) .sb-field > input { max-width: 420px; }
 .sb-tpl-dialog { gap: 14px; }
-.sb-tpl-browser { display: grid; gap: 12px; }
-.sb-tpl-main { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 18px; height: max(320px, min(680px, calc(100vh - 340px))); }
+.sb-tpl-browser { display: flex; flex-direction: column; gap: 12px; }
+.sb-tpl-main { display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 18px; }
 .sb-tpl-main--view { grid-template-columns: minmax(0, 1fr); }
-.sb-tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px 16px; align-content: start; overflow-y: auto; padding: 3px 8px 12px 3px; }
+.sb-tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 20px 16px; align-content: start; overflow-y: auto; padding: 3px 8px 12px 3px; }
 .sb-tpl-card { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sb-tpl-frame { position: relative; display: block; aspect-ratio: 4 / 5; margin-bottom: 5px; overflow: hidden; border-radius: 10px; background: var(--sunken); }
 .sb-tpl-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 140ms ease; }

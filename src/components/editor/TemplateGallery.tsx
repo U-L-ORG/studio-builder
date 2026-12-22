@@ -5,10 +5,12 @@ import { EFFECTS_CSS } from "@/lib/effects/css";
 import { DEFAULT_PROJECT } from "@/lib/project";
 import type { Block } from "@/lib/schema";
 import { PAGE_MARGIN, fontsInTree } from "@/lib/styles";
+import { watchNear } from "@/lib/near-view";
 import { TEMPLATE_TYPES, allTemplates, type SiteTemplate } from "@/lib/templates";
 import { googleFontsHref } from "@/lib/theme";
 import { DEVICE_WIDTH } from "./Canvas";
 import { PreviewStage, still } from "./PreviewStage";
+import { SiteFonts } from "./SiteFonts";
 import { Icon } from "./icons";
 
 type Device = "desktop" | "mobile";
@@ -42,7 +44,7 @@ function Stage({ template, page, device, card }: { template: SiteTemplate; page:
   const scale = size.width / DEVICE_WIDTH[device] || 0.01;
   return (
     <div ref={box} aria-hidden="true" inert style={card ? { height: "100%" } : { height: Math.round(size.height * scale), maxWidth: device === "mobile" ? DEVICE_WIDTH.mobile : undefined, overflow: "hidden" }}>
-      {fonts && <link rel="stylesheet" href={fonts} precedence="default" />}
+      <SiteFonts href={fonts} />
       <PreviewStage project={project} root={root} bp={device} width={DEVICE_WIDTH[device]} scale={scale} margin={PAGE_MARGIN[device]} fill={card} squares />
     </div>
   );
@@ -52,11 +54,7 @@ function Stage({ template, page, device, card }: { template: SiteTemplate; page:
 function Card({ template, picked, onPick, onLook }: { template: SiteTemplate; picked: boolean; onPick: () => void; onLook: () => void }) {
   const frame = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
-  useEffect(() => {
-    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "400px" });
-    io.observe(frame.current!);
-    return () => io.disconnect();
-  }, []);
+  useEffect(() => watchNear(frame.current!, "800px", setNear), []);
   return (
     <div className="sb-tpl-card">
       <span ref={frame} className="sb-tpl-frame">

@@ -3,6 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { googleFontsHref } from "@/lib/theme";
 import { loadThumb } from "@/lib/cloud/workspaces";
+import { SiteFonts } from "@/components/editor/SiteFonts";
 import { PreviewStage, still } from "@/components/editor/PreviewStage";
 import { fontsInTree } from "@/components/editor/Renderer";
 
@@ -55,7 +56,7 @@ export const ProjectThumb = memo(function ProjectThumb({ id, version }: { id: st
     <div ref={el} className="sb-thumb" aria-hidden="true" inert data-loading={data === undefined || undefined}>
       {data && root && root.children.length > 0 && scale > 0 ? (
         <>
-          {fonts && <link rel="stylesheet" href={fonts} precedence="default" />}
+          <SiteFonts href={fonts} />
           <PreviewStage project={data.project} root={root} bp="desktop" width={WIDTH} scale={scale} margin={40} fill />
         </>
       ) : (

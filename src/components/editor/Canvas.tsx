@@ -28,6 +28,7 @@ import { useCrop } from "@/store/crop";
 import { EffectsCss } from "./EffectsPanel";
 import { useUi } from "@/store/ui";
 import { Icon } from "./icons";
+import { SiteFonts } from "./SiteFonts";
 import { usePages } from "@/store/pages";
 import { PresenceLayer } from "@/components/cloud/PresenceLayer";
 import { matchRoute } from "@/lib/data/app";
@@ -257,7 +258,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
       }}
       style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", display: "flex", padding: preview ? "0 24px" : "20px 24px 72px", boxSizing: "border-box" }}
     >
-      {fontsHref && <link rel="stylesheet" href={fontsHref} precedence="default" />}
+      <SiteFonts href={fontsHref} />
       {marquee && (
         <div
           aria-hidden="true"

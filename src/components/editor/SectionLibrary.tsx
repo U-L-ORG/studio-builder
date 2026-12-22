@@ -5,6 +5,7 @@ import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { Dialog } from "@/components/cloud/ui";
 import { KIND_GROUPS, SECTORS, SECTION_KINDS, filterSections, sectionIndex, withBrand, type LibrarySection, type SectionFilter, type SectionKind } from "@/lib/sections";
 import type { Block } from "@/lib/schema";
+import { watchNear } from "@/lib/near-view";
 import { PAGE_MARGIN } from "@/lib/styles";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
@@ -65,18 +66,17 @@ function SectionPreview({ section, device }: { section: LibrarySection; device: 
 
   useEffect(() => {
     const el = box.current!;
-    const io = new IntersectionObserver((all) => setSeen(all[all.length - 1].isIntersecting), { rootMargin: "500px" });
+    const stop = watchNear(el, "600px", setSeen);
     const ro = new ResizeObserver(() => {
       setWidth(el.clientWidth);
       // Transforms don't change layout, so the box takes the scaled height itself, and keeps it while it isn't drawn.
       const drawn = el.firstElementChild as HTMLElement | null;
       if (drawn?.offsetHeight) setHeight(drawn.offsetHeight);
     });
-    io.observe(el);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => {
-      io.disconnect();
+      stop();
       ro.disconnect();
     };
   }, [seen, device]);
