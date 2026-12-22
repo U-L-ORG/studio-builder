@@ -18,7 +18,7 @@
 Without Supabase, one project saves in this browser. With Supabase set up (docs/SUPABASE.md), projects live in the database.
 
 ## Phase 2: workflow
-1. ✅ Accounts: email sign-in link, projects list; project settings and editor light/dark theme
+1. ✅ Accounts: email and password sign-in, projects list; project settings and editor light/dark theme
 2. ✅ "Save as preset" (Add → Saved; kept in the project in this browser)
 3. ✅ Reusable blocks: linked copies, "Update all copies" on every page, variants, detach
 4. ✅ Version history: autosave every 5 minutes, named versions, restore (undoable; current page kept first)

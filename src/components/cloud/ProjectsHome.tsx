@@ -268,7 +268,10 @@ export function ProjectsHome() {
                   <span>{me.email}</span>
                 </>
               }
-              items={[{ label: "Sign out", icon: "back", run: () => void leave() }]}
+              items={[
+                { label: "Change password", icon: "lock", run: () => location.assign("/auth/password") },
+                { label: "Sign out", icon: "back", run: () => void leave() },
+              ]}
             />
           )}
         </div>
