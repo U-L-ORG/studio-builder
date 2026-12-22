@@ -209,7 +209,7 @@ const climbing = template(
     pages: [
       ["Home", "/", () => [
         hero.bento({ l: "Indoor climbing", h: "Fall off.\nTry again.\nGet chips.", t: "Boulders and ropes for people who have never climbed and people who never stop.", b: ["Get a day pass", "/prices"], fact: ["140", "routes, a third of them new each month"], note: ["First time? Shoes are free", "Every weekday before four, no booking needed."], pics: ["Climber reaching for a yellow hold", "Chalky hands", "Kids' wall with giant holds"], tiles: ["theme:accent", "swatch:lemon", "swatch:coral"] }),
-        part.grid({ l: "Pick a colour", h: "Every colour is a grade", items: [["Yellow", "First day, first ladder"], ["Green", "You own shoes now"], ["Red", "You talk about shoes now"], ["Black", "We don't know how either"]], cols: 4, tall: 4, go: ["See the walls →", "/walls"] }),
+        part.grid({ l: "Pick a colour", h: "Every colour is a grade", items: [["Coral", "First day, first ladder"], ["Green", "You own shoes now"], ["Yellow", "You only talk about shoes now"]], cols: 3, tall: 5, go: ["See the walls →", "/walls"] }),
         part.strip(["Allez", "Just one more", "Is that a foothold?", "Send it"], { bg: "swatch:jade", size: 56 }),
         part.split({ l: "Kids and school groups", h: "They'll sleep\nvery well", t: "Coached sessions for ages five and up. Harnesses in every size, patience in extra large.", b: ["Kids' courses", "/courses"], pic: "Child in a harness giving a thumbs up", bg: "swatch:coral" }),
         part.nudge({ h: "Wall's open\ntill eleven", t: "Come after work. The soup lasts till nine.", b: ["Buy a pass", "/prices"] }),

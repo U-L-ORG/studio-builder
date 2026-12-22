@@ -116,16 +116,15 @@ describe("exporting and importing a project", () => {
     expect(new Set(files.map((f) => f.path)).size).toBe(files.length);
   });
 
-  it("brings every template back unchanged", async () => {
+  // One test each: together they take longer than one test may.
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))("brings the %s template back unchanged", async (_, t) => {
     useFiles({});
-    for (const t of TEMPLATES) {
-      const pages = t.pages.map((tp, i): Page => ({ id: i ? `pg_${i}` : "home", name: tp.name, route: tp.route, access: "public", roles: [], root: tp.build() }));
-      const p = project({ theme: structuredClone(t.theme) });
-      const back = await readProjectZip(zip((await exportFiles(pages, p)).files));
-      // Through JSON: a key set to undefined and a missing key are the same once saved.
-      expect(back.pages).toEqual(JSON.parse(JSON.stringify(pages)));
-      expect(back.project).toEqual(p);
-    }
+    const pages = t.pages.map((tp, i): Page => ({ id: i ? `pg_${i}` : "home", name: tp.name, route: tp.route, access: "public", roles: [], root: tp.build() }));
+    const p = project({ theme: structuredClone(t.theme) });
+    const back = await readProjectZip(zip((await exportFiles(pages, p)).files));
+    // Through JSON: a key set to undefined and a missing key are the same once saved.
+    expect(back.pages).toEqual(JSON.parse(JSON.stringify(pages)));
+    expect(back.project).toEqual(p);
   });
 
   it("keeps the editable copy out of what gets published", async () => {
