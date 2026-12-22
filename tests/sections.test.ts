@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { compileSite } from "@/lib/export/compile";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
 import { SECTIONS, SECTION_KINDS, sectionIndex, withBrand } from "@/lib/sections";
-import { TEMPLATES } from "@/lib/templates";
+import { allTemplates } from "@/lib/templates";
 import { layoutCells, overlaps, sectionRows } from "@/lib/cells";
 import { flatten } from "@/lib/tree";
 import { makeBlock } from "@/lib/blocks";
 import { project, root } from "./helpers";
+
+const TEMPLATES = await allTemplates();
 
 const pageOf = (s: Block): Page => ({ id: "p0", name: "Home", route: "/", access: "public", roles: [], root: root([s]) });
 /** Every colour a block sets on itself, hover included. */

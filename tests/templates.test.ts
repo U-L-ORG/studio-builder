@@ -1,11 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { compileSite } from "@/lib/export/compile";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
-import { TEMPLATES } from "@/lib/templates";
+import { TEMPLATE_TYPES, allTemplates, firstTemplates } from "@/lib/templates";
+import { contrastRatio } from "@/lib/theme";
+import { restaurant } from "@/lib/templates/restaurant";
 import { layoutCells } from "@/lib/cells";
 import { project } from "./helpers";
 
+const TEMPLATES = await allTemplates();
+const FIRST = new Set((await firstTemplates()).map((t) => t.id));
 const ids = (b: Block): string[] => [b.id, ...b.children.flatMap(ids)];
+
+describe("template types", () => {
+  it("say how many templates they hold, and no two templates share an id", async () => {
+    for (const t of TEMPLATE_TYPES) expect((await t.load()).length, t.label).toBe(t.count);
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
+  });
+
+  it("open every home page of a type with a different first screen", async () => {
+    for (const type of TEMPLATE_TYPES) {
+      const shapes = (await type.load()).map((t) => {
+        const first = t.pages[0].build().children.find((s) => Number(s.props.rows) > 3)!;
+        const second = t.pages[0].build().children.filter((s) => Number(s.props.rows) > 3)[1];
+        return [first, second].map((s) => s.children.map((c) => `${c.type}@${Object.values(c.place!.desktop!).join()}`).join(" ")).join("|");
+      });
+      expect(new Set(shapes).size, type.label).toBe(shapes.length);
+    }
+  });
+});
 
 describe("starter templates", () => {
   for (const t of TEMPLATES) {
@@ -26,6 +48,8 @@ describe("starter templates", () => {
             expect(c.col + c.w - 1, `${p.name}: a block is past the last column`).toBeLessThanOrEqual(18);
             expect(c.row + c.h - 1, `${p.name}: a block is below its section (${rows} rows)`).toBeLessThanOrEqual(rows);
           }
+          // Text laid over a picture on purpose.
+          if (s.props.layered) continue;
           for (let i = 0; i < cells.length; i++)
             for (let j = i + 1; j < cells.length; j++) {
               const a = cells[i], b = cells[j];
@@ -46,6 +70,14 @@ describe("starter templates", () => {
         }
     });
 
+    it(`${t.id}: its colours can be read`, () => {
+      const c = t.theme.colors;
+      // The first twelve were drawn with a little less contrast in places.
+      const [onAccent, muted] = FIRST.has(t.id) ? [3, 4.3] : [4.5, 4.5];
+      for (const [a, b] of [["text", "background"], ["text", "surface"], ["onAccent", "accent"], ["onDark", "dark"]] as const) expect(contrastRatio(c[a], c[b]), `${a} on ${b}`).toBeGreaterThanOrEqual(a === "onAccent" ? onAccent : 4.5);
+      expect(contrastRatio(c.muted, c.background), "muted on background").toBeGreaterThanOrEqual(muted);
+    });
+
     it(`${t.id}: builds fresh ids each time`, () => {
       const a = ids(t.pages[0].build()).filter((x) => x !== "root");
       const b = new Set(ids(t.pages[0].build()));
@@ -61,13 +93,13 @@ describe("starter templates", () => {
 
 describe("brand kit logo", () => {
   const logoPage = (props: Record<string, unknown> = {}): Page => {
-    const root = TEMPLATES[0].pages[0].build();
+    const root = restaurant.pages[0].build();
     const nav = root.children[0];
     const logo = nav.children.find((b) => b.type === "logo")!;
     logo.props = { ...logo.props, ...props };
     return { id: "p0", name: "Home", route: "/", access: "public", roles: [], root };
   };
-  const theme = (extra: Record<string, string>) => ({ ...TEMPLATES[0].theme, ...extra });
+  const theme = (extra: Record<string, string>) => ({ ...restaurant.theme, ...extra });
 
   it("exports the brand name while there is no logo image", () => {
     const out = compileSite({ pages: [logoPage()], project: project({ theme: theme({}) }), assetPath: () => null });

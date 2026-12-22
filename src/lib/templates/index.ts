@@ -1,25 +1,34 @@
 import type { SiteTemplate } from "./kit";
-import { agency } from "./agency";
-import { architecture } from "./architecture";
-import { clinic } from "./clinic";
-import { conference } from "./conference";
-import { film } from "./film";
-import { fitness } from "./fitness";
-import { hotel } from "./hotel";
-import { law } from "./law";
-import { portfolio } from "./portfolio";
-import { restaurant } from "./restaurant";
-import { saas } from "./saas";
-import { shop } from "./shop";
 
 export type { SiteTemplate, TemplatePage } from "./kit";
 
 /**
- * Starter templates: whole sites (theme plus pages) to begin a client project from.
- * Each page is built fresh on every use, so blocks get new ids and copies are independent.
+ * Starter templates: whole sites (theme plus pages) to begin a client project from, grouped by the type of
+ * business. Each page is built fresh on every use, so blocks get new ids and copies are independent.
  * Images are left empty (the placeholder shows) so each client's own photos go in; their alt text
  * describes the shot the layout was designed for.
+ *
+ * A type's templates are downloaded only when somebody looks at that type, so the builder opens as fast
+ * with hundreds of them. `count` is written by hand to show it without loading (a test checks it).
  */
-export const TEMPLATES: SiteTemplate[] = [restaurant, portfolio, agency, architecture, saas, shop, film, hotel, fitness, law, clinic, conference];
+export type TemplateType = { id: string; label: string; count: number; load: () => Promise<SiteTemplate[]> };
 
-export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);
+export const TEMPLATE_TYPES: TemplateType[] = [
+  { id: "ecommerce", label: "E-Commerce", count: 21, load: async () => (await import("./ecommerce")).TEMPLATES },
+  { id: "fitness", label: "Fitness", count: 1, load: async () => [(await import("./fitness")).fitness] },
+  { id: "law", label: "Law", count: 1, load: async () => [(await import("./law")).law] },
+  { id: "portfolio", label: "Portfolio", count: 1, load: async () => [(await import("./portfolio")).portfolio] },
+  { id: "restaurants", label: "Restaurants and cafés", count: 1, load: async () => [(await import("./restaurant")).restaurant] },
+  { id: "hotels", label: "Hotels and travel", count: 1, load: async () => [(await import("./hotel")).hotel] },
+  { id: "health", label: "Health and clinics", count: 1, load: async () => [(await import("./clinic")).clinic] },
+  { id: "property", label: "Architecture and property", count: 1, load: async () => [(await import("./architecture")).architecture] },
+  { id: "agencies", label: "Agencies and studios", count: 2, load: async () => [(await import("./agency")).agency, (await import("./film")).film] },
+  { id: "technology", label: "Technology", count: 1, load: async () => [(await import("./saas")).saas] },
+  { id: "events", label: "Events", count: 1, load: async () => [(await import("./conference")).conference] },
+];
+
+export const allTemplates = async (): Promise<SiteTemplate[]> => (await Promise.all(TEMPLATE_TYPES.map((t) => t.load()))).flat();
+
+/** The templates there were before a project remembered which pages came from one (Dec 2026). */
+const FIRST = new Set(["restaurant", "portfolio", "agency", "architecture", "saas", "shop", "film", "hotel", "fitness", "law", "clinic", "conference"]);
+export const firstTemplates = async () => (await allTemplates()).filter((t) => FIRST.has(t.id));

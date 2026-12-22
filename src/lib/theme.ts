@@ -90,13 +90,32 @@ export const FONTS: { name: string; kind: "Sans" | "Serif" | "Display" | "Mono" 
   { name: "IBM Plex Sans", kind: "Sans" },
   { name: "Outfit", kind: "Sans" },
   { name: "Sora", kind: "Sans" },
+  { name: "Archivo", kind: "Sans" },
+  { name: "Bricolage Grotesque", kind: "Sans" },
+  { name: "Epilogue", kind: "Sans" },
+  { name: "Figtree", kind: "Sans" },
+  { name: "Red Hat Display", kind: "Sans" },
+  { name: "Urbanist", kind: "Sans" },
   { name: "Playfair Display", kind: "Serif" },
+  { name: "Cormorant Garamond", kind: "Serif" },
+  { name: "EB Garamond", kind: "Serif" },
+  { name: "IBM Plex Serif", kind: "Serif" },
+  { name: "Marcellus", kind: "Serif" },
+  { name: "Newsreader", kind: "Serif" },
+  { name: "Spectral", kind: "Serif" },
   { name: "Fraunces", kind: "Serif" },
   { name: "Lora", kind: "Serif" },
   { name: "DM Serif Display", kind: "Serif" },
   { name: "Instrument Serif", kind: "Serif" },
   { name: "Bebas Neue", kind: "Display" },
   { name: "Syne", kind: "Display" },
+  { name: "Anton", kind: "Display" },
+  { name: "Barlow Condensed", kind: "Display" },
+  { name: "Cinzel", kind: "Display" },
+  { name: "Italiana", kind: "Display" },
+  { name: "Oswald", kind: "Display" },
+  { name: "Unbounded", kind: "Display" },
+  { name: "IBM Plex Mono", kind: "Mono" },
   { name: "JetBrains Mono", kind: "Mono" },
   { name: "System", kind: "Sans" },
 ];
@@ -109,11 +128,14 @@ export function fontStack(name: string | undefined, fallback: string): string {
   return `'${n}', ${generic}`;
 }
 
+/** Fonts drawn in one weight only: asking Google for others can make it refuse the whole stylesheet. */
+const ONE_WEIGHT = new Set(["DM Serif Display", "Instrument Serif", "Bebas Neue", "Marcellus", "Anton", "Italiana"]);
+
 /** One stylesheet link for every Google font the page uses. */
 export function googleFontsHref(names: string[]): string | null {
   const uniq = [...new Set(names.filter((n) => n && n !== "System" && FONTS.some((f) => f.name === n)))];
   if (!uniq.length) return null;
-  const fam = uniq.map((n) => `family=${n.replace(/ /g, "+")}:wght@400;500;600;700`).join("&");
+  const fam = uniq.map((n) => `family=${n.replace(/ /g, "+")}${ONE_WEIGHT.has(n) ? "" : ":wght@400;500;600;700"}`).join("&");
   return `https://fonts.googleapis.com/css2?${fam}&display=swap`;
 }
 

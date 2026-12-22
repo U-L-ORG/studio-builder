@@ -297,8 +297,19 @@ export function headingStyle(b: Block, bp: Breakpoint, theme: SiteTheme): CSSPro
     ...box,
     ...(box.background ? { padding: "4px 8px" } : {}),
     ...textStyle(s, false),
-    ...(typeof s.size === "number" ? { fontSize: headingSizeAt(s.size, level, bp) } : {}),
+    ...(typeof s.size === "number" ? { fontSize: fittedSize(s, bp) ?? headingSizeAt(s.size, level, bp) } : {}),
   };
+}
+
+/**
+ * Templates come with sizes worked out for their words on tablet and phone: style.fit = { size, tablet, mobile }.
+ * They count only while the heading still has the size they were made for, so changing the size in the
+ * Style tab goes back to scaling by itself.
+ */
+function fittedSize(s: Style, bp: Breakpoint): number | undefined {
+  const fit = s.fit as { size?: unknown; tablet?: unknown; mobile?: unknown } | undefined;
+  if (bp === "desktop" || !fit || typeof fit !== "object" || fit.size !== s.size) return undefined;
+  return typeof fit[bp] === "number" ? (fit[bp] as number) : undefined;
 }
 
 /**
@@ -427,7 +438,7 @@ export function imgStyle(b: Block, fill: boolean, bp: Breakpoint = "desktop"): C
   return { display: "block", width: "100%", height, objectFit: "cover", objectPosition: focus, borderRadius: r };
 }
 
-/** Grey box shown where an image has no source yet. */
+/** Box shown where an image has no source yet: in the image's own background colour if it has one, with a soft light across it. */
 export function imagePlaceholderStyle(b: Block, fill: boolean): CSSProperties {
   const r = radiusOf(b) ?? "var(--site-radius)";
   const fit = b.props.fit !== false;
@@ -436,7 +447,7 @@ export function imagePlaceholderStyle(b: Block, fill: boolean): CSSProperties {
     height: fill ? "100%" : fit ? Math.min(height, 240) : height,
     minHeight: fill ? 40 : undefined,
     borderRadius: r,
-    background: "color-mix(in srgb, var(--site-accent) 12%, var(--site-surface))",
+    background: `linear-gradient(155deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(0 0 0 / 0.07)), ${colorVar(styleOf(b).bg) ?? "color-mix(in srgb, var(--site-accent) 12%, var(--site-surface))"}`,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",

@@ -40,6 +40,12 @@ Known gap: any member can send on the channel, so a viewer with a modified clien
 ## Ready-made sections
 `src/lib/sections/` holds several designs per kind (headers, heroes, price lists, menus, testimonials, teams, FAQs, footers), built with the templates' kit (`src/lib/templates/kit.ts`) from ordinary blocks. Colours are theme references only, so the brand kit restyles them. To add one, append `{ id, kind, label, hint, build }` to its file; `tests/sections.test.ts` checks it. The dialog and the Add panel draw them live with `PreviewStage`. `props.mobileRows` is a section's least height on phones.
 
+## Templates
+Whole sites, grouped by type of business (`src/lib/templates/index.ts`). A type's file is downloaded only when somebody opens that type, and the picker (`TemplateGallery.tsx`) draws a card only while it is near the screen, so hundreds of them cost nothing at start.
+- The first twelve are written block by block with `kit.ts`. Newer ones use `design.ts`: `template(meta, draw)` hands `draw` a set of layouts (navigation, first screens, sections, footers) in the template's own look, and the template picks some and writes its words. Headlines are sized to their longest line from measured font widths, for desktop, tablet (`style.fit`) and phone; a new font needs its widths in `WIDTH`.
+- Colours beyond the eight theme ones go in `extra` and become swatches of the project (`swatch:<name>`).
+- To add one, append it to its type's file and raise `count`. `tests/templates.test.ts` checks that text can be read, nothing overlaps, the export has no warnings, and no two templates of a type open with the same layout.
+
 ## Presets
 `presets` table holds saved selections of any kind (motion, section, template, theme) as a tree plus tags and a version. "Save as preset" writes a row. Seed it from past projects.
 
