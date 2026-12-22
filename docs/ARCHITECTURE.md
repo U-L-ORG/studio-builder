@@ -61,3 +61,11 @@ Every project is in one workspace (`projects.workspace_id`). `supabase/migration
 - `src/lib/motion/player.ts` plays clips in Preview. `src/lib/export/motion.ts` holds the same logic as a string for exported sites: change both together.
 - Export: "on load" is plain CSS. The other triggers add `components/Motion.tsx`. Without scripts, or with reduced motion, every block shows in its final place.
 - Saved presets live in `project.motions`. The playhead (`src/store/motion.ts`) is never saved.
+
+### Effects
+Ready-made effects (parallax, sections that hold still, moving backgrounds, tilt and so on) are separate from the timeline. `props.fx` keeps one per slot, `{ slot: { id, amount } }`; page-wide ones (reading bar, cursor, logo intro) sit on the page's root and are off by default.
+- `src/lib/effects/model.ts` lists every effect with its name, hint, slider and the blocks it goes on. Add a new one there first; the picker and inspector read that list.
+- `css.ts` is the look, `runtime.ts` moves what CSS can't. The canvas, Preview and the export share both. After changing `runtime.ts`, run `npm run sync:effects`, which copies it for the export (a test checks the copy).
+- `demo.ts` plays an effect once on the canvas, where nothing scrolls.
+- With reduced motion nothing moves and all content is visible. The builder says so when the computer asks for it, and "Play them anyway" (`src/store/fx.ts`, kept in this browser) overrides it in Preview only, never on the exported site.
+- The Moving strip, Scroll story and Before / after blocks are in `effects/blocks.ts`.
