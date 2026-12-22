@@ -65,7 +65,7 @@ export const CAROUSEL_COMPONENT = `"use client";
 
 import { useEffect, useRef, useState } from "react";
 
-type Slide = { src: string | null; alt: string; caption: string };
+type Slide = { src: string | null; srcSet?: string; sizes?: string; alt: string; caption: string };
 type Props = { className?: string; slides: Slide[]; arrows?: boolean; dots?: boolean; autoplay?: boolean; interval?: number };
 
 /** Sliding images. Swipe or scroll on touch screens; autoplay pauses on hover and focus, and is off with reduced motion. */
@@ -114,7 +114,7 @@ export default function Carousel({ className, slides, arrows, dots, autoplay, in
           <figure key={i} className="cr-slide" role="group" aria-roledescription="slide" aria-label={\`\${i + 1} of \${n}\`}>
             {s.src ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className="cr-img" src={s.src} alt={s.alt} loading={i ? "lazy" : undefined} />
+              <img className="cr-img" src={s.src} srcSet={s.srcSet} sizes={s.sizes} alt={s.alt} loading={i ? "lazy" : undefined} />
             ) : (
               <div className="cr-empty" role="img" aria-label={s.alt || "Empty slide"} />
             )}

@@ -8,8 +8,9 @@ import { entrance, loop, pointer, scrub, story } from "./runtime";
  * put back. It ignores reduced motion: the person asked to see it.
  */
 export function demoEffect(b: Block, el: HTMLElement, slot: Slot, done: () => void): () => void {
-  const own = b.type === "marquee" || b.type === "story";
-  const a = own ? null : effectIn(b, slot);
+  const a = effectIn(b, slot);
+  // A strip or a story moves by itself, with no effect on it.
+  const own = !a && (b.type === "marquee" || b.type === "story");
   if (!a && !own) return () => {};
   const fx = { slot, id: a?.effect.id ?? b.type, amount: a?.amount ?? 50 };
   const undo: (() => void)[] = [];
