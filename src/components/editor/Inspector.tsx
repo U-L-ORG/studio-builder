@@ -17,6 +17,7 @@ import { Icon } from "./icons";
 import { MotionTab } from "./MotionTab";
 import { styleOf } from "./Renderer";
 import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
+import { EffectSettings } from "./EffectsPanel";
 import { PageTransitionSettings, TextEffectSettings } from "./MotionSettings";
 import { PageSeoSettings } from "./SeoSettings";
 import { PageAccessSettings } from "./AccessSettings";
@@ -62,6 +63,7 @@ export function Inspector() {
             <PageRowSettings />
             <PageAccessSettings />
             <PageSeoSettings />
+            <EffectSettings b={root} />
             <PageTransitionSettings />
             <SiteVariables />
           </>
@@ -128,6 +130,7 @@ function Single({ block: b, tab }: { block: Block; tab: Tab }) {
       {tab === "layout" && <LayoutTab b={b} />}
       {tab === "motion" && (
         <>
+          <EffectSettings b={b} />
           <TextEffectSettings b={b} />
           <MotionTab b={b} />
         </>
@@ -240,7 +243,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
       if (b.type === "image" && f.key === "focus") return null;
       // Carousels and charts on squares take their block's height.
-      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed") && f.key === "height" && onSquares) return null;
+      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "compare") && f.key === "height" && onSquares) return null;
       return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
     case "select":
       if (f.options.length <= 4) {
@@ -339,6 +342,7 @@ function hiddenField(b: Block, key: string): boolean {
   }
   if (b.type === "carousel") return key === "interval" && !b.props.autoplay;
   if (b.type === "section" && (key === "pinShadow" || key === "pinHide")) return b.props.pin !== "top";
+  if (b.type === "story") return key === "side" && b.props.kind === "side";
   if (b.type === "embed") return b.props.mode === "html" ? key === "url" : key === "code" || key === "isolated";
   return false;
 }

@@ -44,7 +44,6 @@ export function Timeline() {
   const toggle = () => {
     const m = useMotion.getState();
     if (!blocks.length) return;
-    if (!m.playing && matchMedia("(prefers-reduced-motion: reduce)").matches) return set({ time: end });
     set({ playing: !m.playing, time: !m.playing && m.time >= end ? 0 : m.time });
   };
   const toggleRef = useRef(toggle);

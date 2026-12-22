@@ -1,5 +1,7 @@
 "use client";
 
+import { playAnyway } from "@/lib/effects/css";
+import { useFx } from "@/store/fx";
 import { STICKY_CSS } from "@/lib/sticky";
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS } from "@/lib/motion/textfx";
@@ -70,11 +72,17 @@ export function useRunEffects() {
 
 /** Puts the text-effect and page-transition CSS in the page once (Preview needs the same rules as the export). */
 export function useSiteMotionCss() {
+  // On a computer with animations off, the person can ask to see them anyway.
+  const anyway = useFx((s) => s.anyway);
   useEffect(() => {
-    if (document.getElementById("sb-site-motion")) return;
-    const el = document.createElement("style");
-    el.id = "sb-site-motion";
-    el.textContent = `${TEXT_FX_CSS}\n${PAGE_ENTER_CSS}\n${STICKY_CSS}`;
-    document.head.appendChild(el);
-  }, []);
+    let el = document.getElementById("sb-site-motion");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "sb-site-motion";
+      document.head.appendChild(el);
+    }
+    const css = `${TEXT_FX_CSS}\n${PAGE_ENTER_CSS}\n${STICKY_CSS}`;
+    const text = anyway ? playAnyway(css) : css;
+    if (el.textContent !== text) el.textContent = text;
+  }, [anyway]);
 }

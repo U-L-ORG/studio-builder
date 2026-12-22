@@ -22,6 +22,10 @@ export const PROPS: Record<MotionProp, { label: string; unit: string; min: numbe
   scale: { label: "Scale", unit: "×", min: 0, max: 4, step: 0.01, rest: 1, from: 0.92 },
   rotate: { label: "Rotate", unit: "°", min: -720, max: 720, step: 1, rest: 0, from: -6 },
   blur: { label: "Blur", unit: "px", min: 0, max: 60, step: 1, rest: 0, from: 10 },
+  tiltX: { label: "Tip forward", unit: "°", min: -85, max: 85, step: 1, rest: 0, from: 60 },
+  tiltY: { label: "Turn", unit: "°", min: -85, max: 85, step: 1, rest: 0, from: -60 },
+  wipeX: { label: "Wipe across", unit: "%", min: -100, max: 100, step: 1, rest: 0, from: 100 },
+  wipeY: { label: "Wipe up", unit: "%", min: -100, max: 100, step: 1, rest: 0, from: -100 },
 };
 
 export const TRIGGERS: { value: Trigger; label: string }[] = [
@@ -78,7 +82,9 @@ export function valueAt(track: Track, t: number, easing: Easing): number {
 
 export type Frame = { offset: number; value: string; easing: string };
 /** One CSS property's keyframes. `rest`: it ends where the block is designed to be, so it can be let go. */
-export type Channel = { property: "opacity" | "translate" | "scale" | "rotate" | "filter"; frames: Frame[]; rest: boolean };
+export type Channel = { property: "opacity" | "translate" | "scale" | "rotate" | "filter" | "transform" | "clipPath"; frames: Frame[]; rest: boolean };
+
+const side = (v: number) => `${clamp(v, 0, 100)}%`;
 
 const CHANNELS: { property: Channel["property"]; props: MotionProp[]; css: (v: number[]) => string }[] = [
   { property: "opacity", props: ["opacity"], css: ([o]) => `${clamp(o, 0, 1)}` },
@@ -86,6 +92,9 @@ const CHANNELS: { property: Channel["property"]; props: MotionProp[]; css: (v: n
   { property: "scale", props: ["scale"], css: ([s]) => `${s}` },
   { property: "rotate", props: ["rotate"], css: ([r]) => `${r}deg` },
   { property: "filter", props: ["blur"], css: ([b]) => `blur(${Math.max(0, b)}px)` },
+  { property: "transform", props: ["tiltX", "tiltY"], css: ([x, y]) => `perspective(900px) rotateX(${x}deg) rotateY(${y}deg)` },
+  // How much is still hidden: from the right or the bottom, or with a minus from the left or the top.
+  { property: "clipPath", props: ["wipeX", "wipeY"], css: ([x, y]) => `inset(${side(-y)} ${side(x)} ${side(y)} ${side(-x)})` },
 ];
 
 export const cssEasing = (e: Easing) => `cubic-bezier(${[clamp(e[0], 0, 1), e[1], clamp(e[2], 0, 1), e[3]].map(round).join(", ")})`;
@@ -129,8 +138,8 @@ export function clipOf(b: Block): Clip | null {
     delay: m.trigger === "scroll" ? 0 : Math.max(0, m.delayMs),
     stagger: canStagger(b) && m.trigger !== "scroll" ? Math.max(0, m.staggerMs) : 0,
     once: m.once,
-    // Starts well off its place, perhaps off the screen: watch its parent to know when it's in view.
-    far: Math.abs(start("x")) > 60 || start("y") < -60,
+    // Starts well off its place, perhaps off the screen, or hidden: watch its parent to know when it's in view.
+    far: Math.abs(start("x")) > 60 || start("y") < -60 || Math.abs(start("wipeX")) > 60 || Math.abs(start("wipeY")) > 60,
     channels: list,
   };
 }
@@ -163,8 +172,20 @@ const PRESETS: MotionPreset[] = [
   { id: "blur-in", name: "Blur in", group: "Appear", motion: make("inView", 700, { opacity: [0, 1], blur: [12, 0] }) },
   { id: "stagger", name: "Stagger list", group: "Appear", motion: make("inView", 500, { opacity: [0, 1], y: [20, 0] }, { staggerMs: 60 }) },
   { id: "pop", name: "Pop", group: "Appear", motion: make("inView", 450, { opacity: [0, 1], scale: [0.8, 1] }, { easing: [0.34, 1.56, 0.64, 1] }) },
+  { id: "curtain-up", name: "Curtain up", group: "Appear", motion: make("inView", 900, { wipeY: [-100, 0] }, { easing: [0.7, 0, 0.2, 1] }) },
+  { id: "curtain-side", name: "Curtain across", group: "Appear", motion: make("inView", 900, { wipeX: [100, 0] }, { easing: [0.7, 0, 0.2, 1] }) },
+  { id: "flip-up", name: "Flip up", group: "Appear", motion: make("inView", 800, { opacity: [0, 1], tiltX: [70, 0], y: [40, 0] }) },
+  { id: "swing-open", name: "Swing open", group: "Appear", motion: make("inView", 800, { opacity: [0, 1], tiltY: [-70, 0] }) },
+  { id: "settle", name: "Settle", group: "Appear", motion: make("inView", 900, { opacity: [0, 1], scale: [1.25, 1], blur: [6, 0] }) },
+  { id: "drop-in", name: "Drop in", group: "Appear", motion: make("inView", 700, { opacity: [0, 1], y: [-56, 0] }, { easing: [0.34, 1.56, 0.64, 1] }) },
+  { id: "roll-in", name: "Roll in", group: "Appear", motion: make("inView", 800, { opacity: [0, 1], x: [-60, 0], rotate: [-24, 0] }) },
   { id: "parallax", name: "Parallax", group: "Scroll", motion: make("scroll", 1000, { y: [60, -60] }, { easing: [0, 0, 1, 1] }) },
   { id: "zoom-scroll", name: "Zoom on scroll", group: "Scroll", motion: make("scroll", 1000, { scale: [0.85, 1, 1] }, { easing: [0, 0, 1, 1] }) },
+  { id: "slide-scroll", name: "Slide across", group: "Scroll", motion: make("scroll", 1000, { x: [140, -140] }, { easing: [0, 0, 1, 1] }) },
+  { id: "turn-scroll", name: "Turn on scroll", group: "Scroll", motion: make("scroll", 1000, { rotate: [-25, 25] }, { easing: [0, 0, 1, 1] }) },
+  { id: "tip-scroll", name: "Stand up", group: "Scroll", motion: make("scroll", 1000, { tiltX: [42, 0, 0], scale: [0.9, 1, 1] }, { easing: [0, 0, 1, 1] }) },
+  { id: "focus-scroll", name: "Into focus", group: "Scroll", motion: make("scroll", 1000, { opacity: [0.2, 1, 1], blur: [12, 0, 0] }, { easing: [0, 0, 1, 1] }) },
+  { id: "fade-through", name: "Fade in and out", group: "Scroll", motion: make("scroll", 1000, { opacity: [0, 1, 1, 0] }, { easing: [0, 0, 1, 1] }) },
   { id: "hover-lift", name: "Hover lift", group: "Hover", motion: make("hover", 200, { y: [0, -6] }, { easing: [0, 0, 0.2, 1] }) },
   { id: "hover-grow", name: "Hover grow", group: "Hover", motion: make("hover", 200, { scale: [1, 1.04] }, { easing: [0, 0, 0.2, 1] }) },
   { id: "wiggle", name: "Wiggle", group: "Hover", motion: make("click", 500, { rotate: [0, -4, 4, -2, 0] }, { easing: [0.4, 0, 0.2, 1] }) },

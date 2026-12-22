@@ -57,8 +57,10 @@ import { squareEdges } from "./dnd";
 import { AccordionBlock, CarouselBlock, ChartBlock, PopupBlock, TabsBlock } from "./Widgets";
 import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRuntime";
 import { FxText, useReplay } from "./TextFx";
+import { CompareBlock, StoryBlock, StripBlock } from "./MovingBlocks";
 import { EmbedBlock } from "./EmbedBlock";
 import { hoverCss, hoverOf } from "@/lib/hover";
+import { bgLayers, fxAttr, sectionFx, sectionFxStyle, type Hold } from "@/lib/effects/model";
 import { stickyAttr, stickyFxOf, watchSticky } from "@/lib/sticky";
 import { pageTransitionOf, textFxOf } from "@/lib/motion/textfx";
 import { buttonElementStyle } from "@/lib/widgets";
@@ -307,7 +309,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("text");
       if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</Tag>;
       if (editable && replay !== null && fx) return <FxText key={replay} as={Tag} text={value} style={style} fx={fx} force />;
-      if (editable) return <EditableRich as={Tag} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
+      if (editable) return <EditableRich as={Tag} fxLook={fx?.kind === "gradient"} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as={Tag} text={value} style={style} fx={fx} />;
       return (
         <Tag style={style}>
@@ -321,7 +323,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("text");
       if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</p>;
       if (editable && replay !== null && fx) return <FxText key={replay} as="p" text={value} style={style} fx={fx} force />;
-      if (editable) return <EditableRich as="p" text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
+      if (editable) return <EditableRich as="p" fxLook={fx?.kind === "gradient"} text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as="p" text={value} style={style} fx={fx} />;
       return (
         <p style={style}>
@@ -406,6 +408,24 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       );
     case "carousel":
       return <CarouselBlock b={b} editable={editable} fill={!!fill} />;
+    case "marquee":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
+          <StripBlock b={b} editable={editable} />
+        </div>
+      );
+    case "story":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true), height: "100%" }}>
+          <StoryBlock b={b} editable={editable} />
+        </div>
+      );
+    case "compare":
+      return (
+        <div style={{ ...boxStyle(s, theme), ...textStyle(s, true), ...(fill ? { height: "100%" } : {}) }}>
+          <CompareBlock b={b} editable={editable} fill={!!fill} />
+        </div>
+      );
     case "embed":
       return <EmbedBlock b={b} editable={editable} fill={!!fill} />;
     case "popup":
@@ -429,9 +449,23 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
   }
 }
 
-/** A container's own box; a section also draws its background picture. */
-function sectionBox(b: Block, bp: Breakpoint, theme: SiteTheme, bgImage: string | null): CSSProperties {
+/** What an effect draws behind a section's blocks. `still`: on the canvas it only moves when asked to. */
+function BgLayer({ b, hold, bgImage, still }: { b: Block; hold: Hold | null; bgImage: string | null; still?: boolean }) {
+  const layers = b.type === "section" ? bgLayers(b, !!hold) : null;
+  if (!layers) return null;
+  return (
+    <div className="fx-bg" aria-hidden="true" data-fx-off={still ? "" : undefined}>
+      {layers.map((l) => (
+        <div key={l.className} className={l.className} style={(l.className === "fx-pic" ? bgImageStyle(bgImage, {}, num(styleOf(b).bgDim, 0)) : l.style) as CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
+/** A container's own box; a section also draws its background picture, unless an effect does (see BgLayer). */
+function sectionBox(b: Block, bp: Breakpoint, theme: SiteTheme, bgImage: string | null, hold: Hold | null = null): CSSProperties {
   const box = containerStyle(b, bp, theme);
+  if (b.type === "section" && bgLayers(b, !!hold)) return box;
   return b.type === "section" && bgImage ? { ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0)) } : box;
 }
 
@@ -465,13 +499,18 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
   const enterAttr = enter ? { "data-enter": enter.kind } : {};
   // Hover and press effects: the same CSS as the export, after the content so it stays the first child.
   const hv = hoverOf(b);
+  const page = parent?.type === "page" ? parent : null;
+  const sec = b.type === "section" && page ? sectionFx(page, b) : null;
+  const moves = fxAttr(b, sec?.hold) || undefined;
   const id = b.id.replace(/["\\]/g, "");
   const hover = hv ? <style>{hoverCss(isContainer(b) || b.type === "section" ? `[data-block-id="${id}"]` : `[data-block-id="${id}"] > :first-child`, hv, true)}</style> : null;
   if (b.type === "section") {
     const cells = layoutCells(b, bp);
+    const box = sectionBox(b, bp, theme, bgImage, sec?.hold);
     return (
-      <section ref={stickyRef} data-block-id={b.id} data-pin={b.props.pin === "top" ? "top" : undefined} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...sectionBox(b, bp, theme, bgImage), ...pinStyle(b) }}>
-        <div data-group style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
+      <section ref={stickyRef} data-fx={moves} data-fx-hold={sec?.hold?.kind} data-fx-under={sec?.under ? "" : undefined} data-block-id={b.id} data-pin={b.props.pin === "top" ? "top" : undefined} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...box, ...(sec ? sectionFxStyle(b, sec, !!box.background) : {}), ...pinStyle(b) }}>
+        <BgLayer b={b} hold={sec?.hold ?? null} bgImage={bgImage} />
+        <div data-group data-fx-grid style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
           {b.children.map((c) => (
             <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
           ))}
@@ -482,7 +521,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
   }
   if (isContainer(b)) {
     return (
-      <div data-block-id={b.id} {...enterAttr} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
+      <div data-block-id={b.id} data-fx={moves} {...enterAttr} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
         {b.children.map((c) => (
           <PreviewBlock key={c.id} block={c} bp={bp} parent={b} />
         ))}
@@ -491,7 +530,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
     );
   }
   return (
-    <div data-block-id={b.id} {...enterAttr} style={style}>
+    <div data-block-id={b.id} data-fx={moves} {...enterAttr} style={style}>
       <LeafContent block={b} bp={bp} editable={false} fill={!!cell && fills(b, bp)} />
       {hover}
     </div>
@@ -542,7 +581,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
   };
 
   const inner: ReactNode = isSection ? (
-    <div data-children-of={b.id} data-group className="sb-section-grid" style={sectionGrid(sectionRowCount, bp, sectionFrame(shownBlock))}>
+    <div data-children-of={b.id} data-group data-fx-grid className="sb-section-grid" style={sectionGrid(sectionRowCount, bp, sectionFrame(shownBlock))}>
       {!squaresHidden && <SectionGuides section={shownBlock} cells={sectionCells!} rows={Math.max(sectionRowCount, bp === "mobile" ? 0 : bandRows)} bp={bp} />}
       {b.children.map((c) => (
         <EditBlock key={c.id} block={c} parent={b} bp={bp} cell={sectionCells!.get(c.id)} />
@@ -617,6 +656,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
         ...(container ? sectionBox(shownBlock, bp, theme, bgImage) : {}),
       }}
     >
+      <BgLayer b={b} hold={null} bgImage={bgImage} still />
       {inner}
       {!b.locked && (container || (selected && solo)) && (
         // Duplicate, left of the Move handle on parent elements (centred on its own on other elements).

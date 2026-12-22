@@ -16,6 +16,13 @@ import { pageGridStyle, sectionGrid } from "@/lib/styles";
 import { useCloud } from "@/components/cloud/context";
 import { stagesIn } from "@/lib/motion/dom";
 import { play } from "@/lib/motion/player";
+import { startEffects } from "@/lib/effects/runtime";
+import { demoEffect } from "@/lib/effects/demo";
+import { effectIn, fxAttr, pageClips } from "@/lib/effects/model";
+import { findBlock } from "@/lib/tree";
+import { useMediaSrc } from "@/lib/assets";
+import { useFx } from "@/store/fx";
+import { EffectsCss } from "./EffectsPanel";
 import { useUi } from "@/store/ui";
 import { Icon } from "./icons";
 import { usePages } from "@/store/pages";
@@ -65,6 +72,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const chosen = useUi((s) => s.zoom);
   const [zoom, setZoom] = useState(1);
   const [areaH, setAreaH] = useState(800);
+  const anyway = useFx((s) => s.anyway);
   const drop = useDroppable({ id: `drop:${root.id}`, data: { blockId: root.id, zone: "canvas" } });
 
   const width = DEVICE_WIDTH[bp];
@@ -90,8 +98,39 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
 
   // Preview plays the page's animations as the site does. Before paint, so nothing flashes first.
   useLayoutEffect(() => {
-    if (preview && area.current) return play(stagesIn(area.current, root), area.current);
-  }, [preview, root, bp]);
+    if (!preview || !area.current) return;
+    const stopMotion = play(stagesIn(area.current, root), area.current, anyway);
+    const page = area.current.querySelector<HTMLElement>("[data-page-root]");
+    const stopEffects = page ? startEffects(page, { scroller: area.current, force: anyway, watch: true }) : () => {};
+    return () => {
+      stopEffects();
+      stopMotion();
+    };
+  }, [preview, root, bp, anyway, zoom, areaH]);
+
+  // An effect just picked (or its Play button): show it once here, where the page itself doesn't move.
+  const demo = useFx((s) => s.demo);
+  useEffect(() => {
+    if (!demo || preview || !area.current) return;
+    const stops: (() => void)[] = [];
+    // Once the canvas has drawn the change.
+    const raf = requestAnimationFrame(() => {
+      const page = useEditor.getState().page.root;
+      const list = demo.ids.flatMap((id) => {
+        const b = findBlock(page, id);
+        const el = area.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
+        return b && el ? [{ b, el }] : [];
+      });
+      list[0]?.el.scrollIntoView({ block: "nearest" });
+      let left = list.length;
+      const done = () => --left || (useFx.getState().demo === demo && useFx.getState().stop());
+      for (const { b, el } of list) stops.push(demoEffect(b, el, demo.slot, done));
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      stops.forEach((fn) => fn());
+    };
+  }, [demo, preview]);
 
   // Selection box: drag on empty squares or the canvas around the page (or hold Shift and drag anywhere).
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -155,6 +194,8 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
     ...(themeVars(theme) as CSSProperties),
     ["--page-margin" as string]: `${margin}px`,
     ["--canvas-zoom" as string]: zoom,
+    // 1% of the window for effects: in Preview the window is this canvas.
+    ["--fx-vh" as string]: `${areaH / 100 / zoom}px`,
   };
 
   return (
@@ -231,8 +272,10 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
           ref={preview ? undefined : drop.setNodeRef}
           data-children-of={root.id}
           data-page-root
-          style={{ position: "relative", padding: `0 ${margin}px`, ...pageGridStyle(), alignContent: "start", flex: 1, boxSizing: "border-box", containerType: "inline-size" }}
+          data-fx={(preview && fxAttr(root)) || undefined}
+          style={{ ...(preview && pageClips(shown) ? { overflowY: "clip" } : {}), position: "relative", padding: `0 ${margin}px`, ...pageGridStyle(), alignContent: "start", flex: 1, boxSizing: "border-box", containerType: "inline-size" }}
         >
+          <EffectsCss key={String(preview && !anyway)} obey={preview && !anyway} />
           <RowNotice editable={!preview} />
           {preview
             ? shown.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={shown} />)
@@ -242,6 +285,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}
         </div>
+        {preview && effectIn(root, "intro") && <IntroPreview height={areaH / zoom} />}
         {cloud && <PresenceLayer frame={frameRef} zoom={zoom} />}
       </div>
       </div>
@@ -295,6 +339,18 @@ function FillerSquares({ rows, bp }: { rows: number; bp: Breakpoint }) {
       <div className="sb-section-grid" style={sectionGrid(rows, bp)}>
         <CellGuides rows={rows} frame={{ col: 1, w: colsOf(bp) }} />
       </div>
+    </div>
+  );
+}
+
+/** The logo intro, each time Preview opens. */
+function IntroPreview({ height }: { height: number }) {
+  const theme = useSite((p) => p.theme);
+  const { url } = useMediaSrc(theme.logo);
+  return (
+    <div className="fx-intro" aria-hidden="true" style={{ position: "absolute", inset: "0 0 auto", height }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url ? <img src={url} alt="" /> : <span>{theme.brandName || "Your brand"}</span>}
     </div>
   );
 }

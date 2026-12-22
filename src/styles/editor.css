@@ -337,8 +337,10 @@ button.sb-lib-group-head:hover { color: var(--ink); }
 
 .sb-site-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* The page being edited is left out: effects on it only play when asked to. Preview stands still, as the site does, unless "Play them anyway" is on. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  :not(.sb-frame *, .sb-fx-stage *), :not(.sb-frame *, .sb-fx-stage *)::before, :not(.sb-frame *, .sb-fx-stage *)::after,
+  .sb-app[data-preview]:not([data-anyway]) .sb-frame *, .sb-app[data-preview]:not([data-anyway]) .sb-frame *::before, .sb-app[data-preview]:not([data-anyway]) .sb-frame *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
 /* ─── Accounts and collaboration ─── */
