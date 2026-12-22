@@ -1,7 +1,8 @@
 import { band, btn, section } from "../templates/kit";
-import { at, cta, fade, flow, h, label, photo, priced, rise, spot, t, title, type LibrarySection } from "./parts";
+import { at, cta, fade, flow, fx, h, label, of, panel, part, photo, priced, rise, spot, t, ticks, tiles, title, type LibrarySection } from "./parts";
 
 const kind = "Price lists" as const;
+const s = of(kind);
 
 /** A plan as a card. The featured one is filled with the accent colour. */
 const plan = (name: string, price: string, about: string, includes: string, col: number, w: number, featured: boolean, delay: number) =>
@@ -107,4 +108,44 @@ export const PRICES: LibrarySection[] = [
         ),
       ]),
   },
+  s("prices-dark", "Three plans on dark", "Three outlined cards on a dark band; a light runs around the middle one", () =>
+    band("theme:dark", 11, [
+      ...title("Membership", "Train your way", { ground: "dark", rows: 1, w: 16, align: "center", size: 72 }),
+      tiles([["Day pass", "€15", "One day, everything open"], ["Monthly", "€49", "All classes, no fixed term"], ["Yearly", "€39", "A month, billed once a year"]].map(([a, p, b], i) => panel([flow("text", label(a, "dark")), flow("heading", h(p, "h3", { size: 84 })), flow("text", t(b, "md")), flow("divider", { thickness: 1 }), flow("text", t(ticks("Gym floor and sauna", i ? "All classes" : "One class", i > 1 ? "Two guests a month" : "Towel service"), "md", { lh: 2 })), flow("button", i === 1 ? cta("Join now", "dark") : btn("Choose", "#", "secondary"))], { bg: "theme:dark", pad: 32, gap: 16, style: { borderWidth: 1, borderColor: "theme:muted" }, props: i === 1 ? fx("ring") : {} })), 3, 2, 5, 16, 5),
+    ]), "Fitness"),
+  s("prices-two", "Two plans", "Two large cards side by side, for a simple choice", () =>
+    section(10, [
+      ...title("Prices", "Two ways to work with us", { rows: 1, w: 16, align: "center" }),
+      tiles([["By the hour", "€85", "For small jobs and quick questions.", "accent"], ["By the project", "from €2,400", "For everything with a beginning and an end.", ""]].map(([a, p, b, c]) => panel([flow("heading", h(a, "h3", { size: 32, weight: 500 })), flow("heading", h(p, "h3", { size: 68 })), flow("text", t(b, "lg")), flow("spacer", { height: 8 }), flow("text", t(ticks("One contact throughout", "A written plan first", "Pay when you're happy"), "md", { lh: 2.1 })), flow("button", { ...btn("Get in touch", "#"), fullWidth: false })], { bg: c ? "theme:accent" : "theme:surface", pad: 48, gap: 14 })), 2, 2, 5, 16, 5),
+    ])),
+  s("prices-groups", "Groups that open", "Groups of prices that open one by one, beside a tall picture", () =>
+    band("theme:surface", 10, [
+      photo("Your service up close", 2, 2, 6, 8, { fx: fx("drift") }),
+      ...title("Prices", "What things cost", { rows: 1, w: 8, col: 9 }),
+      at("accordion", { items: [{ title: "Women", text: "Cut and finish **€45**, colour from **€80**, highlights from **€110**." }, { title: "Men", text: "Cut **€28**, cut and beard **€40**, beard trim **€15**." }, { title: "Children", text: "Up to six years **€15**, up to twelve years **€20**." }, { title: "Weddings", text: "A trial and the big day **€220**. We come to you." }], single: true, openFirst: true, style: { size: 19 } }, 9, 5, 9, 4, { motion: rise(80) }),
+      at("button", btn("Book now", "#"), 9, 9, 3, 1, { motion: fade(140) }),
+    ]), "Beauty"),
+  s("prices-calm", "Fees explained", "A short text on how you charge with three clear figures, for law and consulting", () =>
+    section(10, [
+      ...title("Fees", "What our\nadvice costs", { rows: 2, w: 7, size: 60 }),
+      at("text", t("You always know the price before we start. The first conversation is free, and we tell you honestly if you don't need us.", "lg"), 2, 5, 6, 2, { motion: rise(80) }),
+      at("button", btn("Get an estimate", "#", "secondary"), 2, 7, 4, 1, { motion: fade(120) }),
+      ...[["First conversation", "30 minutes, in person or by phone", "Free"], ["Hourly work", "Billed by the quarter hour", "€140"], ["Fixed packages", "Contracts, wills and company set-up", "from €290"]].map(([a, b, p], i) => at("stack", { gap: 10 }, 10, 2 + i * 2, 8, 2, { motion: rise(i * 80), children: [flow("divider", { thickness: 1 }), part("heading", h(a, "h3", { size: 28, weight: 500 }), 8), part("heading", h(p, "h3", { size: 28, weight: 500, align: "end" }), 4), flow("text", t(b, "md"))] })),
+      at("text", t("All prices without VAT.", "sm"), 10, 8, 8, 1, { motion: fade(200) }),
+    ]), "Law"),
+  s("prices-season", "Prices by season", "Room prices for three seasons in a clear table", () =>
+    band("theme:surface", 12, [
+      ...title("Prices per night", "When will you come?", { rows: 1, w: 16, phone: true }),
+      ...["Oct to Apr", "May, Jun, Sep", "Jul and Aug"].map((x, i) => at("text", label(x, "page", "end"), 9 + i * 3, 5, 3, 1, { motion: fade(i * 60), m: spot(1 + i * 2, 5, 2, 1) })),
+      ...[["Courtyard room", "€110", "€135", "€170"], ["Garden room", "€125", "€155", "€195"], ["Attic suite", "€190", "€230", "€290"]].flatMap(([a, ...p], i) => [
+        at("divider", { thickness: 1 }, 2, 6 + i * 2, 16, 1, { m: spot(1, 6 + i * 3, 6, 1) }),
+        at("heading", h(a, "h3", { size: 32, weight: 500 }), 2, 7 + i * 2, 7, 1, { motion: rise(i * 60), m: spot(1, 7 + i * 3, 6, 1) }),
+        ...p.map((x, k) => at("text", t(`**${x}**`, "lg", { align: "end", color: "theme:text" }), 9 + k * 3, 7 + i * 2, 3, 1, { motion: fade(i * 60 + k * 40), m: spot(1 + k * 2, 8 + i * 3, 2, 1) })),
+      ]),
+    ]), "Hotel"),
+  s("prices-ticket", "Tickets", "Three tickets with a large price and a button each", () =>
+    band("theme:surface", 9, [
+      ...title("Tickets", "Choose your seat", { rows: 1, w: 16, size: 72 }),
+      tiles([["Early bird", "€180", "Until 31 March"], ["Regular", "€240", "All three days"], ["Team of five", "€980", "Bring your people"]].map(([a, p, b]) => panel([part("heading", h(a, "h3", { size: 28 }), 7), part("text", t(b, "sm", { align: "end" }), 5), flow("spacer", { height: 36 }), flow("divider", { thickness: 1 }), part("heading", h(p, "h3", { size: 52 }), 6), part("button", btn("Buy", "#"), 6)], { bg: "theme:background", pad: 28, gap: 14, props: { hover: { lift: 6, ms: 220 } } })), 3, 2, 5, 16, 3, { tablet: 1 }),
+    ]), "Events", "Education"),
 ];

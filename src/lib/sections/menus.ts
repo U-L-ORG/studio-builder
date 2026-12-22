@@ -1,7 +1,8 @@
 import { band, btn, section } from "../templates/kit";
-import { at, fade, flow, h, label, part, photo, priced, rise, t, title, type LibrarySection } from "./parts";
+import { at, cta, fade, flow, fx, group, h, label, of, part, photo, priced, rise, spot, t, tiles, title, type LibrarySection } from "./parts";
 
 const kind = "Menus" as const;
+const s = of(kind);
 
 /** A dish as a card: picture on top, name and price on one line, what is in it below. */
 const dishCard = (alt: string, name: string, price: string, about: string, col: number, w: number, delay: number) =>
@@ -111,4 +112,39 @@ export const MENUS: LibrarySection[] = [
       ]);
     },
   },
+  s("menu-tabs", "Menu in tabs", "Breakfast, lunch and dinner behind tabs, beside a tall picture", () =>
+    band("theme:dark", 9, [
+      photo("A full table from above", 2, 2, 7, 7, { fx: fx("slowzoom") }),
+      ...title("All day", "What would\nyou like?", { ground: "dark", rows: 2, w: 8, col: 10, size: 64 }),
+      at("tabs", { variant: "pills", items: [{ title: "Breakfast", text: "Eggs on sourdough **8.5**, granola with yoghurt **6.5**, buckwheat pancakes **9**, and the big plate for two **19**." }, { title: "Lunch", text: "Soup and bread **7**, grain bowl **13**, chicken sandwich **12**, and the dish of the day **14**." }, { title: "Dinner", text: "Whole sea bream **29**, slow lamb **32**, roasted squash **21**, and hand-rolled pasta **19**." }, { title: "Drinks", text: "House wine **5**, local beer **4**, homemade lemonade **4**, and coffee from **2.2**." }], }, 10, 5, 8, 3, { motion: rise(80) }),
+    ])),
+  s("menu-wine", "Wine list", "Wines by colour with grape, place and price, in a quiet two-column list", () =>
+    band("theme:surface", 11, [
+      ...title("The cellar", "Wine by the glass", { rows: 1, w: 16, size: 64 }),
+      ...[["White", 2, [["Riesling, dry", "Slate hills, 2023", "6.5"], ["Pinot blanc", "Old vines, 2022", "7"], ["Orange blend", "Six weeks on skins", "8"]]], ["Red", 11, [["Pinot noir", "Light and cool, 2022", "7.5"], ["Blaufränkisch", "Pepper and cherry, 2021", "7"], ["Syrah", "Big and slow, 2020", "9"]]]].flatMap(([name, col, list], i) => [
+        at("heading", h(name as string, "h3", { size: 34, weight: 500, italic: true }), col as number, 5, 7, 1, { motion: rise(i * 100) }),
+        ...(list as [string, string, string][]).map(([a, b, p], k) => priced(a, p, b, col as number, 6 + k, 7, { delay: i * 100 + k * 60 })),
+      ]),
+      at("text", t("Bottles to take home from 14. Ask us, we love to talk about it.", "md", { align: "center" }), 2, 10, 16, 1, { motion: fade(100) }),
+    ])),
+  s("menu-gallery", "Dishes in pictures", "Six dishes with a picture, name and price, in two rows", () =>
+    section(15, [
+      ...title("The menu", "Eat with your eyes first", { rows: 1, w: 16, align: "center" }),
+      tiles([["Tomato and burrata", "14"], ["Grilled octopus", "18"], ["Mushroom risotto", "22"], ["Dry-aged ribeye", "38"], ["Lemon tart", "9"], ["Chocolate and salt", "10"]].map(([a, p]) => group([flow("image", { src: "", alt: a, fit: false, height: 300, ...fx("hoverzoom") }), part("heading", h(a, "h3", { size: 23, weight: 600 }), 9), part("text", t(p, "lg", { align: "end", weight: 600, color: "theme:accent" }), 3)], 10)), 3, 2, 5, 16, 10, { gap: 24, tablet: 2 }),
+    ])),
+  s("menu-lunch", "Lunch this week", "One dish a day from Monday to Friday, with one price", () =>
+    band("theme:accent", 8, [
+      ...title("11:30 to 14:30", "Lunch this week", { ground: "accent", rows: 1, w: 10, size: 72 }),
+      at("heading", h("€11.50", "h3", { size: 64, align: "end" }), 13, 2, 5, 2, { motion: fade(100) }),
+      tiles([["Mon", "Lentil stew, yoghurt"], ["Tue", "Chicken, rice, herbs"], ["Wed", "Pasta with greens"], ["Thu", "Beef goulash, dumplings"], ["Fri", "Fish, potatoes, lemon"]].map(([d, x]) => group([flow("heading", h(d, "h3", { size: 34 })), flow("divider", { thickness: 1 }), flow("text", t(x, "lg"))], 14)), 5, 2, 5, 16, 3, { gap: 20, tablet: 3 }),
+    ])),
+  s("menu-special", "Dish of the day", "One dish with a very large picture, its price and what goes with it", () =>
+    band("theme:dark", 10, [
+      photo("The dish, close and from the side", 8, 1, 11, 10, { style: { radius: 0 }, fx: fx("slowzoom"), m: spot(1, 1, 6, 6) }),
+      at("text", label("Today only", "dark"), 2, 2, 6, 1, { motion: fade(), m: spot(1, 8, 6, 1) }),
+      at("heading", h("Duck, sour cherry, endive", "h2", { size: 64 }), 2, 3, 6, 4, { motion: rise(), m: spot(1, 9, 6, 1) }),
+      at("text", t("Roasted on the bone. We suggest the Pinot noir with it.", "md"), 2, 7, 5, 1, { motion: rise(80), m: spot(1, 10, 6, 1) }),
+      at("heading", h("€27", "h3", { size: 48, weight: 500 }), 2, 8, 2, 1, { motion: fade(120), m: spot(1, 11, 2, 1) }),
+      at("button", cta("Save a plate", "dark"), 4, 8, 3, 1, { motion: rise(160), m: spot(3, 11, 4, 1) }),
+    ])),
 ];
