@@ -59,7 +59,7 @@ export function onAssetsChange(fn: () => void) {
   return () => void listeners.delete(fn);
 }
 
-async function imageSize(file: Blob): Promise<{ width?: number; height?: number }> {
+export async function imageSize(file: Blob): Promise<{ width?: number; height?: number }> {
   if (!file.type.startsWith("image/")) return {};
   try {
     const bmp = await createImageBitmap(file);

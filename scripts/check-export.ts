@@ -155,12 +155,14 @@ const lists: Page = {
   route: "/posts",
   root: root([
     mk("collection", { collectionId: "c1", titleField: "f1", itemPage: "post" }),
+    mk("image", { src: "asset:photo", alt: "Photo" }),
+    mk("carousel", { slides: [{ src: "asset:photo", alt: "Photo" }] }),
     mk("button", { label: "Sign up" }, saves("insert", [{ column: "email", how: "value", value: "a@b.co" }], [{ type: "toast", args: { text: "Thanks" } }])),
   ]),
 };
 const lead: Page = { ...home, id: "lead", name: "Lead", route: "/leads/:id", root: { ...root([mk("button", { label: "Done" }, saves("update", [{ column: "note", how: "value", value: "done" }, { column: "email", how: "field", value: "email" }]))]), props: { rowTable: "leads" } } };
 
-const { files, warnings } = compileSite({ pages: [home, nested, members, post, lists, lead], project, assetPath: () => null });
+const { files, warnings } = compileSite({ pages: [home, nested, members, post, lists, lead], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });
 
 const out = join(process.cwd(), ".export-check");
 rmSync(out, { recursive: true, force: true });

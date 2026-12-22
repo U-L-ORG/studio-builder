@@ -21,6 +21,8 @@
   /* Collaborators: one colour per person (cursors, selections, avatars). White text sits on them. */
   --who-1: #d1343a; --who-2: #0b74d6; --who-3: #23804f; --who-4: #c4540e;
   --who-5: #7c3fb5; --who-6: #c02c87; --who-7: #0d7f75; --who-8: #8a6a00;
+  /* The Google mark. Its colours are Google's and stay the same in both themes. */
+  --google-blue: #4285f4; --google-green: #34a853; --google-yellow: #fbbc05; --google-red: #ea4335;
   color-scheme: light;
 }
 [data-theme="dark"] {

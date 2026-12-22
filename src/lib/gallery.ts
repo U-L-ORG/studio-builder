@@ -32,12 +32,21 @@ export const gallerySettings = (b: Block, language: string) => ({
   zoom: b.props.zoom !== false,
 });
 
+const shapeOf = (b: Block) => (["1 / 1", "4 / 3", "3 / 2", "3 / 4", "16 / 9"].includes(str(b.props.shape)) ? str(b.props.shape) : "4 / 3");
+
+/** How much wider than its place a photo is drawn; a grid cuts off the sides of photos wider than its shape. */
+export function photoOverflow(b: Block, ratio: number): number {
+  if (b.props.layout === "masonry") return 1;
+  const [w, h] = shapeOf(b).split(" / ").map(Number);
+  return Math.max(1, ratio / (w / h));
+}
+
 export function galleryVars(b: Block, bp: Breakpoint): CSSProperties {
   const radius = styleOf(b).radius;
   return {
     "--pg-columns": String(gridCols(b, bp)),
     "--pg-gap": `${Math.max(0, num(b.props.gap, 12))}px`,
-    "--pg-shape": ["1 / 1", "4 / 3", "3 / 2", "3 / 4", "16 / 9"].includes(str(b.props.shape)) ? str(b.props.shape) : "4 / 3",
+    "--pg-shape": shapeOf(b),
     "--pg-radius": typeof radius === "number" ? `${radius}px` : "var(--site-radius)",
   } as CSSProperties;
 }

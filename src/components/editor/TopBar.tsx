@@ -93,12 +93,12 @@ function PublishSignIn({ onClose }: { onClose: () => void }) {
     <Dialog title="Publish" onClose={onClose}>
       <p className="sb-hint">
         {cloudEnabled
-          ? "This project is saved only in this browser, so it can't be published. Sign in with your email, make a project there, and Publish puts it online."
+          ? "This project is saved only in this browser, so it can't be published. Log in with Google, make a project there, and Publish puts it online."
           : "Publishing needs the team's Supabase project. Set it up first: the steps are in docs/SUPABASE.md and docs/PUBLISHING.md."}
       </p>
       {cloudEnabled && (
         <Link className="sb-btn sb-btn--primary" href="/login">
-          Sign in
+          Log in
         </Link>
       )}
     </Dialog>

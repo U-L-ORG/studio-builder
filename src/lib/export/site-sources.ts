@@ -283,6 +283,9 @@ export default function PhotoGallery({ className, style, photos, words, layout, 
   );
 }
 
+/** Full screen a photo fills the window's width or height, but never grows past its real size. */
+const fullSizes = ({ width, height }: GalleryPhoto) => (width && height ? \`min(100vw, \${Math.ceil((width / height) * 100)}vh, \${width}px)\` : "100vw");
+
 function FullScreen({ photos, words, start, onClose }: { photos: GalleryPhoto[]; words: GalleryWords; start: number; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -364,7 +367,7 @@ function FullScreen({ photos, words, start, onClose }: { photos: GalleryPhoto[];
           <figure key={i} aria-hidden={i !== index || undefined}>
             {/* The ones next to it load too, so moving on shows the photo at once. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.src} srcSet={p.srcSet} sizes={p.srcSet ? "100vw" : undefined} alt={p.alt} loading={Math.abs(i - index) < 2 ? "eager" : "lazy"} draggable={false} />
+            <img src={p.src} srcSet={p.srcSet} sizes={p.srcSet ? fullSizes(p) : undefined} alt={p.alt} loading={Math.abs(i - index) < 2 ? "eager" : "lazy"} draggable={false} />
             {p.caption ? <figcaption>{p.caption}</figcaption> : null}
           </figure>
         ))}

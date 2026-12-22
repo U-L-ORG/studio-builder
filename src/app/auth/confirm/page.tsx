@@ -1,18 +1,15 @@
 import { redirect } from "next/navigation";
-import { HomeLogo } from "@/components/HomeLogo";
+import { LoginShell } from "@/components/auth/LoginShell";
 import { cloudEnabled } from "@/lib/cloud/config";
 import { Confirm } from "./Confirm";
 
-export const metadata = { title: "Signing in · Studio Builder" };
+export const metadata = { title: "Logging in · Studio Builder" };
 
 export default function ConfirmPage() {
   if (!cloudEnabled) redirect("/");
   return (
-    <main className="sb-auth">
-      <div className="sb-auth-card">
-        <HomeLogo />
-        <Confirm />
-      </div>
-    </main>
+    <LoginShell still>
+      <Confirm />
+    </LoginShell>
   );
 }
