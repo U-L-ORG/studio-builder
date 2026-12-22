@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CONSENT_CSS, CONSENT_SETTINGS_HREF, consentWords, usedCategories, type ConsentCategory, type ConsentScript } from "@/lib/consent";
+import { asksForMaps } from "@/lib/business";
+import { CONSENT_CSS, CONSENT_EVENT, CONSENT_SETTINGS_HREF, consentWords, usedCategories, type ConsentCategory, type ConsentScript } from "@/lib/consent";
 import { newId } from "@/lib/tree";
+import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { Toggle } from "./controls";
 
@@ -31,7 +33,8 @@ export function ConsentPreview() {
   const language = useProject((s) => s.project.settings.language);
   const [open, setOpen] = useState(true);
   const [choosing, setChoosing] = useState(false);
-  const [picked, setPicked] = useState<Record<ConsentCategory, boolean>>({ analytics: false, marketing: false });
+  const [picked, setPicked] = useState<Record<ConsentCategory, boolean>>({ analytics: false, marketing: false, external: false });
+  const maps = useEditor((s) => asksForMaps([s.page.root], language));
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!(e.target as Element | null)?.closest?.(`a[href="${CONSENT_SETTINGS_HREF}"]`)) return;
@@ -44,8 +47,11 @@ export function ConsentPreview() {
   }, []);
   if (!consent.enabled || !open) return null;
   const w = consentWords(consent, language);
-  const kinds = usedCategories(consent);
-  const close = () => {
+  const kinds = usedCategories(consent, maps);
+  // Maps in Preview follow the choice, as on the site.
+  const close = (choice: Record<ConsentCategory, boolean>) => {
+    setPicked(choice);
+    window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: choice }));
     setOpen(false);
     setChoosing(false);
   };
@@ -79,15 +85,15 @@ export function ConsentPreview() {
           </fieldset>
         )}
         <div className="site-consent-actions">
-          <button type="button" onClick={close}>
+          <button type="button" onClick={() => close({ analytics: false, marketing: false, external: false })}>
             {w.reject}
           </button>
-          <button type="button" onClick={close}>
+          <button type="button" onClick={() => close({ analytics: true, marketing: true, external: true })}>
             {w.accept}
           </button>
           {kinds.length > 0 &&
             (choosing ? (
-              <button type="button" data-plain onClick={close}>
+              <button type="button" data-plain onClick={() => close(picked)}>
                 {w.save}
               </button>
             ) : (

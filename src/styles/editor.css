@@ -644,6 +644,17 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-rules[open] { display: flex; flex-direction: column; gap: 6px; }
 .sb-side--right .sb-rules .sb-field { grid-template-columns: 88px minmax(0, 1fr); }
 
+/* gallery photos and opening hours */
+.sb-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 320px; padding: 3px; overflow: auto; }
+.sb-photos .sb-media-pick[data-target] { outline: 2px dashed var(--accent); outline-offset: 1px; }
+.sb-hours { display: flex; flex-direction: column; }
+.sb-hours-day { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line2); }
+.sb-hours-day > span { line-height: 32px; color: var(--ink); }
+.sb-hours-ranges { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.sb-hours-range { display: flex; align-items: center; gap: 4px; width: 100%; }
+.sb-hours-range .sb-input { flex: 1; min-width: 0; padding: 5px 6px; }
+.sb-hours-closed { line-height: 32px; color: var(--muted); }
+
 /* ─── Starter templates ─── */
 .sb-empty-template { margin-top: 8px; pointer-events: auto; }
 .sb-dialog:has(.sb-tpl-grid) { width: min(780px, calc(100vw - 32px)); }

@@ -65,6 +65,9 @@ import {
 import { googleFontsHref, themeVars } from "../theme";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
 import { CAROUSEL_COMPONENT, CONSENT_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
+import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
+import { GALLERY_CSS, gallerySettings, galleryVars, photosOf } from "../gallery";
+import { SITE_SOURCES } from "./site-sources";
 import { EMBED_ALLOW, EMBED_SANDBOX, embedDoc, embedFrameStyle, embedInlineStyle, embedOf, embedShellStyle } from "../embed";
 
 /**
@@ -212,8 +215,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode";
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT };
+type SiteBlock = "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
+type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | SiteBlock;
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
+/** CSS shared by every block of a kind; each block only sets variables. */
+const WIDGET_CSS: Partial<Record<Widget, string>> = { PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -570,6 +576,14 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "popup":
     case "chart":
       return wrap(widget(b, ctx, c, fill));
+    case "photoGallery":
+    case "openingHours":
+    case "mapEmbed":
+    case "contactButton":
+    case "socialLinks": {
+      const inner = siteBlock(b, ctx, c, fill);
+      return inner ? wrap(inner) : "";
+    }
     case "spacer":
       ctx.sheet.add(`.${c}__e`, () => spacerStyle(b));
       return wrap(`<div className="${c}__e" aria-hidden="true" />`);
@@ -698,6 +712,56 @@ function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean
     ? `\n  <ul>\n${m.legend.map((l) => `    <li>\n      <span className="sw" aria-hidden="true" style={{ background: ${js(l.color)} }} />\n      {${js(l.label)}} <span className="v">{${js(l.value)}}</span>\n    </li>`).join("\n")}\n  </ul>`
     : "";
   return `<div className="${c}__e">\n<div className="${c}__ch">${title ? `\n  <h3>{${js(title)}}</h3>` : ""}\n  <svg viewBox="0 0 ${m.width} ${m.height}" role="img" aria-label={${js(m.summary)}} preserveAspectRatio="xMidYMid meet">\n${indent(m.shapes.map(svgShape).join("\n"), 4)}\n  </svg>${legend}\n</div>\n</div>`;
+}
+
+/** Photo gallery and business blocks: a component from src/site with this block's settings. */
+function siteBlock(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean): string | null {
+  const theme = ctx.project.theme;
+  const { language } = ctx.project.settings;
+  const s = styleOf(b);
+  const use = (name: SiteBlock, props: Record<string, unknown>) => {
+    ctx.widgets.add(name);
+    return `<${name} className="${c}__e" {...${JSON.stringify(props)}} />`;
+  };
+  switch (b.type) {
+    case "photoGallery": {
+      const photos = photosOf(b).flatMap((p) => {
+        const src = media(ctx, p.src);
+        return src ? [{ ...p, src }] : [];
+      });
+      if (!photos.length) {
+        ctx.warnings.push(`A photo gallery on “${ctx.page}” has no photos, so it was left out.`);
+        return null;
+      }
+      // Corners belong to the photos, not to the box around them.
+      ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle({ ...s, radius: undefined }, theme), ...galleryVars(b, bp) }));
+      return use("PhotoGallery", { photos, ...gallerySettings(b, language) });
+    }
+    case "openingHours":
+      ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false) }));
+      return use("OpeningHours", hoursSettings(b, language));
+    case "mapEmbed": {
+      const src = mapSrc(b, language);
+      if (!src) {
+        ctx.warnings.push(`A map on “${ctx.page}” has no address, so it was left out.`);
+        return null;
+      }
+      ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle(s, theme, "var(--site-radius)"), height: fill(bp) ? "100%" : num(b.props.height, 360), minHeight: 120 }));
+      return use("MapEmbed", { src, ...mapSettings(b, language, ctx.project.consent) });
+    }
+    case "contactButton":
+      if ("problem" in contactHref(b)) {
+        ctx.warnings.push(`A contact button on “${ctx.page}” has no usable number or address, so it was left out.`);
+        return null;
+      }
+      ctx.sheet.add(`.${c}__e`, () => contactStyle(b, theme));
+      return use("ContactButton", contactSettings(b, language));
+    default: {
+      if (socialItems(b).some((x) => x.raw.trim() && !x.url)) ctx.warnings.push(`A social link on “${ctx.page}” isn't a web address, so it was left out.`);
+      ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false), ...socialVars(b) }));
+      return use("SocialLinks", socialSettings(b));
+    }
+  }
 }
 
 /** Collection list: the collection's published items go to content/<slug>.json and are mapped to cards. */
@@ -1191,7 +1255,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
   }
 }
 
-/* Blocks */
+${[...used.widgets].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
 ${ctx.sheet.toString()}
 ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
@@ -1208,7 +1272,7 @@ ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)
         const policy = str(consent.policyHref) ? safeHref(consent.policyHref) : "";
         const scripts = consent.scripts.filter((s) => s.code.trim()).map((s) => ({ category: s.category, code: s.code }));
         const shown = Object.fromEntries(Object.entries(words).filter(([k]) => k !== "settingsLink"));
-        return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent))}} scripts={${JSON.stringify(scripts)}} />`;
+        return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent, asksForMaps(pages.map((p) => p.root), settings.language)))}} scripts={${JSON.stringify(scripts)}} />`;
       })()
     : "";
   const layout = `import type { Metadata } from "next";
@@ -1323,6 +1387,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.motion) files["components/Motion.tsx"] = PLAYER_SOURCE;
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
+  if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
   if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;

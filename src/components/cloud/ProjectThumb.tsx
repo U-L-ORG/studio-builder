@@ -13,10 +13,10 @@ const WIDTH = 1440;
 const SECTIONS = 6;
 const cache = new Map<string, Awaited<ReturnType<typeof loadThumb>>>();
 
-/** Videos stand still, and embeds (YouTube, Vimeo) aren't loaded. */
+/** Videos stand still, and embeds (YouTube, Vimeo, maps) aren't loaded. */
 const still = (b: Block): Block => ({
   ...b,
-  props: b.type === "video" ? { ...b.props, autoplay: false, controls: false, src: embedUrl(String(b.props.src ?? "")) ? "" : b.props.src } : b.props,
+  props: b.type === "video" ? { ...b.props, autoplay: false, controls: false, src: embedUrl(String(b.props.src ?? "")) ? "" : b.props.src } : b.type === "mapEmbed" ? { ...b.props, address: "", code: "" } : b.props,
   children: b.children.map(still),
 });
 
