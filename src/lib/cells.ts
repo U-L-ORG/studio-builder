@@ -67,6 +67,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   marquee: { w: 18, h: 1 },
   story: { w: 18, h: 7 },
   compare: { w: 12, h: 7 },
+  dropdown: { w: 3, h: 1 },
   popup: { w: 3, h: 1 },
   chart: { w: 9, h: 5 },
   embed: { w: 9, h: 6 },

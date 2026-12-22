@@ -1,5 +1,6 @@
 import type { Block, Page } from "./schema";
 import { clickAction, matchRoute } from "./data/app";
+import { isDropdown } from "./dropdown";
 import { plainText } from "./richtext";
 import { autoLabels, flatten } from "./tree";
 
@@ -94,11 +95,13 @@ function mapLinks(props: Record<string, unknown>, fn: (href: string) => string):
   return walkAll(props);
 }
 
-/** The links a block shows. A button with another action doesn't use its link. */
+/** The links a block shows. A button uses its options only as a dropdown, and its link only when that is what a click opens. */
 export function linksIn(b: Block): string[] {
   const out: string[] = [];
-  const { href: _, ...rest } = b.props;
-  mapLinks(b.type === "button" && clickAction(b).kind !== "link" ? rest : b.props, (h) => (out.push(h), h));
+  const { href: _, options: _o, ...rest } = b.props;
+  const { options: _p, ...own } = b.props;
+  const shown = b.type !== "button" ? b.props : isDropdown(b) ? { ...rest, options: b.props.options } : clickAction(b).kind === "link" ? own : rest;
+  mapLinks(shown, (h) => (out.push(h), h));
   return out;
 }
 

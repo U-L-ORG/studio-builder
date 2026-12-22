@@ -9,7 +9,7 @@ import { autoLabels, newId } from "./tree";
 export type BlockCategory = "Layout" | "Content" | "Media" | "Interactive" | "Business" | "Data";
 
 /** A sub-field of each entry in an "items" list (tabs, slides, chart rows...). */
-export type ItemField = { key: string; label: string; kind: "text" | "textarea" | "media" | "number"; placeholder?: string };
+export type ItemField = { key: string; label: string; kind: "text" | "textarea" | "media" | "number" | "url" | "toggle"; placeholder?: string };
 
 export type PropField =
   | { key: string; label: string; kind: "text" | "textarea" | "url" | "code"; placeholder?: string; hint?: string }
@@ -49,6 +49,34 @@ const align = { key: "align", label: "Align items", kind: "select", options: ["s
 const textAlign = { key: "align", label: "Align", kind: "select", options: ["start", "center", "end"] } as const;
 const gap = { key: "gap", label: "Gap", kind: "number", min: 0, max: 160, step: 4, unit: "px" } as const;
 const pad = { key: "padding", label: "Padding", kind: "number", min: 0, max: 240, step: 4, unit: "px" } as const;
+
+/** The options a new dropdown starts with. */
+export const START_OPTIONS = [
+  { label: "Option 1", href: "#", newTab: false },
+  { label: "Option 2", href: "#", newTab: false },
+  { label: "Option 3", href: "#", newTab: false },
+];
+
+/** What a dropdown opens: the Dropdown block, and a Button with "Dropdown" on. */
+const dropdownFields = [
+  {
+    key: "options",
+    label: "Options",
+    kind: "items",
+    item: "Option",
+    fields: [
+      { key: "label", label: "Label", kind: "text" },
+      { key: "href", label: "Link", kind: "url", placeholder: "https://… or /page" },
+      { key: "newTab", label: "Open in a new tab", kind: "toggle" },
+    ],
+    blank: { label: "New option", href: "#", newTab: false },
+    min: 1,
+    max: 30,
+  },
+  { key: "listAlign", label: "List lines up", kind: "select", options: ["start", "center", "end"], labels: ["Left", "Centre", "Right"] },
+  { key: "listLook", label: "List colours", kind: "select", options: ["light", "dark"], labels: ["Page", "Dark"] },
+  { key: "showInEditor", label: "Show the list on the canvas", kind: "toggle", hint: "Only while editing, so you can see it" },
+] as const satisfies readonly PropField[];
 
 export const BLOCKS: Record<string, BlockDef> = {
   section: {
@@ -174,6 +202,8 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "variant", label: "Style", kind: "select", options: ["primary", "secondary", "text"], labels: ["Filled", "Outline", "Text link"] },
       { key: "fullWidth", label: "Fill the column", kind: "toggle" },
       { key: "newTab", label: "Open in a new tab", kind: "toggle" },
+      { key: "dropdown", label: "Dropdown", kind: "toggle", hint: "Opens a list of links instead of its own link" },
+      ...dropdownFields,
     ],
     style: ["text", "box"],
   },
@@ -429,6 +459,22 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "height", label: "Height", kind: "number", min: 120, max: 1600, step: 10, unit: "px" },
     ],
     style: ["box"],
+  },
+  dropdown: {
+    type: "dropdown",
+    label: "Dropdown",
+    category: "Interactive",
+    hint: "Opens a list of links, for a menu in the header",
+    container: false,
+    defaultSpan: 3,
+    defaultProps: { label: "Menu", variant: "text", fullWidth: false, options: START_OPTIONS, listAlign: "start", listLook: "light", showInEditor: false, style: {} },
+    fields: [
+      { key: "label", label: "Label", kind: "text" },
+      ...dropdownFields,
+      { key: "variant", label: "Style", kind: "select", options: ["primary", "secondary", "text"], labels: ["Filled", "Outline", "Text"] },
+      { key: "fullWidth", label: "Fill the column", kind: "toggle" },
+    ],
+    style: ["text", "box"],
   },
   popup: {
     type: "popup",

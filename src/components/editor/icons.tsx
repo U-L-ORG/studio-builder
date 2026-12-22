@@ -354,6 +354,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <circle cx="12" cy="10" r="2.5" />
     </>
   ),
+  dropdown: (
+    <>
+      <rect x="3" y="4" width="18" height="6" rx="2" />
+      <path d="m14.5 6.2 1.8 1.8 1.8-1.8M5 14h11M5 19h8" />
+    </>
+  ),
   contactButton: (
     <>
       <path d="M4 20l1.3-3.900A8.5 8.5 0 1 1 8.3 19z" />
