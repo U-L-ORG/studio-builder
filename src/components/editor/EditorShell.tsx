@@ -39,6 +39,8 @@ import { Timeline } from "./Timeline";
 import type { Motion } from "@/lib/motion/model";
 import { PagesPanel } from "./PagesPanel";
 import { CanvasBar } from "./CanvasBar";
+import { CropBar } from "./PictureCrop";
+import { canCrop, useCrop } from "@/store/crop";
 import { TopBar, type PanelDef } from "./TopBar";
 import { useFx } from "@/store/fx";
 import { usePages } from "@/store/pages";
@@ -406,6 +408,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                     <Canvas onZoom={setZoom} />
                   </CanvasBoundary>
                   <CanvasBar zoom={zoom} />
+                  <CropBar />
                 </div>
                 {!preview && mode === "motion" && <Timeline />}
               </section>
@@ -489,6 +492,11 @@ function useKeyboardShortcuts() {
         const el = document.querySelector(`.sb-canvas [data-block-id="${CSS.escape(s.selection[0])}"] [data-inline-edit]`);
         // After this key press finishes, so the Enter doesn't land in the text it opens.
         if (el) return run(() => requestAnimationFrame(() => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))));
+      }
+      // On a picture, Enter starts moving it inside its block.
+      if (e.key === "Enter" && !mod && s.selection.length === 1 && !t?.closest("button, a")) {
+        const b = findBlock(s.page.root, s.selection[0]);
+        if (b && canCrop(b)) return run(() => useCrop.getState().start(b.id));
       }
       if (e.altKey && e.key === "ArrowUp") return run(() => s.nudgeSelected(-1));
       if (e.altKey && e.key === "ArrowDown") return run(() => s.nudgeSelected(1));

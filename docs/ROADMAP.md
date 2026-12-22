@@ -60,6 +60,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Hover and press effects (Style tab › On hover): background, text, border, shadow, lift, grow, shrink when pressed. Plain CSS in the export, keyboard focus included, no movement with reduced motion (`src/lib/hover.ts`)
    ✅ Sticky navigation: a section set to "Stick top" can add a shadow once the page scrolls and hide while scrolling down (back on scroll up). Works in Preview, on mobile and in the export (`src/lib/sticky.ts`)
    ✅ Links to a section: link fields offer every page's sections (`/about#team`); leaves room for a sticky bar (`src/lib/anchors.ts`)
+   ✅ Move a picture inside its block: double-click it (or a section's background picture) and drag; zoom, centre, own place on phones (`src/lib/crop.ts`)
    ✅ Show on desktop, tablet or mobile per block (`visibility.hiddenOn`, Layout tab)
    ✅ Cookie consent (Settings › Cookie consent): banner with Reject all / Accept all / Choose, words in the site language (English, Serbian Latin and Cyrillic), and "scripts that need consent" that load only after the visitor allows their kind. A link to #cookie-settings reopens it. Preview shows the banner but never runs the scripts (`src/lib/consent.ts`)
    ✅ Photo gallery (Media, and the Gallery section): add or drop many photos at once, drag to reorder, grid or masonry, full screen with swipe, arrows and keyboard (`src/site/PhotoGallery.tsx`, `src/lib/gallery.ts`)

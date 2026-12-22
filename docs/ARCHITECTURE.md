@@ -25,6 +25,8 @@ Uploads are stored as they are. `src/lib/export/pictures.ts` makes the exported 
 
 A new block that shows a picture: use `picture()` with `imgAttrs()` in `compile.ts` for all widths, or `media()` for one good-sized copy. `original()` is the untouched upload. GIFs, SVGs and links to other sites are never converted.
 
+Where a picture sits in its block (`src/lib/crop.ts`, `src/store/crop.ts`, `PictureCrop.tsx`): dragging and zooming on the canvas writes `props.crop` (images) or `props.bgCrop` (section backgrounds), per screen size; tablet and mobile follow desktop until they have their own. Positions are CSS percentages, so they hold when the block changes size. A zoomed picture gets one extra box inside its frame, because effects already move the `<img>` itself, and the export asks for larger copies. Replacing the picture clears its place.
+
 ## Site components
 Blocks with behaviour of their own (`PhotoGallery`, `OpeningHours`, `MapEmbed`, `ContactButton`, `SocialLinks`) are one React component each in `src/site/`. The editor draws them, and the export copies the same files into the site's `components/`, so the two can't drift apart. After changing one, run `npm run sync:site`; a test fails when the copy is out of date. Their CSS (`src/lib/gallery.ts`, `src/lib/business.ts`) is shared too, and blocks only set variables on it.
 

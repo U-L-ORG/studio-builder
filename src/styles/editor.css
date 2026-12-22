@@ -223,6 +223,23 @@ button.sb-lib-group-head:hover { color: var(--ink); }
 /* Delete button: inside the top right corner of the selected element, so it stays on screen at the page edge. */
 .sb-trash-handle { position: absolute; right: 6px; top: 6px; z-index: 8; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: var(--danger); color: var(--onaccent); cursor: pointer; box-shadow: var(--shadow-chip); }
 .sb-trash-handle:hover { filter: brightness(1.1); }
+/* Moving a picture inside its block (PictureCrop.tsx): only that block takes the pointer; the cut-off part shows faintly around it. */
+.sb-crop-handle { right: 42px; background: var(--accentfill); }
+[data-crop-mode] .sb-block { pointer-events: none; }
+.sb-crop { position: absolute; z-index: 9; pointer-events: auto; touch-action: none; outline: 2px solid var(--accent); }
+.sb-crop[data-room] { cursor: grab; }
+.sb-crop[data-dragging] { cursor: grabbing; }
+.sb-crop > img { position: absolute; max-width: none; opacity: 0.3; pointer-events: none; }
+.sb-crop-mid { position: absolute; left: 0; right: 0; top: 50%; border-top: calc(1.5px / var(--canvas-zoom, 1)) solid var(--guide); pointer-events: none; }
+.sb-crop-mid[data-v] { top: 0; bottom: 0; right: auto; left: 50%; border-top: 0; border-left: calc(1.5px / var(--canvas-zoom, 1)) solid var(--guide); }
+.sb-crop-bar { position: absolute; left: 50%; bottom: 72px; z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 24px); padding: 6px 6px 6px 14px; box-sizing: border-box; border: 1px solid var(--accentbar); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-pop); white-space: nowrap; font-size: 12.5px; }
+.sb-crop-bar .sb-icon-btn { background: none; color: var(--ink); font-size: 17px; }
+.sb-crop-bar input[type="range"] { width: 120px; min-width: 60px; accent-color: var(--accent); }
+.sb-crop-bar output { min-width: 38px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sb-crop-bar .sb-status-btn { padding: 4px 6px; color: var(--ink); }
+.sb-crop-bar .sb-status-btn:disabled { opacity: 0.4; }
+.sb-crop-hint { overflow: hidden; text-overflow: ellipsis; }
+
 /* A resize that isn't allowed (the blocks inside can't fit): red instead of blue, and not applied. */
 .sb-block[data-resize-blocked], .sb-block[data-resize-blocked][data-selected] { outline: 3px solid var(--danger); outline-offset: -3px; }
 .sb-block[data-resize-blocked]::before { content: ""; position: absolute; inset: 0; z-index: 6; border-radius: 6px; background: color-mix(in srgb, var(--danger) 10%, transparent); pointer-events: none; }

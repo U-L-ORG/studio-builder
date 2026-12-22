@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Block } from "../schema";
 import { isNarrow, sectionFrame } from "../cells";
+import { zoomsIn } from "../crop";
 import { styleOf } from "../styles";
 
 /**
@@ -180,7 +181,7 @@ export const pageClips = (root: Block) => shownSections(root).some((b) => ["stac
 export function sectionFxStyle(b: Block, fx: SectionFx, hasFill: boolean): CSSProperties {
   const out: Record<string, unknown> = {};
   if (fx.hold) out["--fx-len"] = fx.hold.length;
-  if (fx.hold || effectIn(b, "bg") || fx.covers) out.position = "relative";
+  if (fx.hold || effectIn(b, "bg") || fx.covers || zoomedBg(b)) out.position = "relative";
   if (fx.covers) {
     out.zIndex = 1;
     if (!hasFill) out.background = "var(--site-background)";
@@ -194,6 +195,9 @@ export function sectionFxStyle(b: Block, fx: SectionFx, hasFill: boolean): CSSPr
 
 export type Layer = { className: string; style: Record<string, string | number> };
 
+/** The background picture is zoomed in on some screen size: it is then drawn on a larger box inside "fx-pic". */
+export const zoomedBg = (b: Block) => b.type === "section" && !!styleOf(b).bgImage && zoomsIn(b);
+
 /**
  * The boxes behind a section's blocks, or null when a plain CSS background does. "fx-pic" is the section's
  * background picture; whoever draws it gives it the picture's style. A section that holds still keeps its
@@ -202,9 +206,9 @@ export type Layer = { className: string; style: Record<string, string | number> 
 export function bgLayers(b: Block, held: boolean): Layer[] | null {
   const a = effectIn(b, "bg");
   const picture = !!styleOf(b).bgImage;
-  if (!a && !(held && picture)) return null;
+  if (!a && !(picture && (held || zoomedBg(b)))) return null;
   const out: Layer[] = [];
-  if (picture) out.push({ className: "fx-pic", style: {} });
+  if (picture) out.push({ className: "fx-pic", style: zoomedBg(b) ? { overflow: "clip" } : {} });
   if (a && !["parallax", "bgzoom", "bgdrift"].includes(a.effect.id)) out.push({ className: `fx-deco fx-${a.effect.id}`, style: { "--fx-a": a.amount / 100, "--fx-s": speed(a.amount) } });
   return out;
 }

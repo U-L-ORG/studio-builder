@@ -18,6 +18,7 @@ import { slugify } from "../project";
 import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
 import { inSitemap, pageSeo, pageSeoFields, siteName, siteOrigin } from "../seo";
 import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
+import { cropAt, zoomsIn } from "../crop";
 import { hoverCss, hoverOf } from "../hover";
 import { PICTURES_LIB, PICTURES_SCRIPT, Pictures, type PictureSize } from "./pictures";
 import { linkedSection, linksIn, sectionAnchors, siteLink, type Anchor } from "../anchors";
@@ -34,6 +35,7 @@ import {
   collectionStyles,
   containerStyle,
   bgImageStyle,
+  bgZoomStyle,
   dividerStyle,
   embedQuery,
   embedUrl,
@@ -45,6 +47,7 @@ import {
   headingStyle,
   imageFrameStyle,
   imagePlaceholderStyle,
+  imageZoomStyle,
   imgStyle,
   logoBoxStyle,
   logoImgStyle,
@@ -67,7 +70,7 @@ import {
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
 import { EFFECTS_CSS } from "../effects/css";
-import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle } from "../effects/model";
+import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle, zoomedBg } from "../effects/model";
 import { compareOf, storyOf, strip } from "../effects/blocks";
 import { EFFECTS_RUNTIME } from "./effects-source";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
@@ -325,11 +328,11 @@ function media(ctx: Ctx, src: unknown, max?: number): string | null {
   return p ? ctx.pictures.one(p.from, p.size, max) : original(ctx, src);
 }
 
-/** A picture in every width. `sizes` says how wide it is shown, given its shape (width / height). */
-function picture(ctx: Ctx, src: unknown, sizes: (ratio: number) => string) {
+/** A picture in every width. `sizes` says how wide it is shown, given its shape (width / height); `zoom` how far it is zoomed in at most. */
+function picture(ctx: Ctx, src: unknown, sizes: (ratio: number) => string, zoom = 1) {
   const p = photo(ctx, src);
   if (!p) return { src: original(ctx, src) };
-  return { ...ctx.pictures.set(p.from, p.size), sizes: sizes(p.size.width / p.size.height), width: p.size.width, height: p.size.height };
+  return { ...ctx.pictures.set(p.from, p.size, zoom), sizes: sizes(p.size.width / p.size.height), width: p.size.width, height: p.size.height };
 }
 
 /** Extra <img> attributes from `picture`; `box` adds the size, which keeps its place free while it loads. */
@@ -358,12 +361,14 @@ function shownWidth(b: Block, parent: Block, ctx: Ctx, cover: boolean, height?: 
     const at = (bp: Breakpoint, unit: "vw" | "px") => {
       const page = unit === "vw" ? 100 : 1440;
       const w = (ctx.room.get(b.id)?.[bp] ?? 1) / split(bp);
-      const len = (share: number) => `${Math.ceil(share * page)}${unit}`;
+      // Zoomed in, the whole picture is wider than what shows of it.
+      const zoom = cropAt(b, bp)?.zoom ?? 1;
+      const len = (share: number) => `${Math.ceil(share * page * zoom)}${unit}`;
       if (height === undefined && isCellParent(parent)) {
         const tall = ((layoutCells(parent, bp).get(b.id)?.h ?? 0) / colsOf(bp)) * ratio;
         return len(tall ? (cover ? Math.max(w, tall) : Math.min(w, tall)) : w);
       }
-      return cover && height ? `max(${len(w)}, ${Math.ceil(height * ratio)}px)` : len(w);
+      return cover && height ? `max(${len(w)}, ${Math.ceil(height * ratio * zoom)}px)` : len(w);
     };
     return `(max-width: 640px) ${at("mobile", "vw")}, (max-width: 1100px) ${at("tablet", "vw")}, (max-width: 1440px) ${at("desktop", "vw")}, ${at("desktop", "px")}`;
   };
@@ -376,13 +381,16 @@ function sectionPicture(b: Block, ctx: Ctx): (bp: Breakpoint, box: CSSProperties
   const p = photo(ctx, src);
   if (!p) {
     const url = original(ctx, src);
-    return (_bp, box) => bgImageStyle(url, box, dim);
+    return (bp, box) => bgImageStyle(url, box, dim, cropAt(b, bp));
   }
   return (bp, box) => {
     const rows = sectionRows(b, layoutCells(b, bp), bp);
     const wider = Math.max(1, (rows / colsOf(bp)) * (p.size.width / p.size.height));
-    const value = bp === "desktop" ? ctx.pictures.background(p.from, p.size, 2200, 3840) : ctx.pictures.background(p.from, p.size, Math.min(2200, (bp === "mobile" ? 860 : 1600) * wider));
-    const style = bgImageStyle(p.from, box, dim);
+    const crop = cropAt(b, bp);
+    const zoom = crop?.zoom ?? 1;
+    const small = Math.min(2200, (bp === "mobile" ? 860 : 1600) * wider);
+    const value = bp === "desktop" ? ctx.pictures.background(p.from, p.size, 2200, 3840, zoom) : ctx.pictures.background(p.from, p.size, small, small, zoom);
+    const style = bgImageStyle(p.from, box, dim, crop);
     return { background: String(style.background).replace(`url("${p.from}")`, value) };
   };
 }
@@ -505,14 +513,16 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     const behind = sectionPicture(b, ctx);
     // With an effect behind the blocks, the picture is drawn in a layer of its own instead of on the section.
     const layers = bgLayers(b, !!sec!.hold);
+    const zoomed = zoomedBg(b);
     ctx.sheet.add(`.${c}`, (bp) => {
       const box = containerStyle(b, bp, theme);
       const pic = layers ? {} : behind(bp, box);
       return { ...place(bp), ...box, ...pic, ...sectionFxStyle(b, sec!, !!box.background || !!pic.background), ...pinStyle(b) };
     });
-    layers?.forEach((l) => ctx.sheet.add(`.${c} > .fx-bg > .${l.className.split(" ").pop()}`, (bp) => (l.className === "fx-pic" ? behind(bp, {}) : l.style)));
+    layers?.forEach((l) => ctx.sheet.add(`.${c} > .fx-bg > .${l.className.split(" ").pop()}`, (bp) => (l.className === "fx-pic" && !zoomed ? behind(bp, {}) : l.style)));
+    if (zoomed) ctx.sheet.add(`.${c} > .fx-bg > .fx-pic > *`, (bp) => ({ ...behind(bp, {}), ...bgZoomStyle(cropAt(b, bp)) }));
     if (layers) ctx.effectsCss = true;
-    const layer = layers ? `\n  <div className="fx-bg" aria-hidden="true">\n${layers.map((l) => `    <div className="${l.className}" />`).join("\n")}\n  </div>` : "";
+    const layer = layers ? `\n  <div className="fx-bg" aria-hidden="true">\n${layers.map((l) => (zoomed && l.className === "fx-pic" ? `    <div className="fx-pic"><div /></div>` : `    <div className="${l.className}" />`)).join("\n")}\n  </div>` : "";
     const gridAttr = moves || sec!.hold ? " data-fx-grid" : "";
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
     const sticky = stickyFxOf(b);
@@ -629,32 +639,35 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     }
     case "image": {
       ctx.sheet.add(`.${c}__e`, (bp) => imageFrameStyle(b, theme, fill(bp)));
+      const zoomed = zoomsIn(b);
+      if (zoomed) ctx.sheet.add(`.${c}__z`, (bp) => imageZoomStyle(b, fill(bp), bp));
+      const frame = (inner: string) => wrap(zoomed ? `<div className="${c}__e">\n  <div className="${c}__z">\n${indent(inner, 4)}\n  </div>\n</div>` : `<div className="${c}__e">\n${indent(inner, 2)}\n</div>`);
       const alt = str(b.props.alt);
       const srcCol = boundColumn(b, "src");
       if (srcCol && ctx.record) {
         // The row's URL, or the placeholder while there is none.
-        ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp)) }));
+        ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp), bp) }));
         ctx.rowParts.add("RowImage");
         const altCol = boundColumn(b, "alt");
-        return wrap(`<div className="${c}__e">\n  <RowImage className="${c}__i" column={${js(srcCol)}} alt={${js(alt)}}${altCol ? ` altColumn={${js(altCol)}}` : ""} />\n</div>`);
+        return frame(`<RowImage className="${c}__i" column={${js(srcCol)}} alt={${js(alt)}}${altCol ? ` altColumn={${js(altCol)}}` : ""} />`);
       }
       const itemSrc = srcCol && ctx.item ? itemValue(srcCol, ctx) : null;
       if (itemSrc) {
         // The item's picture, or the placeholder when it has none.
-        ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp)) }));
+        ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp), bp) }));
         const altField = bound(b, "alt", ctx)?.slice(1, -1);
         const text = altField ?? js(alt);
-        return wrap(`<div className="${c}__e">\n  {${itemSrc} ? (\n    // eslint-disable-next-line @next/next/no-img-element\n    <img className="${c}__i" src={String(${itemSrc})}${contentAttrs(ctx, itemSrc, shownWidth(b, parent, ctx, b.props.fit === false, onSquares || b.props.fit !== false ? undefined : num(b.props.height, 320)))} alt={${text}} />\n  ) : (\n    <div className="${c}__i" role="img" aria-label={${altField ? `${altField} || "Image"` : js(alt || "Image")}} />\n  )}\n</div>`);
+        return frame(`{${itemSrc} ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__i" src={String(${itemSrc})}${contentAttrs(ctx, itemSrc, shownWidth(b, parent, ctx, b.props.fit === false, onSquares || b.props.fit !== false ? undefined : num(b.props.height, 320)))} alt={${text}} />\n) : (\n  <div className="${c}__i" role="img" aria-label={${altField ? `${altField} || "Image"` : js(alt || "Image")}} />\n)}`);
       }
       const cover = b.props.fit === false;
-      const pic = picture(ctx, b.props.src, shownWidth(b, parent, ctx, cover, onSquares || !cover ? undefined : num(b.props.height, 320)));
+      const pic = picture(ctx, b.props.src, shownWidth(b, parent, ctx, cover, onSquares || !cover ? undefined : num(b.props.height, 320)), Math.max(...BPS.map((bp) => cropAt(b, bp)?.zoom ?? 1)));
       const { src } = pic;
       if (!src) {
         ctx.sheet.add(`.${c}__i`, (bp) => imagePlaceholderStyle(b, fill(bp)));
         return wrap(`<div className="${c}__e">\n  <div className="${c}__i" role="img" aria-label={${js(alt || "Image")}} />\n</div>`);
       }
-      ctx.sheet.add(`.${c}__i`, (bp) => imgStyle(b, fill(bp)));
-      return wrap(`<div className="${c}__e">\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}}${imgAttrs(ctx, pic, true)} alt={${js(alt)}} />\n</div>`);
+      ctx.sheet.add(`.${c}__i`, (bp) => imgStyle(b, fill(bp), bp));
+      return frame(`{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="${c}__i" src={${js(src)}}${imgAttrs(ctx, pic, true)} alt={${js(alt)}} />`);
     }
     case "video": {
       ctx.sheet.add(`.${c}__e`, (bp) => videoShellStyle(b, fill(bp)));

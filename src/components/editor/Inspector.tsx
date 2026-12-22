@@ -8,6 +8,7 @@ import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
 import { linkedStyle } from "@/lib/shared-styles";
 import { findBlock, findParent, flatten, hiddenAt, spanAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
+import { canCrop, useCrop } from "@/store/crop";
 import { useProject } from "@/store/project";
 import { INPUT_TYPES, PATTERNS, humanize, inputFor, type FormField } from "@/lib/data/types";
 import { fieldsFor, formFields, tableColumns } from "@/lib/data/blocks";
@@ -153,10 +154,36 @@ function ContentTab({ b }: { b: Block }) {
   return (
     <div className="sb-stack">
       {fields.map((f) => (
-        <Field key={f.key} b={b} field={f} disabled={!!b.locked} onChange={(v) => updateProps(b.id, { [f.key]: v, ...(f.key === "dropdown" && v && !b.props.options ? { options: structuredClone(START_OPTIONS) } : {}) })} />
+        <Field
+          key={f.key}
+          b={b}
+          field={f}
+          disabled={!!b.locked}
+          onChange={(v) =>
+            updateProps(b.id, {
+              [f.key]: v,
+              ...(b.type === "image" && f.key === "focus" ? { crop: undefined } : {}),
+              ...(f.key === "dropdown" && v && !b.props.options ? { options: structuredClone(START_OPTIONS) } : {}),
+            })
+          }
+        />
       ))}
+      {b.type === "image" && <MovePicture b={b} />}
       {b.type === "section" && <AnchorField b={b} />}
       <AppSection b={b} />
+    </div>
+  );
+}
+
+/** Starts moving the picture on the canvas. */
+function MovePicture({ b }: { b: Block }) {
+  const on = useCrop((s) => s.id === b.id);
+  if (!canCrop(b)) return null;
+  return (
+    <div>
+      <button className="sb-btn" aria-pressed={on} onClick={() => (on ? useCrop.getState().stop() : useCrop.getState().start(b.id))}>
+        {on ? "Done moving" : "Move or zoom the picture"}
+      </button>
     </div>
   );
 }
@@ -265,10 +292,12 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
         return <Segmented label={f.label} value={String(value ?? f.options[0])} disabled={disabled} options={f.options.map((o, i) => ({ value: o, label: f.labels?.[i] ?? cap(o) }))} onChange={onChange} />;
       }
       if (b.type === "image" && f.key === "focus" && b.props.fit !== false) return null;
+      const byHand = b.type === "image" && f.key === "focus" && !!b.props.crop;
       return (
         <label className="sb-field">
           <span>{f.label}</span>
-          <select value={String(value ?? f.options[0])} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          <select value={byHand ? "" : String(value ?? f.options[0])} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+            {byHand && <option value="" disabled>Placed by hand</option>}
             {f.options.map((o, i) => (
               <option key={o} value={o}>
                 {f.labels?.[i] ?? cap(o)}
@@ -665,6 +694,7 @@ function StyleTab({ b }: { b: Block }) {
           <h3 className="sb-section-title">{b.type === "divider" ? "Line" : "Background and border"}</h3>
           {b.type !== "image" && b.type !== "video" && <ColorField label={b.type === "divider" ? "Line colour" : "Background"} value={s.bg} onChange={(v) => set({ bg: v })} />}
           {b.type === "section" && <MediaField label="Background picture" accept="image" value={s.bgImage} disabled={disabled} onChange={(v) => set({ bgImage: v || undefined })} />}
+          {b.type === "section" && <MovePicture b={b} />}
           {b.type === "section" && typeof s.bgImage === "string" && s.bgImage && <NumberField label="Darken picture" unit="%" min={0} max={90} step={5} value={s.bgDim} placeholder="0" disabled={disabled} onChange={(v) => set({ bgDim: v })} />}
           {b.type !== "divider" && (
             <>
