@@ -3,7 +3,7 @@ import { canEdit, cloudEnabled, type Role } from "@/lib/cloud/config";
 import { serverSupabase } from "@/lib/cloud/server";
 import { Problem, vercelWith } from "@/lib/vercel/api";
 import { accountName, publishKey } from "@/lib/vercel/key";
-import { checkFiles, goLive, isSha, readSite, sendFile, stage, type SiteData } from "@/lib/vercel/site";
+import { checkFiles, goLive, liveAddresses, isSha, readSite, sendFile, stage, type SiteData } from "@/lib/vercel/site";
 
 /** Publishing with the Vercel key in PUBLISH_VERCEL_KEY. The key stays on this server: the page only learns that there is one. */
 export const maxDuration = 60;
@@ -27,6 +27,14 @@ export async function POST(req: NextRequest) {
     if (body.action === "status") return reply({ on: !!mine });
     if (!mine) throw new Problem("Add PUBLISH_VERCEL_KEY to .env.local first.");
     const vercel = vercelWith(mine.key, mine.team);
+
+    if (body.action === "sites") {
+      const { data: rows, error } = await sb.rpc("my_projects");
+      if (error) throw new Problem("Projects couldn't be read. Try again.", 502);
+      // The account can hold sites of projects this person has no access to: leave those out.
+      const all = await liveAddresses(vercel);
+      return reply({ sites: Object.fromEntries((rows as { id: string }[]).flatMap((r) => (all.has(r.id) ? [[r.id, all.get(r.id)]] : []))) });
+    }
 
     const pid = body.project;
     if (typeof pid !== "string" || !UUID.test(pid)) throw new Problem("Unknown request.");

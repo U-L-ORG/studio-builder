@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { canEdit } from "@/lib/cloud/config";
 import { useMembers } from "@/lib/cloud/members";
-import { ownGoLive, ownSite, ownStage } from "@/lib/cloud/own-vercel";
+import { ownBuilding, ownGoLive, ownSite, ownStage } from "@/lib/cloud/own-vercel";
 import type { OwnSite, Version } from "@/lib/vercel/types";
 import { flushProject, useProject } from "@/store/project";
 import { usePages } from "@/store/pages";
@@ -25,7 +25,7 @@ export function OwnVercel() {
   const [ask, setAsk] = useState<Version | null>(null);
   const owner = cloud.role === "owner";
   const name = (id: string) => (id === cloud.me.id ? "you" : (members.find((m) => m.userId === id)?.name ?? "someone else"));
-  const building = !!site?.versions.some((v) => v.status === "building" || v.live?.status === "building");
+  const building = ownBuilding(site);
 
   const load = useCallback(() => ownSite(pid).then(setSite, (e: Error) => setError(e.message)), [pid]);
   useEffect(() => void load(), [load]);

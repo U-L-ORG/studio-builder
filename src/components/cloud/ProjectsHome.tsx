@@ -27,6 +27,7 @@ import {
   type HomeProject,
 } from "@/lib/cloud/workspaces";
 import { liveSites, siteHost } from "@/lib/cloud/publish";
+import { ownSites } from "@/lib/cloud/own-vercel";
 import { HomeLogo } from "@/components/HomeLogo";
 import { Icon } from "@/components/editor/icons";
 import { Avatar } from "./CommentsPanel";
@@ -94,7 +95,9 @@ export function ProjectsHome() {
     setAssetBackend(anyAssetBackend());
     void currentUser().then(setMe);
     void load();
-    void liveSites().then(setSites, () => {});
+    // From the shared account first, then the builder's own key: that is where Publish sends sites when there is one.
+    void liveSites().then((s) => setSites((own) => ({ ...s, ...own })), () => {});
+    void ownSites().then((s) => setSites((shared) => ({ ...shared, ...s })), () => {});
     const saved = localStorage.getItem("sb:sort");
     if (saved && saved in SORTS) setSort(saved as Sort);
     setWsId(new URLSearchParams(location.search).get("w") ?? localStorage.getItem("sb:workspace"));

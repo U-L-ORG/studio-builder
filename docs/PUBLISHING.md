@@ -26,6 +26,7 @@ Differences from the shared account:
 
 - Each project gets a new Vercel project. One already published through the shared account stays there, and the Publish window then offers both.
 - Vercel is the only record of the versions: they are read from labels on its deployments.
+- The addresses on project cards are read from Vercel too, for the projects the person can open.
 - There is no approval step. Going live asks Vercel to build the staged version again with the Prod values.
 - A site's text files can be about 4 MB together. Uploads are sent one by one and don't count.
 

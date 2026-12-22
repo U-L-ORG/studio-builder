@@ -10,6 +10,7 @@ import { TemplateDialog } from "./Templates";
 import { Dialog } from "@/components/cloud/ui";
 import { PublishDialog } from "@/components/cloud/PublishDialog";
 import { isBuilding, liveRelease, siteHost, usePublish } from "@/lib/cloud/publish";
+import { hasOwnKey, ownBuilding, ownSite } from "@/lib/cloud/own-vercel";
 import Link from "next/link";
 import { useCloud } from "@/components/cloud/context";
 import { ShareDialog } from "@/components/cloud/ShareDialog";
@@ -139,6 +140,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
       clearTimeout(timer);
     };
   }, [pid, building, publishing]);
+  const ownUrl = useOwnUrl(pid, publishing);
   const editable = !cloud || canEdit(cloud.role);
   const mode = useUi((s) => s.mode);
   const setMode = useUi((s) => s.setMode);
@@ -221,7 +223,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             <Icon name="play" size={14} />
           </button>
         )}
-        {pid && <SiteLink projectId={pid} tight={editable && !preview && mode === "app"} />}
+        {pid && <SiteLink projectId={pid} own={ownUrl} tight={editable && !preview && mode === "app"} />}
         <button className={cloud ? "sb-btn sb-btn--primary" : "sb-btn"} onClick={() => setPublishing(true)} title={waiting ? "A version is waiting for your approval" : "Put the site online"}>
           Publish
           {waiting > 0 && <span className="sb-count">{waiting}</span>}
@@ -252,9 +254,33 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
   );
 }
 
+/** The address of the site published with the builder's own Vercel key. Checked again when the Publish window closes, and until its builds finish. */
+function useOwnUrl(projectId: string | undefined, publishing: boolean): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!projectId || publishing) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let on = true;
+    const check = async () => {
+      const site = await ownSite(projectId);
+      if (!on) return;
+      setUrl(site.url);
+      if (ownBuilding(site)) timer = setTimeout(() => void check().catch(() => {}), 8000);
+    };
+    // Only a shortcut: the Publish window says what is wrong when Vercel can't be read.
+    void hasOwnKey().then((has) => (has && on ? check() : undefined)).catch(() => {});
+    return () => {
+      on = false;
+      clearTimeout(timer);
+    };
+  }, [projectId, publishing]);
+  return url;
+}
+
 /** The live site's address, once there is one. */
-function SiteLink({ projectId, tight }: { projectId: string; tight: boolean }) {
-  const url = usePublish((s) => (s.projectId === projectId ? liveRelease(s.list)?.live_url : null));
+function SiteLink({ projectId, own, tight }: { projectId: string; own: string | null; tight: boolean }) {
+  const shared = usePublish((s) => (s.projectId === projectId ? liveRelease(s.list)?.live_url : null));
+  const url = own ?? shared;
   if (!url) return null;
   return (
     <a className="sb-site-link" data-tight={tight || undefined} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open the live site: ${siteHost(url)}`} title={`Open the live site: ${siteHost(url)}`}>

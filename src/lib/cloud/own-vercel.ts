@@ -2,7 +2,7 @@
 
 import type { Page } from "@/lib/schema";
 import type { Project } from "@/lib/project";
-import { MAX_BODY, type OwnSite } from "@/lib/vercel/types";
+import { MAX_BODY, type OwnSite, type Site } from "@/lib/vercel/types";
 import { siteFiles } from "./publish";
 
 /** Publishing with the builder's own Vercel key, through src/app/api/vercel. The key stays on the server. */
@@ -26,6 +26,9 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
 /** Is there a key in PUBLISH_VERCEL_KEY? */
 export const hasOwnKey = async () => (await call<{ on: boolean }>("status")).on;
 export const ownSite = (project: string) => call<OwnSite>("list", { project });
+/** Addresses of the live sites published with the key, by project. Empty without a key. */
+export const ownSites = async () => ((await hasOwnKey()) ? (await call<{ sites: Record<string, string> }>("sites")).sites : {});
+export const ownBuilding = (site: Site | null) => !!site?.versions.some((v) => v.status === "building" || v.live?.status === "building");
 export const ownGoLive = (project: string, version: string) => call("live", { project, version });
 
 /** Build the site here and send it to staging Returns what the compiler warned about. */
