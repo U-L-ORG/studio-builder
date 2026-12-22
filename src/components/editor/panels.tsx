@@ -5,6 +5,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { deleteAsset, formatBytes, uploadAsset, useAssets, useMediaSrc, type AssetMeta } from "@/lib/assets";
 import { makeBlock } from "@/lib/blocks";
 import { describeChange } from "@/lib/changes";
+import { pageTheme } from "@/lib/page-color";
 import { BRAND_PALETTES, FONTS, FONT_PAIRS, THEME_COLOR_LABELS, contrastRatio, fontStack, googleFontsHref, type ThemeColorKey } from "@/lib/theme";
 import { useProject } from "@/store/project";
 import { useEditor } from "@/store/editor";
@@ -133,6 +134,8 @@ function AssetTile({ asset: a }: { asset: AssetMeta }) {
 export function ThemePanel() {
   const theme = useProject((s) => s.project.theme);
   const { setThemeColor, setThemeColors, updateTheme, addSwatch, updateSwatch, removeSwatch } = useProject.getState();
+  // As the site is drawn: text that can't be read on a new background is swapped (page-color.ts).
+  const drawn = pageTheme(theme);
   const pairs: [ThemeColorKey, ThemeColorKey, string][] = [
     ["text", "background", "Text on page"],
     ["onAccent", "accent", "Button text"],
@@ -231,13 +234,14 @@ export function ThemePanel() {
           {(Object.keys(theme.colors) as ThemeColorKey[]).map((k) => (
             <ColorRow key={k} label={THEME_COLOR_LABELS[k]} value={theme.colors[k]} onChange={(v) => setThemeColor(k, v)} />
           ))}
+          {drawn.flippedFrom && <p className="sb-hint">The text, muted text and surface colours are switched so they can be read on this background. Pick a text colour to use your own.</p>}
           <div className="sb-contrast">
             {pairs.map(([fg, bg, name]) => {
-              const r = contrastRatio(theme.colors[fg], theme.colors[bg]);
+              const r = contrastRatio(drawn.colors[fg], drawn.colors[bg]);
               const ok = r !== null && r >= 4.5;
               return (
                 <div key={name} className="sb-contrast-row" data-ok={ok || undefined}>
-                  <span className="sb-contrast-chip" style={{ background: theme.colors[bg], color: theme.colors[fg] }}>
+                  <span className="sb-contrast-chip" style={{ background: drawn.colors[bg], color: drawn.colors[fg] }}>
                     Aa
                   </span>
                   <span>{name}</span>

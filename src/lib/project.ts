@@ -124,6 +124,7 @@ const ThemeSchema = z.object({
   brandName: z.string().default(""),
   logo: z.string().default(""),
   logoDark: z.string().default(""),
+  autoText: z.boolean().optional(),
 });
 
 export const ProjectSchema = z.object({

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { Block, Breakpoint, Cell } from "./schema";
 import { gridCols, isContainer, usesCells } from "./blocks";
 import { CELL_COLS, CELL_GAP, FULL_FRAME, colsOf, isNarrow, sectionFrame, type Frame } from "./cells";
-import { colorValue, colorVar, fontStack, luminance, type SiteTheme } from "./theme";
+import { colorValue, colorVar, contrastRatio, fontStack, luminance, type SiteTheme } from "./theme";
 import { spanAt } from "./tree";
 
 /**
@@ -77,6 +77,14 @@ export function boxStyle(s: Style, theme: SiteTheme, fallbackRadius?: string): V
     if (l !== null && l < 0.3) {
       out["--fg"] = "var(--site-onDark)";
       out["--fg2"] = "color-mix(in srgb, var(--site-onDark) 78%, transparent)";
+    } else if (l !== null && theme.flippedFrom) {
+      // The page's text was swapped to suit its background; a box in another colour may need the first one back.
+      const box = colorValue(s.bg, theme);
+      if ((contrastRatio(theme.colors.text, box) ?? 21) < 4.5) {
+        const ink = (contrastRatio(theme.flippedFrom, box) ?? 0) >= 4.5 ? theme.flippedFrom : "black";
+        out["--fg"] = ink;
+        out["--fg2"] = `color-mix(in srgb, ${ink} 72%, transparent)`;
+      }
     }
   }
   return out;

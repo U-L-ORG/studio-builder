@@ -20,6 +20,7 @@ import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
 import { EffectSettings } from "./EffectsPanel";
 import { PageTransitionSettings, TextEffectSettings } from "./MotionSettings";
 import { PageSeoSettings } from "./SeoSettings";
+import { PageBackgroundSettings } from "./PageBackground";
 import { PageAccessSettings } from "./AccessSettings";
 import { AnchorField, LinkOptions, LinkPicker, keepAnchor } from "./LinkPicker";
 import { HoverSettings } from "./HoverSettings";
@@ -63,6 +64,7 @@ export function Inspector() {
         {blocks.length === 0 && (
           <>
             <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
+            <PageBackgroundSettings />
             <PageRowSettings />
             <PageAccessSettings />
             <PageSeoSettings />
