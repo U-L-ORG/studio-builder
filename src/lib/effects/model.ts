@@ -34,7 +34,7 @@ export type Effect = {
 const section = (b: Block) => b.type === "section";
 const free = (b: Block) => section(b) && b.props.pin !== "top" && b.props.pin !== "bottom" && !isNarrow(sectionFrame(b));
 const page = (b: Block) => b.type === "page";
-const BOXES = new Set(["card", "stack", "grid", "image", "video", "button", "logo", "chart", "form", "tabs", "accordion", "carousel", "embed", "compare"]);
+const BOXES = new Set(["card", "stack", "grid", "image", "video", "button", "logo", "chart", "form", "tabs", "accordion", "carousel", "embed", "compare", "dropdown"]);
 const box = (b: Block) => BOXES.has(b.type);
 const thing = (b: Block) => box(b) || b.type === "heading" || b.type === "text";
 const picture = (b: Block) => b.type === "image";

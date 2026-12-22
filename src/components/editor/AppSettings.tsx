@@ -1,6 +1,7 @@
 "use client";
 
 import type { Block } from "@/lib/schema";
+import { isDropdown } from "@/lib/dropdown";
 import {
   BINDABLE,
   boundColumn,
@@ -158,7 +159,7 @@ export function AppSection({ b }: { b: Block }) {
     );
   }
 
-  if (b.type === "button") {
+  if (b.type === "button" && !isDropdown(b)) {
     const a = clickAction(b);
     const set = (next: ClickAction) => patch(b.id, { actions: withClickAction(b, next) });
     const target = a.kind === "navigate" ? pages.find((p) => p.id === a.page) : undefined;

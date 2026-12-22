@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
-import { blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
+import { START_OPTIONS, blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
 import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
 import { linkedStyle } from "@/lib/shared-styles";
 import { findBlock, findParent, flatten, hiddenAt, spanAt } from "@/lib/tree";
@@ -28,6 +28,7 @@ import { HoverSettings } from "./HoverSettings";
 import { SpecialDaysField, TimeZoneField, WeekField, WordsField } from "./BusinessFields";
 import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
+import { isDropdown } from "@/lib/dropdown";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
   { bp: "desktop", label: "Desktop" },
@@ -153,7 +154,19 @@ function ContentTab({ b }: { b: Block }) {
   return (
     <div className="sb-stack">
       {fields.map((f) => (
-        <Field key={f.key} b={b} field={f} disabled={!!b.locked} onChange={(v) => updateProps(b.id, { [f.key]: v, ...(b.type === "image" && f.key === "focus" ? { crop: undefined } : {}) })} />
+        <Field
+          key={f.key}
+          b={b}
+          field={f}
+          disabled={!!b.locked}
+          onChange={(v) =>
+            updateProps(b.id, {
+              [f.key]: v,
+              ...(b.type === "image" && f.key === "focus" ? { crop: undefined } : {}),
+              ...(f.key === "dropdown" && v && !b.props.options ? { options: structuredClone(START_OPTIONS) } : {}),
+            })
+          }
+        />
       ))}
       {b.type === "image" && <MovePicture b={b} />}
       {b.type === "section" && <AnchorField b={b} />}
@@ -367,6 +380,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
 
 /** Settings that only matter for some choices of the others. */
 function hiddenField(b: Block, key: string): boolean {
+  if (b.type === "button") return isDropdown(b) ? key === "href" || key === "newTab" : ["options", "listAlign", "listLook", "showInEditor"].includes(key);
   if (b.type === "popup") {
     const byClick = b.props.opens !== "load";
     return byClick ? key === "delay" || key === "once" : key === "label" || key === "variant";
@@ -400,6 +414,7 @@ function ItemsField({ field: f, value, disabled, onChange }: { field: Extract<Pr
   return (
     <div className="sb-field sb-items">
       <span>{f.label}</span>
+      {f.fields.some((sf) => sf.kind === "url") && <LinkOptions id="sb-item-pages" />}
       <div className="sb-item-list">
         {items.map((it, i) => (
           <div key={i} className="sb-item">
@@ -419,6 +434,26 @@ function ItemsField({ field: f, value, disabled, onChange }: { field: Extract<Pr
                 <MediaField key={sf.key} label={sf.label} accept="image" value={it[sf.key]} disabled={disabled} onChange={(v) => put(i, { [sf.key]: v })} />
               ) : sf.kind === "number" ? (
                 <NumberField key={sf.key} label={sf.label} value={it[sf.key]} disabled={disabled} onChange={(v) => v !== undefined && put(i, { [sf.key]: v })} />
+              ) : sf.kind === "toggle" ? (
+                <Toggle key={sf.key} label={sf.label} checked={!!it[sf.key]} disabled={disabled} onChange={(v) => put(i, { [sf.key]: v })} />
+              ) : sf.kind === "url" ? (
+                <div key={sf.key} className="sb-field">
+                  <label className="sb-field">
+                    <span>{sf.label}</span>
+                    <DraftText
+                      kind="text"
+                      value={typeof it[sf.key] === "string" ? (it[sf.key] as string) : ""}
+                      placeholder={sf.placeholder}
+                      disabled={disabled}
+                      list="sb-item-pages"
+                      onChange={(v) => {
+                        keepAnchor(v);
+                        put(i, { [sf.key]: v });
+                      }}
+                    />
+                  </label>
+                  <LinkPicker label={`${f.item} ${i + 1}`} value={typeof it[sf.key] === "string" ? (it[sf.key] as string) : ""} disabled={disabled} onPick={(v) => put(i, { [sf.key]: v })} />
+                </div>
               ) : (
                 <label key={sf.key} className="sb-field">
                   <span>{sf.label}</span>

@@ -77,6 +77,7 @@ import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartS
 import { CAROUSEL_COMPONENT, COMPARE_COMPONENT, CONSENT_COMPONENT, EFFECTS_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
+import { DROPDOWN_CSS, dropdownAlign, dropdownListStyle, dropdownOptions, dropdownStyle, isDropdown } from "../dropdown";
 import { SITE_SOURCES } from "./site-sources";
 import { EMBED_ALLOW, EMBED_SANDBOX, embedDoc, embedFrameStyle, embedInlineStyle, embedOf, embedShellStyle } from "../embed";
 
@@ -229,10 +230,10 @@ function checkLink(href: string, ctx: Ctx) {
 }
 
 type SiteBlock = "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
-type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
+type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | SiteBlock;
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Dropdown: DROPDOWN_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -553,7 +554,9 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       const row = bound(b, "text", ctx);
       return wrap(`<p className="${c}__e"${row ? "" : fxAttrs(b, ctx)}>${row ?? rich(str(b.props.text), ctx, textFxOf(b))}</p>`);
     }
+    case "dropdown":
     case "button": {
+      if (isDropdown(b)) return dropdown(b, ctx, c, wrap);
       ctx.sheet.add(`.${c}__e`, () => ({ ...(clickAction(b).kind === "delete" ? { border: 0, background: "transparent", cursor: "pointer" } : {}), ...buttonStyle(b, theme) }));
       const label = bound(b, "label", ctx) ?? textJsx(str(b.props.label, "Button"), ctx);
       const action = clickAction(b);
@@ -739,6 +742,27 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       ctx.warnings.push(`A “${b.type}” block isn't supported by export yet and was left out.`);
       return "";
   }
+}
+
+/** A Dropdown, or a button set to be one: components/Dropdown with the options' links. */
+function dropdown(b: Block, ctx: Ctx, c: string, wrap: (inner: string) => string): string {
+  const options = dropdownOptions(b);
+  if (!options.length) {
+    ctx.warnings.push(`A dropdown on “${ctx.page}” has no options, so it was left out.`);
+    return "";
+  }
+  ctx.widgets.add("Dropdown");
+  ctx.sheet.add(`.${c}__e`, () => dropdownStyle(b, ctx.project.theme));
+  const look = dropdownListStyle(b);
+  const own = Object.keys(look).length > 0;
+  if (own) ctx.sheet.add(`.${c}__l`, () => look);
+  const items = options.map((o) => {
+    checkLink(safeHref(o.href), ctx);
+    const words = splitVars(o.label).length > 1 ? `<>${textJsx(o.label, ctx)}</>` : js(o.label);
+    return `{ label: ${words}, href: ${js(siteHref(safeHref(o.href), ctx))}${o.newTab ? ", newTab: true" : ""} }`;
+  });
+  const label = bound(b, "label", ctx) ?? textJsx(str(b.props.label, "Button"), ctx);
+  return wrap(`<Dropdown\n  className="${c}__e"${own ? `\n  listClass="${c}__l"` : ""}\n  align="${dropdownAlign(b)}"\n  options={[\n${indent(items.join(",\n"), 4)}\n  ]}\n>\n  ${label}\n</Dropdown>`);
 }
 
 /** JSX for one chart shape. */
