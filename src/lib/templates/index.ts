@@ -23,7 +23,7 @@ export const TEMPLATE_TYPES: TemplateType[] = [
   { id: "health", label: "Health and beauty", count: 21, load: async () => (await import("./clinic-sites")).TEMPLATES },
   { id: "property", label: "Architecture and property", count: 21, load: async () => (await import("./property-sites")).TEMPLATES },
   { id: "agencies", label: "Agencies and studios", count: 21, load: async () => (await import("./agency-sites")).TEMPLATES },
-  { id: "technology", label: "Technology", count: 1, load: async () => [(await import("./saas")).saas] },
+  { id: "technology", label: "Technology", count: 21, load: async () => (await import("./technology-sites")).TEMPLATES },
   { id: "events", label: "Events", count: 1, load: async () => [(await import("./conference")).conference] },
 ];
 
