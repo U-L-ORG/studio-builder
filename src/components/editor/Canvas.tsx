@@ -11,6 +11,7 @@ import { TemplateDialog } from "./Templates";
 import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
 import { ConsentPreview } from "./Consent";
+import { FloatingButtons } from "./Business";
 import { colsOf, pageBands, type Frame } from "@/lib/cells";
 import { pageGridStyle, sectionGrid } from "@/lib/styles";
 import { useCloud } from "@/components/cloud/context";
@@ -281,6 +282,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
             ? shown.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={shown} />)
             : withGaps(shown, bp, showFiller)}
           {preview && <ConsentPreview />}
+          {preview && <FloatingButtons />}
           {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}

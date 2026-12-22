@@ -11,6 +11,8 @@ import { embedOf } from "./embed";
 import { slides } from "./widgets";
 import { compareOf, storyOf } from "./effects/blocks";
 import { formFields } from "./data/blocks";
+import { contactHref, contactSettings, hoursOf, mapSrc, mapWait, socialItems } from "./business";
+import { photosOf } from "./gallery";
 import { CONSENT_SETTINGS_HREF } from "./consent";
 import { PASSWORD_ENV, isLocked } from "./access";
 
@@ -210,6 +212,34 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           const { before, after } = compareOf(b);
           if (!before.src || !after.src) add({ level: "review", area: "Content", message: `A before/after on “${name}” is missing a photo.`, fix: "Choose both photos or delete the block.", ...here });
           else if (!before.alt || !after.alt) add({ level: "review", area: "Accessibility", message: `A before/after on “${name}” has a photo without alt text.`, fix: "Describe both photos for screen readers.", ...here });
+          break;
+        }
+        case "photoGallery": {
+          const photos = photosOf(b).filter((x) => x.src);
+          const missing = photos.filter((x) => !x.alt.trim()).length;
+          if (!photos.length) add({ level: "review", area: "Content", message: `A photo gallery on “${name}” has no photos.`, fix: "Add photos or delete the block.", ...here });
+          else if (missing) add({ level: "review", area: "Accessibility", message: `${missing} ${missing === 1 ? "photo" : "photos"} in a gallery on “${name}” ${missing === 1 ? "has" : "have"} no alt text.`, fix: "Click a photo in the gallery's settings and describe it for screen readers and search.", ...here });
+          break;
+        }
+        case "openingHours":
+          if (!hoursOf(b).week.some((d) => d.length)) add({ level: "review", area: "Content", message: `The opening hours on “${name}” are closed every day.`, fix: "Set the hours or delete the block.", ...here });
+          break;
+        case "mapEmbed":
+          if (!mapSrc(b, settings.language)) add({ level: "fix", area: "Content", message: str(b.props.code) ? `A map on “${name}” has code that isn't from Google Maps.` : `A map on “${name}” has no address.`, fix: "Type the address or delete the block.", ...here });
+          else if (mapWait(b, project.consent.enabled) === "no") add({ level: "review", area: "Launch", message: `The map on “${name}” loads from Google before visitors agree to cookies.`, fix: "Turn on the cookie banner in Settings, or set the map to load after a click.", ...here });
+          break;
+        case "contactButton": {
+          const to = contactHref(b);
+          if (!("problem" in to)) break;
+          const what = contactSettings(b, settings.language).label;
+          if (to.problem === "country") add({ level: "fix", area: "Links", message: `“${what}” on “${name}” has a number without its country code, so it can't open a chat.`, fix: "Write it like +381 64 123 4567.", ...here });
+          else add({ level: "fix", area: "Links", message: `“${what}” on “${name}” has ${to.problem === "empty" ? "no" : "an unusable"} ${b.props.channel === "email" ? "email address" : "phone number"}.`, fix: "Fill it in, or delete the button.", ...here });
+          break;
+        }
+        case "socialLinks": {
+          const links = socialItems(b);
+          if (links.some((x) => x.raw.trim() && !x.url)) add({ level: "fix", area: "Links", message: `A social link on “${name}” isn't a web address.`, fix: "Paste the address of the profile.", ...here });
+          for (const x of links) if (x.url && !x.profile) add({ level: "fix", area: "Links", message: `The ${x.name} link on “${name}” goes to ${x.name}'s own home page.`, fix: "Paste the address of the profile, or remove the link.", ...here });
           break;
         }
         case "video":

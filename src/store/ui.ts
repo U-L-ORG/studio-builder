@@ -11,11 +11,14 @@ type UiState = {
   mode: Mode;
   panel: Panel;
   palette: boolean;
+  /** The dialog with ready-made sections. */
+  sectionBrowser: boolean;
   /** Canvas zoom the person chose; null fits the page to the window. */
   zoom: number | null;
   setPanel: (p: Panel) => void;
   setMode: (m: Mode) => void;
   setPalette: (open: boolean) => void;
+  setSectionBrowser: (open: boolean) => void;
   setZoom: (zoom: number | null) => void;
   /** Detail pages: the address part to show in the canvas, per page id (set by following a link in Preview). Unset shows the first row. */
   rowParam: Record<string, string>;
@@ -29,10 +32,12 @@ export const useUi = create<UiState>((set) => ({
   mode: "site",
   panel: "add",
   palette: false,
+  sectionBrowser: false,
   zoom: null,
   setPanel: (panel) => set(panel === "data" ? { panel, mode: "app" } : panel === "motion" ? { panel, mode: "motion" } : { panel }),
   setMode: (mode) => set({ mode, panel: mode === "app" ? "data" : mode === "motion" ? "motion" : "add" }),
   setPalette: (palette) => set({ palette }),
+  setSectionBrowser: (sectionBrowser) => set({ sectionBrowser }),
   setZoom: (zoom) => set({ zoom }),
   hiddenSquares: {},
   toggleSquares: (id) =>

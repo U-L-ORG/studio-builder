@@ -12,6 +12,7 @@ import { generateItemPage } from "../src/lib/data/blocks";
 import { EFFECTS } from "../src/lib/effects/model";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
 import { DEFAULT_PROJECT, type Project } from "../src/lib/project";
+import { SECTIONS } from "../src/lib/sections";
 import type { Block, Page } from "../src/lib/schema";
 
 const root = (children: Block[]): Block => ({ id: "root", type: "page", span: { desktop: 12 }, props: {}, bindings: [], actions: [], children });
@@ -72,6 +73,7 @@ const home: Page = {
     // Sticky navigation with a shadow and hide-on-scroll.
     mk("section", { rows: 2, pin: "top", pinShadow: true, pinHide: true }, { children: [mk("button", { label: "Sticky", href: "/work/case" }, { place: { desktop: { col: 1, row: 1, w: 3, h: 1 } } })] }),
     ...PRESETS.map((p) => p.build()),
+    ...SECTIONS.map((s) => s.build()),
     mk("stack", {}, { motion: motion("stagger"), children: [mk("heading"), mk("text"), mk("button", {}, { motion: motion("hover-lift") })] }),
     mk("grid", {}, { children: [mk("card", { hover: { lift: 6, shadow: "md" } }), mk("image", { src: "https://example.com/b.jpg", hover: { scale: 104 } })] }),
     mk("button", { label: "Cookie settings", href: "#cookie-settings", variant: "secondary" }),
@@ -105,6 +107,16 @@ const home: Page = {
     mk("accordion"),
     mk("accordion", { single: false, openFirst: false }),
     mk("carousel", { slides: [{ src: "https://example.com/c.jpg", alt: "A", caption: "First" }, { src: "", alt: "", caption: "" }], autoplay: true }),
+    // Photo gallery and business blocks.
+    mk("photoGallery", { photos: Array.from({ length: 7 }, (_, i) => ({ src: `https://example.com/g${i}.jpg`, alt: i ? "" : "A table", caption: i % 2 ? "" : "Lunch" })), limit: 5, captions: true }),
+    mk("photoGallery", { photos: [{ src: "https://example.com/m.jpg", alt: "", caption: "" }], layout: "masonry", opens: false }),
+    mk("openingHours", { special: [{ date: "2026-12-31", until: "2027-01-02", label: "New Year", yearly: true, ranges: [] }], words: { open: "Come in" } }),
+    mk("openingHours", { show: "status", clock: "12" }),
+    mk("mapEmbed", { address: "Knez Mihailova 1, Beograd" }),
+    mk("mapEmbed", { address: "Beograd", load: "click", view: "satellite" }),
+    ...["whatsapp", "viber", "call", "email"].map((channel) => mk("contactButton", { channel, phone: "+381 64 123 4567", email: "a@b.co", message: "Hi & hello" })),
+    mk("contactButton", { phone: "+381 64 123 4567", position: "right", hover: { lift: 4 } }),
+    mk("socialLinks", { links: [{ href: "instagram.com/a" }, { href: "https://example.com/blog", name: "Blog" }], colors: "networks", look: "filled", names: true }),
     mk("popup", { image: "https://example.com/p.jpg", ctaHref: "/work/case" }),
     mk("popup", { opens: "load", variant: "secondary", title: "" }),
     ...["bar", "line", "pie", "donut"].map((chartType) => mk("chart", { chartType, title: chartType, suffix: "%" })),

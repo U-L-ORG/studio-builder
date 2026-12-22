@@ -59,6 +59,8 @@ import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRu
 import { FxText, useReplay } from "./TextFx";
 import { CompareBlock, StoryBlock, StripBlock } from "./MovingBlocks";
 import { EmbedBlock } from "./EmbedBlock";
+import { GalleryBlock } from "./Gallery";
+import { ContactBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
 import { hoverCss, hoverOf } from "@/lib/hover";
 import { bgLayers, fxAttr, sectionFx, sectionFxStyle, type Hold } from "@/lib/effects/model";
 import { stickyAttr, stickyFxOf, watchSticky } from "@/lib/sticky";
@@ -436,6 +438,16 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
           <ChartBlock b={b} fill={!!fill} />
         </div>
       );
+    case "photoGallery":
+      return <GalleryBlock b={b} bp={bp} editable={editable} />;
+    case "openingHours":
+      return <HoursBlock b={b} />;
+    case "mapEmbed":
+      return <MapBlock b={b} editable={editable} fill={!!fill} />;
+    case "contactButton":
+      return <ContactBlock b={b} editable={editable} />;
+    case "socialLinks":
+      return <SocialBlock b={b} editable={editable} />;
     case "spacer":
       return <div aria-hidden="true" style={spacerStyle(b)} />;
     case "divider":

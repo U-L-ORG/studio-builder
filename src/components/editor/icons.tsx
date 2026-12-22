@@ -322,6 +322,40 @@ const PATHS: Record<string, React.ReactNode> = {
   ),
   chart: <path d="M4 20h16M7 20v-6M12 20V8M17 20v-9" />,
   embed: <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />,
+  photoGallery: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="1.5" />
+      <rect x="13" y="3" width="8" height="8" rx="1.5" />
+      <rect x="3" y="13" width="8" height="8" rx="1.5" />
+      <path d="M17 13.5v7M13.5 17h7" />
+    </>
+  ),
+  openingHours: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
+  mapEmbed: (
+    <>
+      <path d="M12 21s-7-6.2-7-11.2a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  contactButton: (
+    <>
+      <path d="M4 20l1.3-3.900A8.5 8.5 0 1 1 8.3 19z" />
+      <path d="M8.5 12h.01M12 12h.01M15.5 12h.01" />
+    </>
+  ),
+  socialLinks: (
+    <>
+      <circle cx="6" cy="12" r="2.8" />
+      <circle cx="17.5" cy="5.5" r="2.8" />
+      <circle cx="17.5" cy="18.5" r="2.8" />
+      <path d="m8.5 10.7 6.5-3.800M8.5 13.300l6.5 3.8" />
+    </>
+  ),
   page: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />

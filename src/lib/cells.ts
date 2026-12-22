@@ -70,6 +70,11 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   popup: { w: 3, h: 1 },
   chart: { w: 9, h: 5 },
   embed: { w: 9, h: 6 },
+  photoGallery: { w: 18, h: 6 },
+  openingHours: { w: 7, h: 4 },
+  mapEmbed: { w: 9, h: 5 },
+  contactButton: { w: 4, h: 1 },
+  socialLinks: { w: 6, h: 1 },
   divider: { w: 18, h: 1 },
 };
 
@@ -116,13 +121,13 @@ export function frameFor(section: Block | null | undefined, bp: Breakpoint): Fra
 }
 
 /** Blocks that take the full width of a phone (text and media read best that way). */
-const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart", "embed", "marquee", "story", "compare"]);
+const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart", "embed", "photoGallery", "openingHours", "mapEmbed", "contactButton", "socialLinks", "marquee", "story", "compare"]);
 
 /** Size of a block on mobile's 6 squares, from its desktop size. Rows still grow to fit content. */
 export function mobileSize(b: Block, desk: Cell): { w: number; h: number } {
   const w = FULL_ON_MOBILE.has(b.type) ? MOBILE_COLS : Math.max(2, Math.min(MOBILE_COLS, Math.ceil(desk.w / 3)));
   // Media keeps its shape; everything else keeps its rows (and grows if its content needs more).
-  const h = ["image", "video", "carousel", "chart", "embed", "compare"].includes(b.type) ? Math.max(1, Math.round((w * desk.h) / desk.w)) : desk.h;
+  const h = ["image", "video", "carousel", "chart", "embed", "mapEmbed", "compare"].includes(b.type) ? Math.max(1, Math.round((w * desk.h) / desk.w)) : desk.h;
   return { w, h: Math.max(1, Math.min(150, h)) };
 }
 
@@ -296,7 +301,9 @@ export function shownCells(section: Block, cells: Map<string, Cell>, bp: Breakpo
 /** Rows a section shows: its own height setting, or more if a child shown on this device reaches further down. */
 export function sectionRows(section: Block, cells: Map<string, Cell>, bp: Breakpoint = "desktop"): number {
   // On mobile the blocks restack, so the desktop height setting doesn't apply (unless it is empty).
-  const own = bp === "mobile" && cells.size ? 0 : ownRows(section);
+  // `mobileRows` sets a least height there, for room under the last block.
+  const phone = section.props.mobileRows;
+  const own = bp === "mobile" && cells.size ? (typeof phone === "number" && Number.isFinite(phone) ? Math.min(300, Math.round(phone)) : 0) : ownRows(section);
   let bottom = 0;
   for (const c of shownCells(section, cells, bp).values()) bottom = Math.max(bottom, c.row + c.h - 1);
   return Math.max(MIN_ROWS, own, bottom);

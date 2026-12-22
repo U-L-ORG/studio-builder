@@ -1,24 +1,15 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { Block } from "@/lib/schema";
-import { googleFontsHref, themeVars } from "@/lib/theme";
-import { embedUrl } from "@/lib/styles";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { googleFontsHref } from "@/lib/theme";
 import { loadThumb } from "@/lib/cloud/workspaces";
-import { GRID_GAP, PreviewBlock, fontsInTree, gridStyle } from "@/components/editor/Renderer";
-import { SiteScope } from "@/store/project";
+import { PreviewStage, still } from "@/components/editor/PreviewStage";
+import { fontsInTree } from "@/components/editor/Renderer";
 
 const WIDTH = 1440;
 /** More than fits in a card; the rest of a long page isn't drawn. */
 const SECTIONS = 6;
 const cache = new Map<string, Awaited<ReturnType<typeof loadThumb>>>();
-
-/** Videos stand still, and embeds (YouTube, Vimeo) aren't loaded. */
-const still = (b: Block): Block => ({
-  ...b,
-  props: b.type === "video" ? { ...b.props, autoplay: false, controls: false, src: embedUrl(String(b.props.src ?? "")) ? "" : b.props.src } : b.props,
-  children: b.children.map(still),
-});
 
 /** The top of a project's home page, drawn small by the same renderer as the editor. Loads once it scrolls into view. */
 export const ProjectThumb = memo(function ProjectThumb({ id, version }: { id: string; version: string }) {
@@ -63,30 +54,10 @@ export const ProjectThumb = memo(function ProjectThumb({ id, version }: { id: st
   return (
     <div ref={el} className="sb-thumb" aria-hidden="true" inert data-loading={data === undefined || undefined}>
       {data && root && root.children.length > 0 && scale > 0 ? (
-        <SiteScope.Provider value={data.project}>
+        <>
           {fonts && <link rel="stylesheet" href={fonts} precedence="default" />}
-          <div
-            style={{
-              ...(themeVars(data.project.theme) as CSSProperties),
-              ["--page-margin" as string]: "40px",
-              width: WIDTH,
-              minHeight: `${100 / scale}%`,
-              transform: `scale(${scale})`,
-              transformOrigin: "0 0",
-              background: "var(--site-background)",
-              color: "var(--site-text)",
-              fontFamily: "var(--site-font-body)",
-              fontSize: "var(--site-base)",
-              colorScheme: "light",
-            }}
-          >
-            <div style={{ padding: "0 40px", boxSizing: "border-box", ...gridStyle(GRID_GAP), alignContent: "start" }}>
-              {root.children.map((c) => (
-                <PreviewBlock key={c.id} block={c} bp="desktop" parent={root} />
-              ))}
-            </div>
-          </div>
-        </SiteScope.Provider>
+          <PreviewStage project={data.project} root={root} bp="desktop" width={WIDTH} scale={scale} margin={40} fill />
+        </>
       ) : (
         data !== undefined && <span className="sb-thumb-empty">Empty page</span>
       )}

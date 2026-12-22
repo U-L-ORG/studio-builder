@@ -8,13 +8,16 @@ import type { SavedBlock } from "@/lib/project";
 import { cloneWithNewIds, findBlock, findParent } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
+import { useUi } from "@/store/ui";
+import { SECTIONS, SECTION_KINDS } from "@/lib/sections";
+import { SectionTile, findSections } from "./SectionLibrary";
 import { Icon } from "./icons";
 
 type Item = { id: string; label: string; hint: string; icon: string; group: string; build: () => Block };
 
 const GROUPS: { name: string; items: Item[] }[] = [
   { name: "Sections", items: PRESETS.map((p) => ({ id: `preset:${p.id}`, label: p.label, hint: p.hint, icon: p.id, group: "Sections", build: p.build })) },
-  ...(["Layout", "Content", "Media", "Interactive", "Data"] as BlockCategory[]).map((cat) => ({
+  ...(["Layout", "Content", "Media", "Interactive", "Business", "Data"] as BlockCategory[]).map((cat) => ({
     name: cat,
     items: Object.values(BLOCKS)
       .filter((d) => d.category === cat)
@@ -52,6 +55,9 @@ export function Library() {
     [query, chip],
   );
 
+  // Ready-made designs: all of them under the Sections chip, the matching ones in a search.
+  const ready = query ? findSections(query) : chip === "Sections" ? SECTIONS : [];
+
   return (
     <div className="sb-panel">
       <div className="sb-panel-head">
@@ -73,10 +79,15 @@ export function Library() {
       </div>
       <div className="sb-panel-body">
         {(query || chip === "All") && <SavedGroup query={query} />}
-        {groups.length === 0 && <p className="sb-hint">No blocks match “{q}”.</p>}
+        {groups.length === 0 && ready.length === 0 && <p className="sb-hint">No blocks match “{q}”.</p>}
         {groups.map((g) => (
           <section key={g.name} className="sb-lib-group">
             <h3 className="sb-lib-group-head">{g.name}</h3>
+            {g.name === "Sections" && !query && (
+              <button className="sb-btn sb-btn--primary sb-sec-open" onClick={() => useUi.getState().setSectionBrowser(true)}>
+                Browse {SECTIONS.length} ready-made sections
+              </button>
+            )}
             <div className={g.name === "Sections" ? "sb-lib-cards" : "sb-lib-grid"}>
               {g.items.map((i) => (
                 <LibraryTile key={i.id} item={i} />
@@ -84,6 +95,21 @@ export function Library() {
             </div>
           </section>
         ))}
+        {SECTION_KINDS.map((k) => {
+          const items = ready.filter((s) => s.kind === k);
+          return (
+            items.length > 0 && (
+              <section key={k} className="sb-lib-group">
+                <h3 className="sb-lib-group-head">{k}</h3>
+                <div className="sb-sec-stack">
+                  {items.map((s) => (
+                    <SectionTile key={s.id} section={s} />
+                  ))}
+                </div>
+              </section>
+            )
+          );
+        })}
       </div>
       <p className="sb-panel-foot">Drag a block onto the canvas, or double-click to add it below the selection.</p>
     </div>

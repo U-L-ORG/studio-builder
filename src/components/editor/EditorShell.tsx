@@ -31,6 +31,7 @@ import { Library } from "./Library";
 import { AssetsPanel, HistoryPanel, ThemePanel } from "./panels";
 import { SiteCheckPanel } from "./SiteCheck";
 import { CommandPalette } from "./CommandPalette";
+import { SectionBrowser } from "./SectionLibrary";
 import { DataPanel } from "./DataPanel";
 import { MotionOff } from "./EffectsPanel";
 import { MotionPanel, applyMotion } from "./MotionPanel";
@@ -442,6 +443,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
         exclude={drag?.kind === "move" ? [drag.id, ...(info.current?.group?.members.map((m) => m.id) ?? [])] : []}
       />
       <CommandPalette panels={panels} editable={editable} />
+      {editable && <SectionBrowser />}
       {/* The name rides on the drop box; the cursor carries it only where there is no box to show it on. */}
       <DragOverlay dropAnimation={null} zIndex={1100}>{drag && !(target?.indicator.squares?.length && drag.kind !== "motion") ? <div className="sb-drag-chip">{drag.label}</div> : null}</DragOverlay>
     </DndContext>

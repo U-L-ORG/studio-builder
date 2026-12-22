@@ -425,17 +425,18 @@ export const CONSENT_COMPONENT = `"use client";
 
 import { useEffect, useRef, useState } from "react";
 
-type Kind = "analytics" | "marketing";
+type Kind = "analytics" | "marketing" | "external";
 type Script = { category: Kind; code: string };
-type Words = Record<"title" | "text" | "accept" | "reject" | "customize" | "save" | "policy" | "necessary" | "necessaryHint" | "analytics" | "analyticsHint" | "marketing" | "marketingHint", string>;
+type Words = Record<"title" | "text" | "accept" | "reject" | "customize" | "save" | "policy" | "necessary" | "necessaryHint" | "analytics" | "analyticsHint" | "marketing" | "marketingHint" | "external" | "externalHint", string>;
 type Choice = Record<Kind, boolean>;
 
 const KEY = "site-consent";
+const all = (yes: boolean): Choice => ({ analytics: yes, marketing: yes, external: yes });
 
 function read(version: number): Choice | null {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) || "null");
-    return c && c.v === version ? { analytics: !!c.analytics, marketing: !!c.marketing } : null;
+    return c && c.v === version ? { analytics: !!c.analytics, marketing: !!c.marketing, external: !!c.external } : null;
   } catch {
     return null;
   }
@@ -458,7 +459,7 @@ function inject(code: string) {
 export default function Consent({ version, position, words, policy, kinds, scripts }: { version: number; position: string; words: Words; policy: string; kinds: Kind[]; scripts: Script[] }) {
   const [open, setOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const [picked, setPicked] = useState<Choice>({ analytics: false, marketing: false });
+  const [picked, setPicked] = useState<Choice>(all(false));
   const loaded = useRef(new Set<number>());
   const run = (c: Choice) =>
     scripts.forEach((s, i) => {
@@ -493,8 +494,10 @@ export default function Consent({ version, position, words, policy, kinds, scrip
     setOpen(false);
     setChoosing(false);
     // Scripts already running can't be unloaded, so taking a permission back reloads the page without them.
-    if (before && ((before.analytics && !c.analytics) || (before.marketing && !c.marketing))) location.reload();
-    else run(c);
+    if (before && ((before.analytics && !c.analytics) || (before.marketing && !c.marketing))) return location.reload();
+    run(c);
+    // Maps on this page show or go.
+    window.dispatchEvent(new CustomEvent("site-consent", { detail: c }));
   };
 
   if (!open) return null;
@@ -527,10 +530,10 @@ export default function Consent({ version, position, words, policy, kinds, scrip
         </fieldset>
       )}
       <div className="site-consent-actions">
-        <button type="button" onClick={() => save({ analytics: false, marketing: false })}>
+        <button type="button" onClick={() => save(all(false))}>
           {words.reject}
         </button>
-        <button type="button" onClick={() => save({ analytics: true, marketing: true })}>
+        <button type="button" onClick={() => save(all(true))}>
           {words.accept}
         </button>
         {kinds.length > 0 &&
