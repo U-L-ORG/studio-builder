@@ -139,6 +139,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     if (commentFocus) setPanel("comments");
   }, [commentFocus, setPanel]);
   const [zoom, setZoom] = useState(1);
+  const [inspectorHidden, toggleInspector] = useInspectorHidden();
   const [drag, setDrag] = useState<DragData | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const targetRef = useRef<DropTarget | null>(null);
@@ -372,7 +373,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
           </div>
         )}
         {preview && <MotionOff preview />}
-        <main style={{ flex: 1, display: "flex", minHeight: 0 }}>
+        <main style={{ flex: 1, display: "flex", minHeight: 0, position: "relative" }}>
           {!preview && !fullView && (
             <aside className="sb-side sb-side--left">
               <div className="sb-tabs" role="group" aria-label="Left panel">
@@ -413,11 +414,25 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                 {!preview && mode === "motion" && <Timeline />}
               </section>
               {!preview && (
-                <aside className="sb-side sb-side--right">
-                  <fieldset disabled={!editable} className="sb-fieldset">
-                    <Inspector />
-                  </fieldset>
-                </aside>
+                <>
+                  {/* Hidden rather than removed, so it comes back on the tab it was on. */}
+                  <aside id="sb-inspector" className="sb-side sb-side--right" hidden={inspectorHidden}>
+                    <fieldset disabled={!editable} className="sb-fieldset">
+                      <Inspector />
+                    </fieldset>
+                  </aside>
+                  <button
+                    className="sb-icon-btn sb-inspector-toggle"
+                    data-floating={inspectorHidden || undefined}
+                    aria-label="Right panel"
+                    aria-expanded={!inspectorHidden}
+                    aria-controls="sb-inspector"
+                    title={inspectorHidden ? "Show the right panel" : "Hide the right panel"}
+                    onClick={toggleInspector}
+                  >
+                    <Icon name="panelRight" size={17} />
+                  </button>
+                </>
               )}
             </>
           )}
@@ -452,6 +467,18 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     </DndContext>
     </CloudContext.Provider>
   );
+}
+
+/** Whether the right panel is hidden, remembered in this browser. */
+function useInspectorHidden() {
+  const [hidden, set] = useState(false);
+  // Before the first paint, so a hidden panel doesn't flash open.
+  useLayoutEffect(() => set(localStorage.getItem("sb:inspector") === "hidden"), []);
+  const toggle = () => {
+    set(!hidden);
+    localStorage.setItem("sb:inspector", hidden ? "shown" : "hidden");
+  };
+  return [hidden, toggle] as const;
 }
 
 function useKeyboardShortcuts() {

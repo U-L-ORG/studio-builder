@@ -640,6 +640,14 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-page-bg > .sb-icon-btn .sb-swatch { border-color: var(--muted); }
 .sb-page-bg-pop { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); width: 264px; max-height: min(480px, calc(100vh - 160px)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-pop); white-space: normal; }
 
+/* Hides the right panel. It stays in the same corner, floating over the canvas while the panel is hidden. */
+.sb-inspector-toggle { position: absolute; top: 7px; right: 10px; z-index: 30; background: none; color: var(--muted); }
+.sb-inspector-toggle:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
+.sb-inspector-toggle[data-floating] { border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.sb-side--right .sb-panel > :is(.sb-tabs, .sb-panel-head):first-child { padding-right: 46px; }
+.sb-side--right .sb-panel > .sb-tabs { gap: 2px; }
+.sb-side--right .sb-panel > .sb-tabs button { padding: 0 8px; }
+
 /* Inspector: label on the left, filled control on the right. */
 .sb-side--right .sb-row2 { grid-template-columns: 1fr; }
 .sb-side--right .sb-field { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 6px 8px; color: var(--muted); }
