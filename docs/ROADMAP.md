@@ -17,6 +17,8 @@
 
 Without Supabase, one project saves in this browser. With Supabase set up (docs/SUPABASE.md), projects live in the database.
 
+12. ✅ Ready-made sections (Add → Sections → Browse, or ⌘K): 39 designs for headers, heroes, price lists, menus, testimonials, teams, FAQs and footers, previewed live in the project's brand kit on desktop and phone (`src/lib/sections/`)
+
 ## Phase 2: workflow
 1. ✅ Accounts: Google sign-in, projects list; project settings and editor light/dark theme
 2. ✅ "Save as preset" (Add → Saved; kept in the project in this browser)

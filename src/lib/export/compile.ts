@@ -1290,8 +1290,9 @@ ${pageGrid}
   /* Sections size their squares from the page's width, so a narrowed section's squares match. */
   container-type: inline-size;
   /* How far a full-bleed section reaches past the page on screens wider than 1440px, so its
-     background runs to the window edges with no white band. Resolved on the section itself. */
-  --page-bleed: max(0px, (100vw - 100%) / 2);
+     background runs to the window edges with no white band. The page margin is left out: sections add it
+     themselves, and counting it twice made phones scroll sideways. Resolved on the section itself. */
+  --page-bleed: max(0px, (100vw - 100%) / 2 - var(--page-margin));
 }
 
 main a {

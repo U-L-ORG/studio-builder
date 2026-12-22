@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BLOCKS, PRESETS, makeBlock } from "@/lib/blocks";
+import { SECTIONS } from "@/lib/sections";
 import { pageName } from "@/lib/pages";
 import { useEditor } from "@/store/editor";
 import { usePages } from "@/store/pages";
 import { useProject } from "@/store/project";
 import { useUi, type Panel } from "@/store/ui";
 import { addBelowSelection, buildSaved } from "./Library";
+import { addSection } from "./SectionLibrary";
 import { Icon } from "./icons";
 
 type Command = { id: string; label: string; group: string; icon: string; keys?: string; run: () => void };
@@ -37,8 +39,10 @@ function Palette({ panels, editable }: { panels: { id: Panel; label: string; ico
       ...(editable
         ? [
             ...PRESETS.map((p) => add(`preset:${p.id}`, p.label, p.id, p.build)),
+            { id: "sections", label: "Browse ready-made sections", icon: "section", group: "Add", run: () => useUi.getState().setSectionBrowser(true) },
             ...Object.values(BLOCKS).map((d) => add(`block:${d.type}`, d.label, d.type, () => makeBlock(d.type))),
             ...(["components", "presets"] as const).flatMap((k) => project[k].map((s) => add(`${k}:${s.id}`, s.name, k === "components" ? "component" : "bookmark", () => buildSaved(k, s)))),
+            ...SECTIONS.map((s): Command => ({ id: `section:${s.id}`, label: `${s.kind}: ${s.label}`, icon: "section", group: "Add", run: () => addSection(s) })),
             { id: "undo", label: "Undo", icon: "history", group: "Actions", keys: "⌘Z", run: ed.undo },
             { id: "redo", label: "Redo", icon: "history", group: "Actions", keys: "⇧⌘Z", run: ed.redo },
             ...(selected

@@ -30,6 +30,9 @@ A new block that shows a picture: use `picture()` with `imgAttrs()` in `compile.
 
 Known gap: any member can send on the channel, so a viewer with a modified client could push edits that editors' tabs then save. Fine for an internal tool; checking the sender's role server-side needs a relay.
 
+## Ready-made sections
+`src/lib/sections/` holds several designs per kind (headers, heroes, price lists, menus, testimonials, teams, FAQs, footers), built with the templates' kit (`src/lib/templates/kit.ts`) from ordinary blocks. Colours are theme references only, so the brand kit restyles them. To add one, append `{ id, kind, label, hint, build }` to its file; `tests/sections.test.ts` checks it. The dialog and the Add panel draw them live with `PreviewStage`. `props.mobileRows` is a section's least height on phones.
+
 ## Presets
 `presets` table holds saved selections of any kind (motion, section, template, theme) as a tree plus tags and a version. "Save as preset" writes a row. Seed it from past projects.
 
