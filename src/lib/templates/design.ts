@@ -117,9 +117,9 @@ export function design(theme: SiteTheme, look: Look = {}) {
   /** The words as shown, without the marks for links, bold and italics. */
   const bare = (text: string) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[_*]/g, "");
   const longestOf = (parts: string[]) => Math.max(...parts.map((l) => bare(l).length));
-  /** The biggest size at which the longest of `parts` fits `width` px. Short words vary more in width than sentences do. */
+  /** The biggest size at which the longest of `parts` fits `width` px. Short words vary more in width than sentences do, most of all with an m or a w. */
   const sizeFor = (parts: string[], width: number) => {
-    const n = longestOf(parts);
+    const n = Math.max(...parts.map(bare).map((l) => l.length + (l.length <= 20 ? (l.match(/[mw@]/gi)?.length ?? 0) * 0.55 : 0)));
     return Math.floor(width / (n * letter * (n <= 9 ? 1.08 : 1)));
   };
   /**
@@ -278,7 +278,7 @@ export function design(theme: SiteTheme, look: Look = {}) {
   };
   const card = (children: Block[], col: number, row: number, w: number, hgt: number, o: { bg?: string; pad?: number; gap?: number; delay?: number; fx?: Props; load?: boolean; border?: boolean; z?: number; align?: string } = {}) => {
     const bg = o.bg ?? "theme:surface";
-    const b = at("card", { padding: o.pad ?? 32, gap: o.gap ?? 12, ...(o.align ? { align: o.align } : {}), ...(o.fx ? { fx: o.fx } : {}), style: { ...(o.border ? { bg: "", borderWidth: 1, borderColor: "theme:muted", radius: look.corner ?? theme.radius } : fill(bg)), ...corner } }, col, row, w, hgt, { motion: move(o.delay ?? 0, o.load), children });
+    const b = at("card", { padding: o.pad ?? 32, gap: o.gap ?? 12, ...(o.align ? { align: o.align } : {}), ...(o.fx ? { fx: o.fx } : {}), style: { ...(o.border ? { bg: "", borderWidth: 1, borderColor: "theme:muted", radius: look.corner ?? theme.radius } : fill(bg)), ...(look.corner !== undefined ? { radius: Math.min(look.corner, 36) } : {}) } }, col, row, w, hgt, { motion: move(o.delay ?? 0, o.load), children });
     if (o.z) b.place = { ...b.place, z: o.z };
     return b;
   };
@@ -806,7 +806,7 @@ export function design(theme: SiteTheme, look: Look = {}) {
       const a = head(o.h, 3, { w: 7, max: 60 });
       const p = para(o.t ?? o.address, a.next, { w: 6, size: "lg" });
       const rows = Math.max(9, p.next + 5);
-      return sec(rows, [label(o.l, 2, { bg: o.bg, w: 7 }), a.b, p.b, at("openingHours", { ...(o.hours ? { week: o.hours.map((d) => d.map(([from, to]) => ({ from, to }))) } : {}) }, 2, p.next, 6, 3), ...(o.b ? [at("button", button(o.b, "primary", o.bg), 2, p.next + 3, buttonWidth(o.b[0]), 1)] : []), at("mapEmbed", { address: o.address, load: "click", height: px(rows - 2), style: { ...corner } }, 10, 2, 8, rows - 2)], o);
+      return sec(rows, [label(o.l, 2, { bg: o.bg, w: 7 }), a.b, p.b, at("openingHours", { ...(o.hours ? { week: o.hours.map((d) => d.map(([from, to]) => ({ from, to }))) } : {}) }, 2, p.next, 6, 3), ...(o.b ? [at("button", button(o.b, "primary", o.bg), 2, p.next + 3, buttonWidth(o.b[0]), 1)] : []), at("mapEmbed", { address: o.address, load: "click", height: px(rows - 2), style: look.corner !== undefined ? { radius: Math.min(look.corner, 36) } : {} }, 10, 2, 8, rows - 2)], o);
     },
     /** Last invitation, centred. */
     invite: (o: Band & { h: string; t?: string; b: Btn; b2?: Btn; max?: number }) => {

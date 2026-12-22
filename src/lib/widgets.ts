@@ -50,7 +50,7 @@ export const tabsStyles = (b: Block) => {
     active: (pills ? { background: "var(--btn-bg)", color: "var(--btn-fg)" } : { color: "var(--fg)", borderBottomColor: "var(--site-accent)" }) as CSSProperties,
     /** Panels share one grid cell, so the block is as tall as its longest panel and doesn't jump. */
     panels: { display: "grid" } as CSSProperties,
-    panel: { gridArea: "1 / 1", lineHeight: 1.6, color: "var(--fg)" } as CSSProperties,
+    panel: { gridArea: "1 / 1", lineHeight: 1.6, whiteSpace: "pre-line", color: "var(--fg)" } as CSSProperties,
     inactive: { visibility: "hidden" } as CSSProperties,
   };
 };
@@ -62,7 +62,7 @@ export const accordionStyles = (_b: Block) => ({
   marker: { flex: "none", width: 20, height: 20, position: "relative", transition: "transform 0.2s ease" } as CSSProperties,
   /** The marker's two bars; the vertical one turns flat when open, making + a −. */
   bar: { position: "absolute", left: 3, right: 3, top: 9, height: 2, borderRadius: 2, background: "currentColor", transition: "transform 0.2s ease" } as CSSProperties,
-  panel: { padding: "0 0 16px", lineHeight: 1.6, color: "var(--fg2)" } as CSSProperties,
+  panel: { padding: "0 0 16px", lineHeight: 1.6, whiteSpace: "pre-line", color: "var(--fg2)" } as CSSProperties,
 });
 
 export const carouselStyles = (b: Block, fill: boolean) => {
