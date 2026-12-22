@@ -13,6 +13,7 @@ import { applyMotion } from "./MotionPanel";
 export function MotionTab({ b }: { b: Block }) {
   const { setMotion } = useEditor.getState();
   const mode = useUi((s) => s.mode);
+  const timelineHidden = useUi((s) => s.hiddenPanels.timeline);
   const mine = useProject((s) => s.project.motions);
   const [name, setName] = useState("");
   const [saved, setSaved] = useState("");
@@ -36,6 +37,10 @@ export function MotionTab({ b }: { b: Block }) {
       </div>
     );
 
+  const openTimeline = () => {
+    useUi.getState().setMode("motion");
+    useUi.getState().hidePanel("timeline", false);
+  };
   const put = (patch: Partial<Motion>) => setMotion([b.id], { ...m, preset: undefined, ...patch });
   const putTrack = (t: Track) => put({ tracks: m.tracks.map((x) => (x.prop === t.prop ? t : x)) });
   const left = (Object.keys(PROPS) as MotionProp[]).filter((p) => !m.tracks.some((t) => t.prop === p));
@@ -50,8 +55,8 @@ export function MotionTab({ b }: { b: Block }) {
             {m.tracks.length} {m.tracks.length === 1 ? "property" : "properties"}
           </small>
         </div>
-        {mode !== "motion" && (
-          <button className="sb-link" onClick={() => useUi.getState().setMode("motion")}>
+        {(mode !== "motion" || timelineHidden) && (
+          <button className="sb-link" onClick={openTimeline}>
             Open timeline
           </button>
         )}
