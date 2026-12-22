@@ -8,7 +8,7 @@ import { post, Problem, type Vercel } from "./api";
  */
 
 type Deployment = { id: string; uid?: string; url: string; created: number; readyState?: string; state?: string; target?: string | null; errorMessage?: string | null; meta?: Record<string, string>; alias?: string[]; projectId: string };
-type VercelProject = { id: string; name: string; targets?: { production?: { id?: string } | null } | null };
+type VercelProject = { id: string; name: string; targets?: { production?: Partial<Deployment> | null } | null };
 type Connection = { url?: string; key?: string } | null;
 export type SiteData = { data?: Record<string, Connection> };
 
@@ -73,6 +73,23 @@ export async function readSite(vercel: Vercel, pid: string): Promise<Site> {
   const live = list.find((d) => idOf(d) === now && d.meta?.studioKind === "live" && statusOf(d) === "ready");
   const full = live && (await vercel<Deployment>(`/v13/deployments/${idOf(live)}`, { missing: true }));
   return { versions: toVersions(list), current: live?.meta?.studioFrom ?? null, url: live ? address(full || live) : null };
+}
+
+/** The addresses of all live sites on this account, by the builder's project id. Vercel sends 100 projects at a time; the newest 500 are read. */
+export async function liveAddresses(vercel: Vercel): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  let from: number | null = null;
+  for (let i = 0; i < 5; i++) {
+    const res: { projects: VercelProject[]; pagination?: { next?: number | null } } | null = await vercel(`/v10/projects?limit=100${from ? `&from=${from}` : ""}`);
+    for (const p of res?.projects ?? []) {
+      const d = p.targets?.production as Deployment | null | undefined;
+      const pid = d?.meta?.studioProject;
+      if (d && pid && d.meta?.studioKind === "live" && statusOf(d) === "ready" && (d.alias?.length || d.url)) found.set(pid, address(d));
+    }
+    from = res?.pagination?.next ?? null;
+    if (!from) break;
+  }
+  return found;
 }
 
 /** Sites with tables or forms read their own database: Dev for staging, Prod for the live site. */

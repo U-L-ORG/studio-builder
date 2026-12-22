@@ -26,10 +26,14 @@ import {
   type Home,
   type HomeProject,
 } from "@/lib/cloud/workspaces";
+import { liveSites, siteHost } from "@/lib/cloud/publish";
+import { ownSites } from "@/lib/cloud/own-vercel";
 import { HomeLogo } from "@/components/HomeLogo";
 import { Icon } from "@/components/editor/icons";
 import { Avatar } from "./CommentsPanel";
+import { CopyDialog } from "./CopyDialog";
 import { ImportDialog } from "./ImportDialog";
+import { PlaceFields } from "./PlaceFields";
 import { ProjectThumb } from "./ProjectThumb";
 import { TeamDialog } from "./TeamDialog";
 import { AskDialog, Menu, type MenuItem } from "./ui";
@@ -55,7 +59,7 @@ type View = string;
 type Ask =
   | { kind: "team" | "workspace" | "project" | "import" | "folder" }
   | { kind: "renameFolder" | "deleteFolder"; folder: Folder }
-  | { kind: "rename" | "move" | "delete"; project: HomeProject };
+  | { kind: "rename" | "move" | "copy" | "delete"; project: HomeProject };
 
 const DRAG = "application/x-sb-project";
 
@@ -64,6 +68,8 @@ export function ProjectsHome() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [home, setHome] = useState<Home | null>(null);
+  /** Addresses of the live sites, by project. */
+  const [sites, setSites] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [wsId, setWsId] = useState<string | null>(null);
   const [view, setView] = useState<View>("all");
@@ -89,6 +95,9 @@ export function ProjectsHome() {
     setAssetBackend(anyAssetBackend());
     void currentUser().then(setMe);
     void load();
+    // From the shared account first, then the builder's own key: that is where Publish sends sites when there is one.
+    void liveSites().then((s) => setSites((own) => ({ ...s, ...own })), () => {});
+    void ownSites().then((s) => setSites((shared) => ({ ...shared, ...s })), () => {});
     const saved = localStorage.getItem("sb:sort");
     if (saved && saved in SORTS) setSort(saved as Sort);
     setWsId(new URLSearchParams(location.search).get("w") ?? localStorage.getItem("sb:workspace"));
@@ -147,8 +156,10 @@ export function ProjectsHome() {
     const mayFile = home!.ready && at !== "shared" && mayAdd;
     return [
       { label: "Open in new tab", icon: "external", run: () => window.open(`/p/${p.id}`, "_blank", "noopener") },
+      ...(sites[p.id] ? [{ label: "Open live site", icon: "external", run: () => window.open(sites[p.id], "_blank", "noopener") }] : []),
       ...(canEdit(p.role) ? [{ label: "Rename", icon: "rename", run: () => setAsk({ kind: "rename", project: p }) }] : []),
       ...(mayFile || (own && home!.ready) ? [{ label: "Move to…", icon: "folder", run: () => setAsk({ kind: "move", project: p }) }] : []),
+      ...(canEdit(p.role) && spaces.some((w) => canAdd(w.role)) ? [{ label: "Copy to…", icon: "copy", run: () => setAsk({ kind: "copy", project: p }) }] : []),
       ...(own && home!.ready ? [{ label: p.archived ? "Restore" : "Archive", icon: "archive", run: () => void run(() => archiveProject(p.id, !p.archived)) }] : []),
       ...(own ? (["line", { label: "Delete…", icon: "trash", danger: true, run: () => setAsk({ kind: "delete", project: p }) }] as MenuItem[]) : []),
     ];
@@ -355,6 +366,11 @@ export function ProjectsHome() {
                   {p.role !== "owner" && ` · ${ROLE_LABELS[p.role]}`}
                 </small>
               </Link>
+              {sites[p.id] && (
+                <a className="sb-card-site" href={sites[p.id]} target="_blank" rel="noopener noreferrer" draggable={false} title={`Open the live site: ${siteHost(sites[p.id])}`}>
+                  {siteHost(sites[p.id])}
+                </a>
+              )}
               <Menu label={`Options for ${p.name}`} className="sb-icon-btn sb-icon-btn--sm" align="right" trigger={<Icon name="more" size={16} />} items={projectMenu(p)} />
             </li>
           ))}
@@ -448,6 +464,20 @@ export function ProjectsHome() {
         />
       )}
       {ask?.kind === "move" && <MoveDialog project={ask.project} home={home!} onDone={load} onClose={close} />}
+      {ask?.kind === "copy" && (
+        <CopyDialog
+          project={ask.project}
+          home={home!}
+          onDone={async (to) => {
+            await load();
+            // Show it where it landed.
+            pick(to.ws);
+            if (to.folder) setView(to.folder);
+            setQ("");
+          }}
+          onClose={close}
+        />
+      )}
       {ask?.kind === "delete" && (
         <AskDialog
           title={`Delete “${ask.project.name}” for everyone?`}
@@ -470,9 +500,8 @@ function MoveDialog({ project: p, home, onDone, onClose }: { project: HomeProjec
   const here = home.workspaces.find((w) => w.id === p.workspaceId);
   // Changing workspace changes who has access, so only its owner or an admin can.
   const targets = home.workspaces.filter((w) => w.id === here?.id || (p.role === "owner" && canAdd(w.role)));
-  const [ws, setWs] = useState(here?.id ?? targets[0]?.id ?? "");
-  const [folder, setFolder] = useState(p.folderId ?? "");
-  const folders = home.folders.filter((f) => f.workspaceId === ws);
+  const [to, setTo] = useState({ ws: here?.id ?? targets[0]?.id ?? "", folder: p.folderId ?? "" });
+  const { ws, folder } = to;
   const leaving = ws !== p.workspaceId;
   return (
     <AskDialog
@@ -485,34 +514,7 @@ function MoveDialog({ project: p, home, onDone, onClose }: { project: HomeProjec
         await onDone();
       }}
     >
-      <label className="sb-field">
-        <span>Workspace</span>
-        <select
-          value={ws}
-          disabled={targets.length < 2}
-          onChange={(e) => {
-            setWs(e.target.value);
-            setFolder("");
-          }}
-        >
-          {targets.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="sb-field">
-        <span>Folder</span>
-        <select value={folder} onChange={(e) => setFolder(e.target.value)}>
-          <option value="">No folder</option>
-          {folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <PlaceFields workspaces={targets} folders={home.folders} value={to} onChange={setTo} />
       {leaving && <p className="sb-hint">Everyone in {targets.find((w) => w.id === ws)?.name} gets access. People who only had it through the old workspace lose it.</p>}
     </AskDialog>
   );

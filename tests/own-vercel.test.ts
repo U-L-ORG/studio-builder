@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { vercelWith } from "@/lib/vercel/api";
 import { accountName, publishKey } from "@/lib/vercel/key";
-import { checkFiles, goLive, readSite, siteName, stage } from "@/lib/vercel/site";
+import { checkFiles, goLive, liveAddresses, readSite, siteName, stage } from "@/lib/vercel/site";
 
 const PID = "11111111-2222-4333-8444-5555deadbeef";
 const KEY = "vcp_abcdefghijklmnop1234";
@@ -116,6 +116,17 @@ describe("publishing with it", () => {
     expect(siteName("Shop", PID)).toBe("shop-deadbeef");
     expect(siteName("Shop", PID)).not.toContain(PID.slice(0, 8));
     expect(siteName("!!!", PID)).toBe("site-deadbeef");
+  });
+
+  it("lists the live sites of all projects, page by page", async () => {
+    const live = (pid: string, extra: object = {}) => ({ id: pid, name: pid, targets: { production: { id: "d", url: "d.vercel.app", readyState: "READY", alias: ["long-name-team.vercel.app", "a.vercel.app"], meta: { studioProject: pid, studioKind: "live" }, ...extra } } });
+    fakeVercel((c) => {
+      if (c.path !== "/v10/projects") return undefined;
+      return c.url.searchParams.get("from") === "7"
+        ? { projects: [live("p5", { alias: ["shop.example", "a.vercel.app"] })], pagination: { next: null } }
+        : { projects: [live("p1"), live("p2", { meta: { studioProject: "p2", studioKind: "placeholder" } }), live("p3", { readyState: "ERROR" }), { id: "x", name: "someone-elses", targets: { production: { id: "d", url: "x.vercel.app", readyState: "READY" } } }, { id: "y", name: "empty" }], pagination: { next: 7 } };
+    });
+    expect(Object.fromEntries(await liveAddresses(vercelWith(KEY, null)))).toEqual({ p1: "https://a.vercel.app", p5: "https://shop.example" });
   });
 
   it("refuses files outside the site", () => {

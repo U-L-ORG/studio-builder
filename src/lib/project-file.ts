@@ -92,6 +92,13 @@ export async function readProjectZip(zip: Blob): Promise<ProjectBundle> {
   return { project, pages, assets, missing };
 }
 
+/** "Café" → "Café (copy)" when the place it goes to already has that name. */
+export function copyName(name: string, taken: string[]): string {
+  let free = name;
+  for (let i = 1; taken.includes(free); i++) free = `${name} (copy${i > 1 ? ` ${i}` : ""})`;
+  return free;
+}
+
 /** Keys that hold a page's id: button and form actions, collection cards, table rows. */
 const PAGE_KEYS = new Set(["page", "itemPage", "rowLink"]);
 
