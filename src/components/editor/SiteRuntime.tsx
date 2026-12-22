@@ -6,8 +6,9 @@ import { STICKY_CSS } from "@/lib/sticky";
 import { useEffect, useMemo, type CSSProperties } from "react";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS } from "@/lib/motion/textfx";
 import { fillVars, splitVars, type Effect } from "@/lib/data/app";
-import { themeVars } from "@/lib/theme";
+import { pageTheme, pageVars } from "@/lib/page-color";
 import { toastStyles } from "@/lib/widgets";
+import { useEditor } from "@/store/editor";
 import { useProject, useSite } from "@/store/project";
 import { runEffects, startValues, useVars } from "@/store/vars";
 
@@ -51,7 +52,7 @@ export function showToast(text: string) {
     document.body.appendChild(region);
   }
   // The site's theme, so the message looks like it will on the published site.
-  for (const [k, v] of Object.entries(themeVars(useProject.getState().project.theme))) region.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(pageVars(pageTheme(useProject.getState().project.theme, useEditor.getState().page.root)))) region.style.setProperty(k, v);
   const t = document.createElement("div");
   applyStyle(t, toastStyles.toast);
   t.textContent = text;

@@ -164,7 +164,7 @@ const effects: Page = {
 };
 
 // A password-protected page: adds the middleware, the password page and its route handler.
-const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password" } } };
+const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password", bg: "theme:dark" } } };
 
 // One page per CMS item, cards that open it, and buttons that save rows.
 const saves = (type: "insert" | "update", values: unknown[], more: unknown[] = []) => ({ actions: [{ trigger: "click", steps: [...more, { type, args: { table: "leads", values } }] }] }) as Partial<Block>;
