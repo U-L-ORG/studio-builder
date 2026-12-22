@@ -22,8 +22,11 @@ function lengthOf(blocks: Block[]) {
   return { end, length: Math.max(1200, Math.ceil((end + 200) / 200) * 200) };
 }
 
-/** Motion workspace: one clip per animated block, its keyframes when selected, and a playhead that poses the canvas. */
-export function Timeline() {
+/**
+ * Motion workspace: one clip per animated block, its keyframes when selected, and a playhead that poses the canvas.
+ * `hidden`: out of sight but still mounted, because it also plays a preset on the canvas when one is picked.
+ */
+export function Timeline({ hidden = false }: { hidden?: boolean }) {
   const root = useEditor((s) => s.page.root);
   const readOnly = useEditor((s) => s.readOnly);
   const selection = useEditor((s) => s.selection);
@@ -39,7 +42,11 @@ export function Timeline() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  usePose(root, end || length);
+  usePose(root, end || length, !hidden);
+  // Hidden, there is no playhead to put back: stop, so the canvas isn't left mid-animation.
+  useEffect(() => {
+    if (hidden) useMotion.getState().set({ time: 0, playing: false, key: null });
+  }, [hidden]);
 
   const toggle = () => {
     const m = useMotion.getState();
@@ -49,6 +56,7 @@ export function Timeline() {
   const toggleRef = useRef(toggle);
   toggleRef.current = toggle;
   useEffect(() => {
+    if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.code !== "Space" || t?.closest("input, textarea, select, button, a, [contenteditable], dialog, [role=slider]")) return;
@@ -57,7 +65,7 @@ export function Timeline() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [hidden]);
 
   const pct = (ms: number) => `${(ms / length) * 100}%`;
   const msAt = (x: number) => {
@@ -127,7 +135,7 @@ export function Timeline() {
   const ticks = Array.from({ length: Math.floor(length / step) }, (_, i) => i * step);
 
   return (
-    <section className="sb-timeline" aria-label="Timeline">
+    <section id="sb-timeline" className="sb-timeline" aria-label="Timeline" hidden={hidden}>
       <header className="sb-tl-bar">
         <button className="sb-tl-play" aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)" disabled={!blocks.length} onClick={toggle}>
           <Icon name={playing ? "pause" : "play"} size={14} />
@@ -361,7 +369,7 @@ function Playhead({ length, onGrab }: { length: number; onGrab: (e: React.Pointe
 }
 
 /** Put the canvas in the pose the playhead points at, and move the playhead while playing. */
-function usePose(root: Block, end: number) {
+function usePose(root: Block, end: number, canLoop: boolean) {
   const bp = useEditor((s) => s.breakpoint);
   const posed = useMotion((s) => s.time > 0 || s.playing);
   const playing = useMotion((s) => s.playing);
@@ -387,12 +395,12 @@ function usePose(root: Block, end: number) {
       const t = time + (now - last) * speed;
       last = now;
       if (t < end) set({ time: t });
-      else if (loop) set({ time: 0 });
+      else if (loop && canLoop) set({ time: 0 });
       else return set({ time: 0, playing: false });
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing, end]);
+  }, [playing, end, canLoop]);
 
   // Leaving the workspace puts every block back.
   useEffect(() => () => useMotion.getState().set({ time: 0, playing: false, key: null }), []);

@@ -26,6 +26,9 @@ type UiState = {
   hiddenSquares: Record<string, true>;
   toggleSquares: (sectionId: string) => void;
   setRowParam: (pageId: string, value: string | null) => void;
+  /** Panels the person hid with their button: the right panel and the keyframe editor. Remembered in this browser. */
+  hiddenPanels: { inspector: boolean; timeline: boolean };
+  hidePanel: (panel: "inspector" | "timeline", hidden: boolean) => void;
 };
 
 export const useUi = create<UiState>((set) => ({
@@ -47,6 +50,11 @@ export const useUi = create<UiState>((set) => ({
       else hiddenSquares[id] = true;
       return { hiddenSquares };
     }),
+  hiddenPanels: { inspector: false, timeline: false },
+  hidePanel: (panel, hidden) => {
+    localStorage.setItem(`sb:${panel}`, hidden ? "hidden" : "shown");
+    set((s) => ({ hiddenPanels: { ...s.hiddenPanels, [panel]: hidden } }));
+  },
   rowParam: {},
   setRowParam: (pageId, value) =>
     set((s) => {
