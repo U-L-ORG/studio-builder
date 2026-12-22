@@ -22,8 +22,8 @@ export function build(clip: Clip, targets: Element[], duration = clip.duration):
 export type Stage = { el: Element; targets: Element[]; clip: Clip };
 
 /** Start every clip by its trigger. Returns a function that stops and clears them all. */
-export function play(stages: Stage[], scroller: HTMLElement | null): () => void {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+export function play(stages: Stage[], scroller: HTMLElement | null, force = false): () => void {
+  if (!force && matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
   const stop: (() => void)[] = [];
   const on = (t: EventTarget, type: string, fn: () => void) => {
     t.addEventListener(type, fn, { passive: true });

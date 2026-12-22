@@ -12,7 +12,7 @@ import { itemHead, itemLib } from "./item-page";
 import { saveButtonComponent } from "./save-button";
 import { boundColumn, clickAction, conditionOf, fillRoute, matchRoute, pageCollection, pageRecord, planSave, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
 import { siteComponent } from "./site";
-import { PAGE_ENTER_CSS, TEXT_FX_CSS, fxDelay, fxPieces, pageTransitionOf, textFxOf, type TextFx } from "../motion/textfx";
+import { PAGE_ENTER_CSS, TEXT_FX_CSS, byWord, fxDelay, fxPieces, pageTransitionOf, playsOnce, splits, textFxOf, type TextFx } from "../motion/textfx";
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
 import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
@@ -65,8 +65,12 @@ import {
   videoStyle,
 } from "../styles";
 import { googleFontsHref, themeVars } from "../theme";
+import { EFFECTS_CSS } from "../effects/css";
+import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle } from "../effects/model";
+import { compareOf, storyOf, strip } from "../effects/blocks";
+import { EFFECTS_RUNTIME } from "./effects-source";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
-import { CAROUSEL_COMPONENT, CONSENT_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
+import { CAROUSEL_COMPONENT, COMPARE_COMPONENT, CONSENT_COMPONENT, EFFECTS_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
 import { SITE_SOURCES } from "./site-sources";
@@ -182,6 +186,7 @@ function textJsx(text: string, ctx: Ctx): string {
 
 /** Formatted text as JSX. Links are checked against the site's pages. */
 function rich(text: string, ctx: Ctx, fx?: TextFx | null): string {
+  if (fx && !splits(fx.kind)) fx = null;
   let n = 0;
   const unit = (inner: string) => `<span className="fx-u" style={{ animationDelay: "${fxDelay(fx!, n++)}ms" }}>${inner}</span>`;
   // With a text effect, each word (or letter) is its own span with a growing delay; {{variables}} stay whole.
@@ -191,7 +196,7 @@ function rich(text: string, ctx: Ctx, fx?: TextFx | null): string {
         i % 2
           ? unit(textJsx(`{{${p}}}`, ctx))
           : fxPieces(p, fx!.kind)
-              .map((w) => (typeof w === "string" ? `{${js(w)}}` : fx!.kind === "words" ? unit(`{${js(w[0])}}`) : `<span className="fx-w">${w.map((ch) => unit(`{${js(ch)}}`)).join("")}</span>`))
+              .map((w) => (typeof w === "string" ? `{${js(w)}}` : byWord(fx!.kind) ? unit(`{${js(w[0])}}`) : `<span className="fx-w">${w.map((ch) => unit(`{${js(ch)}}`)).join("")}</span>`))
               .join(""),
       )
       .join("");
@@ -220,8 +225,8 @@ function checkLink(href: string, ctx: Ctx) {
 }
 
 type SiteBlock = "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
-type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
+type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | SiteBlock;
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
 const WIDGET_CSS: Partial<Record<Widget, string>> = { PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
 
@@ -252,6 +257,9 @@ type Ctx = {
   /** Some text has an effect (CSS for all pages), and this page has one that waits to be scrolled to. */
   textFx: boolean;
   textFxObserver: boolean;
+  /** This page has effects to run (lib/effects); `effectsCss`: some page needs their CSS. */
+  effects: boolean;
+  effectsCss: boolean;
   /** Some page has a transition. */
   pageEnter: boolean;
   /** This page has a sticky section with a scroll effect; `stickyCss`: some page has. */
@@ -444,6 +452,11 @@ function fxAttrs(b: Block, ctx: Ctx): string {
   const fx = textFxOf(b);
   if (!fx) return "";
   ctx.textFx = true;
+  if (!playsOnce(fx.kind)) {
+    ctx.effectsCss = true;
+    if (fx.kind === "fill") ctx.effects = true;
+    return ` data-textfx=${js(fx.kind)}`;
+  }
   if (fx.trigger === "inView") ctx.textFxObserver = true;
   return ` data-textfx=${js(fx.kind)}${fx.trigger === "load" ? " data-in" : ""}`;
 }
@@ -477,33 +490,45 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   measure(b, parent, ctx);
   const hv = hoverOf(b);
   if (hv) ctx.hoverCss.push(hoverCss(b.type === "section" || ["stack", "card", "grid"].includes(b.type) ? `.${c}` : `.${c}__e`, hv));
+  // Effects: a section's also depend on the sections around it.
+  const sec = b.type === "section" ? sectionFx(parent, b) : null;
+  const moves = fxAttr(b, sec?.hold);
+  if (moves || sec?.hold || sec?.under) ctx.effects = ctx.effectsCss = true;
+  const fxa = moves ? ` data-fx=${js(moves)}` : "";
   const place = placeFn(b, parent);
   const theme = ctx.project.theme;
   const kids = (block: Block) => block.children.map((k) => emitBlock(k, block, ctx)).filter(Boolean).join("\n");
 
   if (b.type === "section") {
     const behind = sectionPicture(b, ctx);
+    // With an effect behind the blocks, the picture is drawn in a layer of its own instead of on the section.
+    const layers = bgLayers(b, !!sec!.hold);
     ctx.sheet.add(`.${c}`, (bp) => {
       const box = containerStyle(b, bp, theme);
-      return { ...place(bp), ...box, ...behind(bp, box), ...pinStyle(b) };
+      const pic = layers ? {} : behind(bp, box);
+      return { ...place(bp), ...box, ...pic, ...sectionFxStyle(b, sec!, !!box.background || !!pic.background), ...pinStyle(b) };
     });
+    layers?.forEach((l) => ctx.sheet.add(`.${c} > .fx-bg > .${l.className.split(" ").pop()}`, (bp) => (l.className === "fx-pic" ? behind(bp, {}) : l.style)));
+    if (layers) ctx.effectsCss = true;
+    const layer = layers ? `\n  <div className="fx-bg" aria-hidden="true">\n${layers.map((l) => `    <div className="${l.className}" />`).join("\n")}\n  </div>` : "";
+    const gridAttr = moves || sec!.hold ? " data-fx-grid" : "";
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
     const sticky = stickyFxOf(b);
     if (sticky) ctx.sticky = true;
     const id = ctx.sectionIds.get(b.id);
     const pinned = ctx.sectionIds.size && b.props.pin === "top" ? ` data-pin="top"` : "";
-    return `<section${id ? ` id={${js(id)}}` : ""} className="${c}"${pinned}${sticky ? ` data-sticky=${js(stickyAttr(sticky))}` : ""}>\n  <div className="${c}__g">\n${indent(kids(b), 4)}\n  </div>\n</section>`;
+    return `<section${id ? ` id={${js(id)}}` : ""} className="${c}"${pinned}${sticky ? ` data-sticky=${js(stickyAttr(sticky))}` : ""}${fxa}${sec!.hold ? ` data-fx-hold="${sec!.hold.kind}"` : ""}${sec!.under ? ` data-fx-under=""` : ""}>${layer}\n  <div className="${c}__g"${gridAttr}>\n${indent(kids(b), 4)}\n  </div>\n</section>`;
   }
   if (["stack", "card", "grid"].includes(b.type)) {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme) }));
-    return `<div className="${c}">\n${indent(kids(b), 2)}\n</div>`;
+    return `<div className="${c}"${fxa}>\n${indent(kids(b), 2)}\n</div>`;
   }
 
   // Leaves: a wrapper that sits on the grid, and the element itself.
   ctx.sheet.add(`.${c}`, place);
   const onSquares = isCellParent(parent);
   const fill = (bp: Breakpoint) => onSquares && fills(b, bp);
-  const wrap = (inner: string) => `<div className="${c}">\n${indent(inner, 2)}\n</div>`;
+  const wrap = (inner: string) => `<div className="${c}"${fxa}>\n${indent(inner, 2)}\n</div>`;
 
   switch (b.type) {
     case "heading": {
@@ -678,6 +703,9 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "carousel":
     case "popup":
     case "chart":
+    case "marquee":
+    case "story":
+    case "compare":
       return wrap(widget(b, parent, ctx, c, fill));
     case "photoGallery":
     case "openingHours":
@@ -774,6 +802,43 @@ function widget(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Breakpo
     const list = slides(b).map((sl) => ({ ...slidePicture(sl.src), alt: sl.alt, caption: sl.caption }));
     const props = { slides: list, arrows: b.props.arrows !== false, dots: b.props.dots !== false, autoplay: !!b.props.autoplay, interval: Math.max(2, num(b.props.interval, 5)) };
     return `<Carousel className="${c}__e" {...${JSON.stringify(props)}} />`;
+  }
+  if (b.type === "marquee") {
+    ctx.effectsCss = true;
+    const m = strip(b);
+    ctx.sheet.add(`.${c}__e`, box);
+    ctx.sheet.add(`.${c}__m`, () => m.vars);
+    const items = m.items.map((it) => ({ text: it.text, pic: picture(ctx, it.src, (ratio) => `${Math.ceil(num(b.props.size, 40) * ratio)}px`) })).filter((it) => it.pic.src || it.text);
+    const li = (more: boolean) =>
+      items.map((it) => `<li className="mq-item${more ? " mq-more" : ""}"${more ? ` aria-hidden="true"` : ""}>${it.pic.src ? `\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img src={${js(it.pic.src)}}${"srcSet" in it.pic ? imgAttrs(ctx, it.pic, true) : ""} alt={${js(it.text)}} />\n` : `{${js(it.text)}}`}</li>`).join("\n");
+    const set = Array.from({ length: m.repeat }, (_, i) => li(i > 0)).join("\n");
+    // The second copy follows the first, so the strip never ends.
+    return `<div className="${c}__e">\n  <div className="mq ${c}__m" data-dir="${m.direction}"${m.fade ? " data-fade" : ""}${m.gray ? " data-gray" : ""}>\n    <div className="mq-row">\n      <ul className="mq-set">\n${indent(set, 8)}\n      </ul>\n      <ul className="mq-set" aria-hidden="true">\n${indent(set, 8)}\n      </ul>\n    </div>\n  </div>\n</div>`;
+  }
+  if (b.type === "story") {
+    ctx.effects = ctx.effectsCss = true;
+    const { steps, kind, side } = storyOf(b);
+    ctx.sheet.add(`.${c}__e`, () => ({ ...box(), height: "100%" }));
+    const html = steps.map((x, i) => {
+      const p = picture(ctx, x.src, shownWidth(b, parent, ctx, true));
+      const pic = p.src ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n    <img src={${js(p.src)}}${imgAttrs(ctx, p)} alt={${js(x.alt)}} />` : "";
+      return `<div className="st-step"${i ? "" : " data-on"}>\n  <div className="st-pic">${pic ? `\n    ${pic}\n  ` : ""}</div>\n  <div className="st-text">\n    <h3 className="st-title">{${js(x.title)}}</h3>\n    <p className="st-body">${rich(x.text, ctx)}</p>\n  </div>\n</div>`;
+    });
+    return `<div className="${c}__e">\n  <div className="st" data-story data-kind="${kind}" data-side="${side}">\n    <div className="st-in">\n${indent(html.join("\n"), 6)}\n    </div>\n    <div className="st-dots" aria-hidden="true">${steps.map((_, i) => `<i${i ? "" : " data-on"} />`).join("")}</div>\n  </div>\n</div>`;
+  }
+  if (b.type === "compare") {
+    ctx.effectsCss = true;
+    ctx.widgets.add("Compare");
+    const { before, after, vars, height } = compareOf(b);
+    ctx.sheet.add(`.${c}__c`, (bp) => ({ ...vars, height: fill(bp) ? "100%" : height, minHeight: 200 }));
+    ctx.sheet.add(`.${c}__e`, (bp) => ({ ...box(), ...(fill(bp) ? { height: "100%" } : {}) }));
+    const img = (x: typeof before, more: string) => {
+      const p = picture(ctx, x.src, shownWidth(b, parent, ctx, true, isCellParent(parent) ? undefined : height));
+      return p.src ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="ba-img${more}" src={${js(p.src)}}${imgAttrs(ctx, p)} alt={${js(x.alt)}} />` : `<div className="ba-img${more || " ba-none"}" />`;
+    };
+    const tag = (x: typeof before, k: string) => (x.label ? `\n<span className="ba-tag ba-tag--${k}">{${js(x.label)}}</span>` : "");
+    const inner = `${img(before, "")}\n${img(after, " ba-after")}${tag(before, "a")}${tag(after, "b")}`;
+    return `<div className="${c}__e">\n  <Compare className="${c}__c" start={${parseFloat(vars["--ba-x"])}} label={${js(`Compare: ${before.label || "before"} and ${after.label || "after"}`)}}>\n${indent(inner, 4)}\n  </Compare>\n</div>`;
   }
   if (b.type === "popup") {
     const st = popupStyles(b);
@@ -1091,6 +1156,19 @@ function itemPageHead(p: Page, col: CmsCollection, items: string, param: string,
   });
 }
 
+/**
+ * The logo intro: it covers the page and fades by CSS alone. The script runs before the first paint and
+ * hides it when this visit has seen it.
+ */
+function introMarkup(ctx: Ctx): string {
+  ctx.effectsCss = true;
+  const { theme } = ctx.project;
+  const src = media(ctx, theme.logo, 800);
+  const logo = src ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n  <img src={${js(src)}} alt="" />` : `<span>{${js(theme.brandName || siteName(ctx.project.settings))}}</span>`;
+  const once = `(function(s){try{if(sessionStorage.getItem("intro"))s.previousElementSibling.hidden=true;else sessionStorage.setItem("intro","1")}catch(e){}})(document.currentScript)`;
+  return `<div className="fx-intro" aria-hidden="true" suppressHydrationWarning>\n  ${logo}\n</div>\n<script dangerouslySetInnerHTML={{ __html: ${js(once)} }} />`;
+}
+
 /** A page's title, description and link preview, falling back to the site's settings. */
 function pageMetadata(p: Page, ctx: Ctx): string {
   const { settings } = ctx.project;
@@ -1189,6 +1267,8 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     toasts: false,
     textFx: false,
     textFxObserver: false,
+    effects: false,
+    effectsCss: false,
     pageEnter: false,
     hoverCss: [],
     sticky: false,
@@ -1211,7 +1291,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     sectionIds: new Map(),
   };
   const sectionIds = linkedSections(pages, project, ctx);
-  const used = { srcSet: false, show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const used = { srcSet: false, show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, effects: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
@@ -1222,7 +1302,11 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    // The page's own effects: a reading bar or a cursor, and the logo intro.
+    const pageFx = fxAttr(p.root);
+    if (pageFx) ctx.effects = ctx.effectsCss = true;
+    const intro = effectIn(p.root, "intro") ? introMarkup(ctx) : "";
     // A menu bar and the first real section are what visitors see before scrolling.
     let seen = 0;
     const body = p.root.children.map((b) => ((ctx.lazy = seen >= 2), b.hidden || seen++, emitBlock(b, p.root, ctx))).filter(Boolean).join("\n\n");
@@ -1249,6 +1333,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
       ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
       ...(ctx.textFxObserver ? [`import TextFx from "${up}components/TextFx";`] : []),
+      ...(ctx.effects ? [`import Effects from "${up}components/Effects";`] : []),
       ...(sectionLinks ? [`import SectionLinks from "${up}components/SectionLinks";`] : []),
       ...(ctx.sticky ? [`import StickyNav from "${up}components/StickyNav";`] : []),
       ...(rowImports.length
@@ -1270,13 +1355,17 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     const meta = pageMetadata(p, ctx);
     // Outside the component, so its identity is stable and the animations start once.
     const motion = ctx.motion.length ? `const motion = ${JSON.stringify(ctx.motion, null, 2)};\n\n` : "";
-    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}${ctx.textFxObserver ? "\n<TextFx />" : ""}${sectionLinks ? "\n<SectionLinks />" : ""}${ctx.sticky ? "\n<StickyNav />" : ""}`;
+    const content = `${body}${ctx.motion.length ? "\n<Motion items={motion} />" : ""}${ctx.textFxObserver ? "\n<TextFx />" : ""}${ctx.effects ? `\n<Effects${record || ctx.site.has("When") ? " watch" : ""} />` : ""}${sectionLinks ? "\n<SectionLinks />" : ""}${ctx.sticky ? "\n<StickyNav />" : ""}`;
     used.textFxObserver ||= ctx.textFxObserver;
+    used.effects ||= ctx.effects;
     ctx.stickyCss ||= ctx.sticky;
     // The page's entrance: CSS keyframes on <main>, with this page's length.
     const enter = pageTransitionOf(p.root);
     if (enter) ctx.pageEnter = true;
-    const mainTag = enter ? `<main className="page" data-enter=${js(enter.kind)} style={{ animationDuration: "${enter.ms}ms" }}>` : `<main className="page">`;
+    // A section that others slide over reaches past the last one; the page ends where that one does.
+    const mainStyle = [enter ? `animationDuration: "${enter.ms}ms"` : "", pageClips(p.root) ? `overflowY: "clip"` : ""].filter(Boolean).join(", ");
+    const mainTag = `${intro ? `<>\n${intro}\n` : ""}<main className="page"${enter ? ` data-enter=${js(enter.kind)}` : ""}${pageFx ? ` data-fx=${js(pageFx)}` : ""}${mainStyle ? ` style={{ ${mainStyle} }}` : ""}>`;
+    const mainEnd = intro ? "</main>\n    </>" : "</main>";
     const folder = routeFolder(p.route);
     const param = routeParam(p.route);
     // A detail page reads its row in the browser, like the Table block, using the address part as the key.
@@ -1288,7 +1377,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
   return (
     ${mainTag}
 ${indent(content, 6)}
-    </main>
+    ${mainEnd}
   );
 }
 `
@@ -1300,7 +1389,7 @@ ${indent(content, 6)}
       <RowPage table={${js(record.table)}} column={${js(record.key)}} value={value}>
 ${indent(content, 8)}
       </RowPage>
-    </main>
+    ${mainEnd}
   );
 }
 `
@@ -1308,7 +1397,7 @@ ${indent(content, 8)}
   return (
     ${mainTag}
 ${indent(content, 6)}
-    </main>
+    ${mainEnd}
   );
 }
 `;
@@ -1337,6 +1426,8 @@ ${margins}
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Here and on body: with only one of them, a block coming in from the side widens the page on phones. */
+  overflow-x: clip;
 }
 
 body {
@@ -1391,7 +1482,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
 ${[...used.widgets].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
 ${ctx.sheet.toString()}
-${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
+${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
   const tabIcon = photo(ctx, settings.favicon);
@@ -1534,6 +1625,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
+  if (used.effects) {
+    files["components/Effects.tsx"] = EFFECTS_COMPONENT;
+    files["lib/effects.ts"] = EFFECTS_RUNTIME;
+  }
   if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;

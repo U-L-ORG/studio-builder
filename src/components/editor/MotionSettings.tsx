@@ -1,49 +1,51 @@
 "use client";
 
 import type { Block } from "@/lib/schema";
-import { PAGE_TRANSITIONS, TEXT_FX_DEFAULT_STEP, pageTransitionOf, textFxOf } from "@/lib/motion/textfx";
+import { PAGE_TRANSITIONS, TEXT_FX, TEXT_FX_DEFAULT_STEP, byWord, pageTransitionOf, playsOnce, textFxOf } from "@/lib/motion/textfx";
 import { useEditor } from "@/store/editor";
 import { NumberField, Segmented } from "./controls";
 import { useFxReplay } from "./TextFx";
 import { Icon } from "./icons";
-import { useEffect, useState } from "react";
-
-/** This computer asks for reduced motion (Windows: Animation effects off; Mac: Reduce motion on). */
-function useReducedMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduce(mq.matches);
-    const on = () => setReduce(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return reduce;
-}
+import { MotionOff } from "./EffectsPanel";
 
 /** Motion tab of a Heading or Text: the text effect. Plays in Preview and on the published site. */
 export function TextEffectSettings({ b }: { b: Block }) {
   const updateProps = useEditor((s) => s.updateProps);
   const play = useFxReplay((s) => s.play);
-  const reduce = useReducedMotion();
   if (b.type !== "heading" && b.type !== "text") return null;
   const fx = textFxOf(b);
   const off = !!b.locked;
   return (
     <section className="sb-section">
       <h3 className="sb-section-title">Text effect</h3>
-      <Segmented
-        label="Effect"
-        value={fx?.kind ?? "none"}
-        disabled={off}
-        options={[
-          { value: "none", label: "None" },
-          { value: "typewriter", label: "Typewriter" },
-          { value: "words", label: "Words" },
-        ]}
-        onChange={(v) => updateProps(b.id, v === "none" ? { textFx: undefined, textFxStep: undefined, textFxTrigger: undefined } : { textFx: v, textFxStep: undefined })}
-      />
-      {fx && (
+      <label className="sb-field">
+        <span>Effect</span>
+        <select
+          value={fx?.kind ?? ""}
+          disabled={off}
+          onChange={(e) => {
+            const v = e.target.value;
+            updateProps(b.id, v ? { textFx: v, textFxStep: undefined } : { textFx: undefined, textFxStep: undefined, textFxTrigger: undefined });
+            if (v) play(b.id);
+          }}
+        >
+          <option value="">None</option>
+          {TEXT_FX.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fx && !playsOnce(fx.kind) && (
+        <>
+          <button className="sb-btn" style={{ alignSelf: "flex-start" }} onClick={() => play(b.id)}>
+            <Icon name="play" size={12} /> Play on the canvas
+          </button>
+          <p className="sb-hint">{TEXT_FX.find((x) => x.id === fx.kind)!.hint}. Visitors who ask for reduced motion see it without the movement.</p>
+        </>
+      )}
+      {fx && playsOnce(fx.kind) && (
         <>
           <Segmented
             label="Starts"
@@ -56,7 +58,7 @@ export function TextEffectSettings({ b }: { b: Block }) {
             onChange={(v) => updateProps(b.id, { textFxTrigger: v })}
           />
           <NumberField
-            label={fx.kind === "typewriter" ? "Per letter" : "Per word"}
+            label={byWord(fx.kind) ? "Per word" : "Per letter"}
             value={fx.step}
             min={5}
             max={1000}
@@ -69,11 +71,7 @@ export function TextEffectSettings({ b }: { b: Block }) {
             <Icon name="play" size={12} /> Play on the canvas
           </button>
           <p className="sb-hint">Plays once, in Preview and on the published site{fx.trigger === "inView" ? ", when the text scrolls into view" : ", when the page opens"}. Visitors who ask for reduced motion see the text straight away.</p>
-          {reduce && (
-            <p className="sb-hint" style={{ color: "var(--warn)" }}>
-              This computer has animations turned off (Windows: Settings › Accessibility › Visual effects › Animation effects), so Preview shows the text without the effect, as those visitors see it. Play on the canvas still shows it.
-            </p>
-          )}
+          <MotionOff />
         </>
       )}
     </section>

@@ -7,13 +7,14 @@ import { LinkOptions, keepAnchor } from "./LinkPicker";
 import { Icon } from "./icons";
 import { VarText } from "./SiteRuntime";
 import { hasVars, splitVars } from "@/lib/data/app";
-import { fxDelay, fxPieces, type TextFx } from "@/lib/motion/textfx";
+import { byWord, fxDelay, fxPieces, splits, type TextFx } from "@/lib/motion/textfx";
 
 /**
  * Formatted text of a Heading or Text block, as visitors see it. With a text effect, the words or letters
  * are cut into spans with growing delays (the CSS in lib/motion/textfx.ts plays them).
  */
 export function RichText({ text, fx }: { text: string; fx?: TextFx | null }) {
+  if (fx && !splits(fx.kind)) fx = null;
   let n = 0;
   const unit = (t: React.ReactNode, key: string) => (
     <span key={key} className="fx-u" style={{ animationDelay: `${fxDelay(fx!, n++)}ms` }}>
@@ -26,8 +27,8 @@ export function RichText({ text, fx }: { text: string; fx?: TextFx | null }) {
     return splitVars(t).map((p, i) =>
       i % 2
         ? unit(<VarText text={`{{${p}}}`} />, `${key}v${i}`)
-        : fxPieces(p, fx.kind).map((w, j) =>
-            typeof w === "string" ? w : fx.kind === "words" ? unit(w[0], `${key}-${i}-${j}`) : <span key={`${key}-${i}-${j}`} className="fx-w">{w.map((ch, k) => unit(ch, `${key}-${i}-${j}-${k}`))}</span>,
+        : fxPieces(p, fx!.kind).map((w, j) =>
+            typeof w === "string" ? w : byWord(fx!.kind) ? unit(w[0], `${key}-${i}-${j}`) : <span key={`${key}-${i}-${j}`} className="fx-w">{w.map((ch, k) => unit(ch, `${key}-${i}-${j}-${k}`))}</span>,
           ),
     );
   };
@@ -51,9 +52,10 @@ export function RichText({ text, fx }: { text: string; fx?: TextFx | null }) {
 
 /**
  * The same element, editable in place: double-click to start, Enter or clicking away saves, Escape cancels.
+ * `fxLook` shows a gradient headline's colours, resting.
  * While editing, the browser owns the element's content (a fresh element, so React never fights it).
  */
-export function EditableRich({ as: Tag, text, style, locked, bold, onSave }: { as: "h1" | "h2" | "h3" | "h4" | "p"; text: string; style: CSSProperties; locked: boolean; bold: boolean; onSave: (v: string) => void }) {
+export function EditableRich({ as: Tag, text, style, locked, bold, fxLook, onSave }: { as: "h1" | "h2" | "h3" | "h4" | "p"; text: string; style: CSSProperties; locked: boolean; bold: boolean; fxLook?: boolean; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const readOnly = useEditor((s) => s.readOnly);
   const el = useRef<HTMLElement | null>(null);
@@ -94,6 +96,8 @@ export function EditableRich({ as: Tag, text, style, locked, bold, onSave }: { a
     return (
       <Tag
         style={style}
+        data-textfx={fxLook ? "gradient" : undefined}
+        data-fx-off={fxLook ? "" : undefined}
         data-inline-edit={locked || readOnly ? undefined : ""}
         title={locked || readOnly ? undefined : "Double-click (or press Enter) to edit the text"}
         onClickCapture={(e) => {

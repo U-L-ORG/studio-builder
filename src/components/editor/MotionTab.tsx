@@ -22,7 +22,7 @@ export function MotionTab({ b }: { b: Block }) {
   if (!m)
     return (
       <div className="sb-stack">
-        <p className="sb-hint">This block doesn&apos;t move yet. Start with a preset, then change anything.</p>
+        <p className="sb-hint">For your own movement, start with an animation and change its start, end and timing.</p>
         <button
           className="sb-btn sb-btn--primary"
           disabled={off}

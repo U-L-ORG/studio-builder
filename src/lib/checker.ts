@@ -9,6 +9,7 @@ import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { contrastRatio } from "./theme";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
+import { compareOf, storyOf } from "./effects/blocks";
 import { formFields } from "./data/blocks";
 import { contactHref, contactSettings, hoursOf, mapSrc, mapWait, socialItems } from "./business";
 import { photosOf } from "./gallery";
@@ -200,6 +201,17 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
         case "carousel": {
           const missing = slides(b).filter((s) => s.src && !s.alt).length;
           if (missing) add({ level: "review", area: "Accessibility", message: `${missing} ${missing === 1 ? "slide" : "slides"} in a carousel on “${name}” ${missing === 1 ? "has" : "have"} no alt text.`, fix: "Describe each picture for screen readers.", ...here });
+          break;
+        }
+        case "story": {
+          const missing = storyOf(b).steps.filter((s) => s.src && !s.alt).length;
+          if (missing) add({ level: "review", area: "Accessibility", message: `${missing} ${missing === 1 ? "picture" : "pictures"} in a scroll story on “${name}” ${missing === 1 ? "has" : "have"} no alt text.`, fix: "Describe each picture for screen readers.", ...here });
+          break;
+        }
+        case "compare": {
+          const { before, after } = compareOf(b);
+          if (!before.src || !after.src) add({ level: "review", area: "Content", message: `A before/after on “${name}” is missing a photo.`, fix: "Choose both photos or delete the block.", ...here });
+          else if (!before.alt || !after.alt) add({ level: "review", area: "Accessibility", message: `A before/after on “${name}” has a photo without alt text.`, fix: "Describe both photos for screen readers.", ...here });
           break;
         }
         case "photoGallery": {

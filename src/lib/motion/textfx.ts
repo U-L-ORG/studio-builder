@@ -1,22 +1,37 @@
 import type { Block } from "../schema";
 
 /**
- * Text effects on Heading and Text blocks (typewriter, words fading in) and page transitions.
- * Both are plain CSS animations: the text is split into spans once, each with its own delay, so the
+ * Text effects on Heading and Text blocks (typewriter, words or letters coming in, gradient text, text that
+ * fills with colour) and page transitions. All but "fill" are plain CSS animations ("fill" follows the
+ * scrollbar, see lib/effects): the text is split into spans once, each with its own delay, so the
  * exported site needs no animation library, and the full text is in the page for search engines and
  * screen readers. Everything is off when the visitor asks for reduced motion.
  */
 
-export type TextFxKind = "typewriter" | "words";
+export type TextFxKind = "typewriter" | "words" | "letters" | "focus" | "fill" | "gradient";
+
+export const TEXT_FX: { id: TextFxKind; name: string; hint: string }[] = [
+  { id: "letters", name: "Letters rise", hint: "Letters slide up into place one by one" },
+  { id: "words", name: "Words", hint: "Words fade in one after another" },
+  { id: "focus", name: "Come into focus", hint: "Blurred letters sharpen one by one" },
+  { id: "typewriter", name: "Typewriter", hint: "Typed out letter by letter" },
+  { id: "fill", name: "Fill on scroll", hint: "Pale words fill with colour as the visitor scrolls" },
+  { id: "gradient", name: "Gradient text", hint: "A gradient in your accent colour glides through the text" },
+];
+/** Effects that play once, letter by letter or word by word, so they have a start and a speed. */
+export const playsOnce = (kind: TextFxKind) => kind !== "fill" && kind !== "gradient";
+export const byWord = (kind: TextFxKind) => kind === "words" || kind === "fill";
+/** Whether the text is cut into spans that change one by one. */
+export const splits = (kind: TextFxKind) => kind !== "gradient";
 export type TextFx = { kind: TextFxKind; trigger: "load" | "inView"; step: number };
 
-export const TEXT_FX_DEFAULT_STEP: Record<TextFxKind, number> = { typewriter: 35, words: 80 };
+export const TEXT_FX_DEFAULT_STEP: Record<TextFxKind, number> = { typewriter: 35, words: 80, letters: 28, focus: 40, fill: 0, gradient: 0 };
 
 /** The block's text effect, or null. Stored in props: textFx, textFxTrigger, textFxStep. */
 export function textFxOf(b: Block): TextFx | null {
   if (b.type !== "heading" && b.type !== "text") return null;
-  const kind = b.props.textFx;
-  if (kind !== "typewriter" && kind !== "words") return null;
+  const kind = TEXT_FX.find((x) => x.id === b.props.textFx)?.id;
+  if (!kind) return null;
   const step = typeof b.props.textFxStep === "number" && b.props.textFxStep > 0 ? Math.min(1000, b.props.textFxStep) : TEXT_FX_DEFAULT_STEP[kind];
   return { kind, trigger: b.props.textFxTrigger === "load" ? "load" : "inView", step };
 }
@@ -31,7 +46,7 @@ export function fxPieces(text: string, kind: TextFxKind): (string | string[])[] 
   for (const part of text.split(/(\s+)/)) {
     if (!part) continue;
     if (/^\s+$/.test(part)) out.push(part);
-    else out.push(kind === "words" ? [part] : Array.from(part));
+    else out.push(byWord(kind) ? [part] : Array.from(part));
   }
   return out;
 }
@@ -51,20 +66,34 @@ export const TEXT_FX_CSS = `@keyframes fx-word {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes fx-letter {
+  from { opacity: 0; transform: translateY(0.7em) rotate(6deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fx-focus {
+  from { opacity: 0; filter: blur(14px); transform: scale(1.25); }
+  to { opacity: 1; filter: none; transform: none; }
+}
 .fx-w {
   white-space: nowrap;
 }
-[data-textfx="words"] .fx-u {
+:is([data-textfx="words"], [data-textfx="letters"], [data-textfx="focus"]) .fx-u {
   display: inline-block;
 }
 @media (prefers-reduced-motion: no-preference) {
   @media (scripting: enabled) {
-    [data-textfx]:not([data-in]) .fx-u {
+    :is([data-textfx="words"], [data-textfx="letters"], [data-textfx="focus"], [data-textfx="typewriter"]):not([data-in]) .fx-u {
       opacity: 0;
     }
   }
   [data-textfx="words"][data-in] .fx-u {
     animation: fx-word 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  [data-textfx="letters"][data-in] .fx-u {
+    animation: fx-letter 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  }
+  [data-textfx="focus"][data-in] .fx-u {
+    animation: fx-focus 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
   [data-textfx="typewriter"][data-in] .fx-u {
     animation: fx-type 0.08s linear both;

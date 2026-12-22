@@ -48,6 +48,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
 ## Phase 5: motion and integrations
 1. ✅ Motion workspace: presets (built in and your own), timeline with draggable clips and keyframes, easing curve, five triggers; plays in Preview and in the exported site
    Text effects on headings and text (Motion tab: typewriter, words fading in; on open or on scroll) and page transitions (click the empty canvas: fade, slide up, zoom). Plain CSS in the export (`src/lib/motion/textfx.ts`), off with reduced motion
+   ✅ Effects (Motion workspace › Effects): scrolling, backgrounds, headlines, pictures, mouse, always moving and page-wide ones, plus the Moving strip, Scroll story and Before / after blocks (`src/lib/effects/`)
    Still to do: video options
 2. 🟡 Publishing to Vercel: staging, approval, go live, go back to an earlier version (done; setup in docs/PUBLISHING.md). Still to do: GitHub code sync, integrations with vault
 3. SEO, redirects, accessibility checker, performance report

@@ -5,11 +5,13 @@ import type { Channel, Clip } from "../motion/model";
  * The other triggers use a small client component.
  */
 
+const cssName = (c: Channel) => (c.property === "clipPath" ? "clip-path" : c.property);
+
 /** CSS for an "on load" clip. `count`: how many children take turns when it staggers. */
 export function loadCss(name: string, selector: string, clip: Clip, count: number): string {
-  const id = (c: Channel) => `${name}-${c.property}`;
+  const id = (c: Channel) => `${name}-${cssName(c)}`;
   const keyframes = clip.channels.map(
-    (c) => `@keyframes ${id(c)} {\n${c.frames.map((f) => `  ${f.offset * 100}% {\n    ${c.property}: ${f.value};\n    animation-timing-function: ${f.easing};\n  }`).join("\n")}\n}`,
+    (c) => `@keyframes ${id(c)} {\n${c.frames.map((f) => `  ${f.offset * 100}% {\n    ${cssName(c)}: ${f.value};\n    animation-timing-function: ${f.easing};\n  }`).join("\n")}\n}`,
   );
   const anims = clip.channels.map((c) => `${id(c)} ${clip.duration}ms ${clip.delay}ms ${c.rest ? "backwards" : "both"}`).join(", ");
   const rules = [`  ${selector} {\n    animation: ${anims};\n  }`];
@@ -19,7 +21,7 @@ export function loadCss(name: string, selector: string, clip: Clip, count: numbe
 
 /** "In view" blocks wait at their first frame, so they don't show and then vanish while the page starts. Without scripts they just show. */
 export function waitCss(selector: string, clip: Clip): string {
-  const decls = clip.channels.map((c) => `    ${c.property}: ${c.frames[0].value};`).join("\n");
+  const decls = clip.channels.map((c) => `    ${cssName(c)}: ${c.frames[0].value};`).join("\n");
   return `@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {\n  ${selector}:not([data-motion-ready]) {\n${decls}\n  }\n}`;
 }
 

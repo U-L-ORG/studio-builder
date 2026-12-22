@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "sync:effects": "tsx scripts/sync-effects.ts",
     "sync:site": "tsx scripts/sync-site.ts",
     "check:export": "tsx scripts/check-export.ts"
   },

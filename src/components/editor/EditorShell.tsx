@@ -33,12 +33,14 @@ import { SiteCheckPanel } from "./SiteCheck";
 import { CommandPalette } from "./CommandPalette";
 import { SectionBrowser } from "./SectionLibrary";
 import { DataPanel } from "./DataPanel";
+import { MotionOff } from "./EffectsPanel";
 import { MotionPanel, applyMotion } from "./MotionPanel";
 import { Timeline } from "./Timeline";
 import type { Motion } from "@/lib/motion/model";
 import { PagesPanel } from "./PagesPanel";
 import { CanvasBar } from "./CanvasBar";
 import { TopBar, type PanelDef } from "./TopBar";
+import { useFx } from "@/store/fx";
 import { usePages } from "@/store/pages";
 import { useUi, type Mode, type Panel } from "@/store/ui";
 import { CmsView, SettingsView } from "./views";
@@ -65,7 +67,7 @@ type DragData = { kind: "new"; build: () => Block; label: string } | { kind: "mo
 
 /** `mode`: shown only in that workspace. Others are in all of them. */
 const PANELS: (PanelDef & { mode?: Mode })[] = [
-  { id: "motion", label: "Presets", icon: "motion", place: "tab", mode: "motion" },
+  { id: "motion", label: "Effects", icon: "motion", place: "tab", mode: "motion" },
   { id: "data", label: "Data", icon: "table", place: "tab", mode: "app" },
   { id: "add", label: "Elements", icon: "plus2", place: "tab" },
   { id: "pages", label: "Pages", icon: "page", place: "tab" },
@@ -105,6 +107,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
   const pageId = useEditor((s) => s.page.id);
   const editable = !cloud || canEdit(cloud.role);
   const mode = useUi((s) => s.mode);
+  const anyway = useFx((s) => s.anyway);
   const wantedPanel = useUi((s) => s.panel);
   const setPanel = useUi((s) => s.setPanel);
   const [notice, setNotice] = useState(warning);
@@ -340,7 +343,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
         setTarget(null);
       }}
     >
-      <div className="sb-app" data-preview={preview || undefined}>
+      <div className="sb-app" data-preview={preview || undefined} data-anyway={anyway || undefined}>
         <TopBar panels={panels} panel={panel} />
         {notice && (
           <div className="sb-banner" role="alert">
@@ -366,6 +369,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
             </button>
           </div>
         )}
+        {preview && <MotionOff preview />}
         <main style={{ flex: 1, display: "flex", minHeight: 0 }}>
           {!preview && !fullView && (
             <aside className="sb-side sb-side--left">

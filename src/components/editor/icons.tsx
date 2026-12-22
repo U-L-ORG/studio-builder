@@ -294,6 +294,25 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M3 8v6M21 8v6M10 20h.01M12 20h.01M14 20h.01" />
     </>
   ),
+  marquee: (
+    <>
+      <path d="M3 5h18M3 19h18" />
+      <rect x="4" y="9.5" width="5" height="5" rx="1" />
+      <path d="M12 12h8M17.5 9.5 20 12l-2.5 2.5" />
+    </>
+  ),
+  story: (
+    <>
+      <rect x="3" y="4" width="13" height="16" rx="1.5" />
+      <path d="M6 9h7M6 12h4M20 6v12M18 16l2 2 2-2" />
+    </>
+  ),
+  compare: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="1.5" />
+      <path d="M12 3v18M8.5 10 6.5 12l2 2M15.5 10l2 2-2 2" />
+    </>
+  ),
   popup: (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" opacity=".45" />

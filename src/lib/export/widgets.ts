@@ -208,12 +208,50 @@ export default function Popup({ className, id, opens, label = "Open", delay = 3,
 }
 `;
 
+/** Before/after: the slider is a real range input over the photos, so it works with a finger, a mouse and the arrow keys. */
+export const COMPARE_COMPONENT = `"use client";
+
+import { useRef, type ReactNode } from "react";
+
+type Props = { className?: string; start: number; label: string; children: ReactNode };
+
+/** Two photos with a line to drag between them. */
+export default function Compare({ className, start, label, children }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref} className={"ba " + (className ?? "")}>
+      {children}
+      <div className="ba-line" aria-hidden="true">
+        <span className="ba-knob">↔</span>
+      </div>
+      <input className="ba-range" type="range" min={0} max={100} step={0.5} defaultValue={start} aria-label={label} onInput={(e) => ref.current?.style.setProperty("--ba-x", e.currentTarget.value + "%")} />
+    </div>
+  );
+}
+`;
+
+/** Starts the page's effects. The code that moves things is lib/effects.ts. */
+export const EFFECTS_COMPONENT = `"use client";
+
+import { useEffect } from "react";
+import { startEffects } from "../lib/effects";
+
+/** "watch": blocks are added after the page starts (it loads a row, or shows some only for certain values). */
+export default function Effects({ watch }: { watch?: boolean }) {
+  useEffect(() => {
+    const main = document.querySelector("main");
+    return main ? startEffects(main, { watch }) : undefined;
+  }, [watch]);
+  return null;
+}
+`;
+
 export const TEXT_FX_COMPONENT = `"use client";
 
 import { useEffect } from "react";
 
 /**
- * Starts text effects (typewriter, words fading in) when their heading or text scrolls into view, once.
+ * Starts text effects (typewriter, words or letters coming in) when their heading or text scrolls into view, once.
  * The animation itself is CSS in globals.css; this only adds data-in.
  */
 export default function TextFx() {

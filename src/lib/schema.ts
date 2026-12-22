@@ -57,7 +57,7 @@ export const Action = z.object({
   ),
 });
 
-export const MOTION_PROPS = ["opacity", "x", "y", "scale", "rotate", "blur"] as const;
+export const MOTION_PROPS = ["opacity", "x", "y", "scale", "rotate", "blur", "tiltX", "tiltY", "wipeX", "wipeY"] as const;
 
 export const Motion = z.object({
   preset: z.string().optional(), // the preset it was made from, until it is changed
