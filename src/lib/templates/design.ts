@@ -220,6 +220,11 @@ export function design(theme: SiteTheme, look: Look = {}) {
     });
   };
   const quiet = (b: Btn, col: number, row: number, w = 3) => at("button", button(b, "text"), col, row, w, 1);
+  /** The picture colour of a spot in rows of pictures, so that the same one is never under itself. */
+  const toneIn = (from: number, c: number, r: number) => {
+    const n = look.tones?.length ?? 0;
+    return n ? look.tones![(from + c + r * (n === 2 ? 1 : 2)) % n] : undefined;
+  };
   const pic = (alt: string, col: number, row: number, w: number, hgt: number, o: { delay?: number; load?: boolean; tone?: string; radius?: number; z?: number; still?: boolean } & At = {}) => {
     const { delay = 0, load = false, tone, radius, z, still, ...rest } = o;
     const own = tone ?? (look.tones?.length ? look.tones[toneAt++ % look.tones.length] : undefined);
@@ -564,6 +569,32 @@ export function design(theme: SiteTheme, look: Look = {}) {
       const p = para(o.t, 9, { col: 14, w: 4, load: true, delay: 160 });
       return sec(Math.max(a.next, p.next + 1), [...o.pics!.slice(0, 4).map((x, i) => pic(x, spots[i][0], spots[i][1], spots[i][2], spots[i][3], { load: true, delay: i * 90, radius: 0 })), a.b, p.b, ...(o.b ? [at("button", button(o.b, "primary", o.bg), 14, p.next, 4, 1, { motion: move(240, true) })] : [])], o);
     },
+    /** Pictures scattered above and under a centred headline; two of them float. */
+    scatter: (o: Hero) => {
+      const [a1, b1, c1, d1, e1, f1] = o.pics!;
+      const float = (b: Block) => { b.props.fx = { ...((b.props.fx as Props) ?? {}), loop: { id: "float", amount: 30 } }; return b; };
+      const a = head(o.h, 6, { col: 3, w: 14, max: o.max ?? 150, align: "center", load: true, delay: 80 });
+      const p = para(o.t, a.next, { col: 6, w: 8, size: "lg", align: "center", load: true, delay: 160 });
+      const r = p.next + (o.b ? 2 : 1);
+      return sec(r + 5, [
+        pic(a1, 2, 1, 4, 3, { load: true }), float(pic(b1, 8, 1, 3, 2, { load: true, delay: 120 })), pic(c1, 13, 2, 5, 3, { load: true, delay: 200 }),
+        label(o.l, 5, { col: 5, w: 8, align: "center", bg: o.bg, load: true }), a.b, p.b, ...buttons([o.b, o.b2], p.next, { center: true, bg: o.bg, load: true }),
+        pic(d1, 1, r, 4, 4, { load: true, delay: 160, radius: 0 }), float(pic(e1, 6, r + 1, 5, 4, { load: true, delay: 240 })), pic(f1, 13, r, 4, 3, { load: true, delay: 300 }),
+      ], o);
+    },
+    /** A wall of pictures from edge to edge; the words are its first tile. */
+    wall: (o: Hero & { tile?: string }) => {
+      const bg = o.tile ?? "theme:surface";
+      const size = fit(o.h, 5, o.max ?? 72);
+      const hgt = Math.max(4, squares(lines(o.h).length * size * 1.05 + textRows(o.t, 5, "md") * 78 + (o.b ? 200 : 130)));
+      const [a1, b1, c1, d1, e1] = o.pics!;
+      const flat = { load: true, radius: 0 };
+      return sec(hgt + 5, [
+        card([inCard.label(o.l, bg), flow("heading", h(o.h, "h1", { size, weight, caps: look.caps, ...{ w: 6, inset: 32 } })), inCard.text(o.t), ...(o.b ? [flow("button", { ...button(o.b, "primary", bg), fullWidth: false })] : [])], 1, 1, 6, hgt, { bg, pad: 36, gap: 16, load: true }),
+        pic(a1, 7, 1, 6, hgt + 1, flat), pic(b1, 13, 1, 6, hgt - 1, { ...flat, delay: 100 }),
+        pic(c1, 1, hgt + 1, 6, 5, { ...flat, delay: 150 }), pic(d1, 7, hgt + 2, 6, 4, { ...flat, delay: 200 }), pic(e1, 13, hgt, 6, 6, { ...flat, delay: 250 }),
+      ], o);
+    },
   };
 
   /* ═══ Content ═══ */
@@ -585,10 +616,11 @@ export function design(theme: SiteTheme, look: Look = {}) {
       const head0 = o.h ? top({ ...o, h: o.h }) : { out: [], next: 2 };
       const each = tall + 2;
       const spots = spread(cols);
+      const tone0 = toneAt;
       const kids = o.items.flatMap((it, i) => {
         const [c, w] = spots[i % cols];
         const r = head0.next + Math.floor(i / cols) * each;
-        return [pic(`${it[0]}, ${it[1]}`, c, r, w, tall, { delay: (i % cols) * 90 }), ...caption(it, c, r + tall, w, (i % cols) * 90 + 60)];
+        return [pic(`${it[0]}, ${it[1]}`, c, r, w, tall, { tone: toneIn(tone0, i % cols, Math.floor(i / cols)), delay: (i % cols) * 90 }), ...caption(it, c, r + tall, w, (i % cols) * 90 + 60)];
       });
       return sec(head0.next + Math.ceil(o.items.length / cols) * each - 1, [...head0.out, ...kids], o);
     },
@@ -646,6 +678,26 @@ export function design(theme: SiteTheme, look: Look = {}) {
       const r = head0.next;
       const spots = [[2, 0, 6, 7], [8, 0, 5, 3], [13, 0, 5, 4], [8, 3, 5, 4], [13, 4, 5, 3]];
       return sec(r + 7, [...head0.out, ...o.pics.slice(0, 5).map((x, i) => pic(x, spots[i][0], r + spots[i][1], spots[i][2], spots[i][3], { delay: i * 70 }))], o);
+    },
+    /** Pictures of different heights in three columns. For 6 or 9. */
+    wall: (o: Band & { l?: string; h?: string; go?: Btn; pics: string[]; edge?: boolean }) => {
+      const head0 = o.h ? top({ ...o, h: o.h }) : { out: [], next: o.edge ? 1 : 2 };
+      const spots = o.edge ? spread(3, 1, 18) : spread(3);
+      const tall = o.pics.length >= 9 ? [[5, 3, 5], [4, 5, 4], [3, 5, 5]] : [[5, 4], [3, 6], [4, 5]];
+      const from = [head0.next, head0.next, head0.next];
+      const kids = o.pics.slice(0, tall[0].length * 3).map((x, i) => {
+        const c = i % 3, hgt = tall[c][Math.floor(i / 3)];
+        const b = pic(x, spots[c][0], from[c], spots[c][1], hgt, { tone: toneIn(toneAt, c, Math.floor(i / 3)), delay: c * 90, ...(o.edge ? { radius: 0 } : {}) });
+        from[c] += hgt;
+        return b;
+      });
+      return sec(Math.max(...from) - (o.edge ? 1 : 0), [...head0.out, ...kids], o);
+    },
+    /** One project: a wide picture, its name in large type, a line and a link. */
+    project: (o: Band & { name: string; line: string; pic: string; go: Btn; flip?: boolean; height?: number }) => {
+      const hgt = o.height ?? 7;
+      const a = head(o.name, hgt + 2, { col: 2, w: 9, max: 84 });
+      return sec(Math.max(a.next, hgt + 3), [pic(o.pic, o.flip ? 1 : 4, 1, 15, hgt, { radius: 0 }), a.b, at("text", t(o.line, "md"), 11, hgt + 2, 4, 1, { motion: move(80) }), quiet(o.go, 15, hgt + 2, 3)], { ...o, name: "Project" });
     },
     /** A picture edge to edge. */
     wide: (alt: string, rows = 7, o: Band = {}) => sec(rows, [pic(alt, 1, 1, 18, rows)], o, { mobileRows: 0 }),
