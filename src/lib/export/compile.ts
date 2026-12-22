@@ -1360,6 +1360,8 @@ ${margins}
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Here and on body: with only one of them, a block coming in from the side widens the page on phones. */
+  overflow-x: clip;
 }
 
 body {

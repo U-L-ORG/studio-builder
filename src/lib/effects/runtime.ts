@@ -383,7 +383,13 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
       const r = el.getBoundingClientRect();
       for (const s of scrubs.get(el) ?? []) todo.push({ s, p: s.at(r, v) });
     }
+    const uncover = unders.map((el) => {
+      // Only once the section before it is about to lift: a section that opens up or shrinks would show it at its sides.
+      const before = el.previousElementSibling?.getBoundingClientRect();
+      return !!before && before.bottom - v.top <= v.height + 40 && el.offsetHeight * zoomOf(el) <= v.height + 1;
+    });
     for (const { s, p } of todo) s.set(p);
+    unders.forEach((el, i) => el.setAttribute("data-fx-under", uncover[i] ? "fits" : ""));
     if (bar) bar(v);
   };
   const queue = () => {
@@ -400,7 +406,6 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
       el.style.setProperty("--fx-top", `${Math.min(0, Math.round((v.height - h) / z))}px`);
       el.style.setProperty("--fx-h", `${Math.round(h / z)}px`);
     }
-    for (const el of unders) el.setAttribute("data-fx-under", el.getBoundingClientRect().height <= v.height + 1 ? "fits" : "");
     queue();
   };
 
@@ -449,7 +454,7 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
     if (el.hasAttribute("data-fx-under")) {
       unders.push(el);
       sizes.observe(el);
-      // Reached with the keyboard while still covered: go to it.
+      // Reached with the keyboard while still partly covered: go to it.
       on(el, "focusin", () => (scroller ?? document.documentElement).scrollTo({ top: 1e7 }));
       stop.push(() => el.setAttribute("data-fx-under", ""));
     }

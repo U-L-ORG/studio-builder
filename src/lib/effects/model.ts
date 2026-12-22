@@ -169,7 +169,7 @@ export function sectionFx(root: Block, b: Block): SectionFx {
   return {
     hold: i < 0 ? null : holdOf(b, i === end),
     under: i >= 0 && isUnder(b, i),
-    covers: i >= 0 && (list.slice(0, i).some(slides) || (i < end && isUnder(list[end], end))),
+    covers: i >= 0 && !isUnder(b, i) && (list.slice(0, i).some(slides) || (i < end && isUnder(list[end], end))),
   };
 }
 

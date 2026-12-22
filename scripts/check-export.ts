@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { compileSite } from "../src/lib/export/compile";
 import { BLOCKS, PRESETS, makeBlock } from "../src/lib/blocks";
 import { generateItemPage } from "../src/lib/data/blocks";
+import { EFFECTS } from "../src/lib/effects/model";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
 import { DEFAULT_PROJECT, type Project } from "../src/lib/project";
 import type { Block, Page } from "../src/lib/schema";
@@ -125,6 +126,31 @@ const home: Page = {
 };
 const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case", root: { ...root([mk("video", { src: "/clip.mp4" }), mk("section", { rows: 2 }, { name: "Details" })]), props: { transition: "up", transitionMs: 600, seoTitle: "A case study", seoDescription: "How we did it.", shareImage: "https://example.com/case.png", noindex: true } } };
 
+// Every effect, on a block it goes on, and the blocks that move.
+const effect = (id: string) => ({ fx: { [EFFECTS.find((e) => e.id === id)!.slot]: { id } } });
+const slot = (s: string) => EFFECTS.filter((e) => e.slot === s);
+const photo = { src: "asset:photo", alt: "Photo" };
+const effects: Page = {
+  ...home,
+  id: "effects",
+  name: "Effects",
+  route: "/effects",
+  root: {
+    ...root([
+      ...slot("scroll").filter((e) => e.id !== "reveal").map((e) => mk("section", { rows: 6, ...effect(e.id) }, { children: [mk("image", photo), mk("heading", { text: e.name })] })),
+      ...slot("bg").map((e) => mk("section", { rows: 6, ...effect(e.id), style: { bgImage: "asset:photo", bgDim: 30 } }, { children: [mk("heading", { text: e.name })] })),
+      mk("section", { rows: 12 }, { children: [...slot("picture"), ...slot("pointer"), ...slot("loop")].map((e) => mk("image", { ...photo, fit: false, ...effect(e.id) })) }),
+      ...["letters", "focus", "fill", "gradient"].map((textFx) => mk("heading", { text: "A **big** headline", textFx })),
+      mk("marquee", { items: [{ src: "asset:photo", text: "Logo" }, { src: "", text: "Words" }] }),
+      mk("section", { rows: 8 }, { children: [mk("story", { items: [{ title: "One", text: "**First**", ...photo }, { title: "Two", text: "Second", src: "", alt: "" }] }, { place: { desktop: { col: 1, row: 1, w: 18, h: 8 } } })] }),
+      mk("story", { kind: "side" }),
+      mk("compare", { before: "asset:photo", after: "asset:photo" }),
+      mk("section", { rows: 4, ...effect("reveal") }, { children: [mk("text")] }),
+    ]),
+    props: { fx: { ...effect("progress").fx, ...effect("ringcursor").fx, ...effect("intro").fx } },
+  },
+};
+
 // A password-protected page: adds the middleware, the password page and its route handler.
 const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password" } } };
 
@@ -152,7 +178,7 @@ const lists: Page = {
 };
 const lead: Page = { ...home, id: "lead", name: "Lead", route: "/leads/:id", root: { ...root([mk("button", { label: "Done" }, saves("update", [{ column: "note", how: "value", value: "done" }, { column: "email", how: "field", value: "email" }]))]), props: { rowTable: "leads" } } };
 
-const { files, warnings } = compileSite({ pages: [home, nested, members, post, lists, lead], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });
+const { files, warnings } = compileSite({ pages: [home, nested, effects, members, post, lists, lead], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });
 
 const out = join(process.cwd(), ".export-check");
 rmSync(out, { recursive: true, force: true });

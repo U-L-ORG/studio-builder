@@ -102,8 +102,8 @@ describe("compileSite: warnings", () => {
   });
 
   it("warns about unsupported blocks and leaves them out", () => {
-    const out = compile([page("/", [blk("c", "marquee")])]);
-    expect(out.warnings.join()).toContain("marquee");
+    const out = compile([page("/", [blk("c", "hologram")])]);
+    expect(out.warnings.join()).toContain("hologram");
     expect(out.files["app/page.tsx"]).not.toContain("b-c");
   });
 
@@ -113,8 +113,8 @@ describe("compileSite: warnings", () => {
   });
 
   it("deduplicates warnings", () => {
-    const out = compile([page("/", [blk("a", "marquee"), blk("b", "marquee")])]);
-    expect(out.warnings.filter((w) => w.includes("marquee"))).toHaveLength(1);
+    const out = compile([page("/", [blk("a", "hologram"), blk("b", "hologram")])]);
+    expect(out.warnings.filter((w) => w.includes("hologram"))).toHaveLength(1);
   });
 });
 
