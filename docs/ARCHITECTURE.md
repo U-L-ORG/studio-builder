@@ -25,6 +25,11 @@ Uploads are stored as they are. `src/lib/export/pictures.ts` makes the exported 
 
 A new block that shows a picture: use `picture()` with `imgAttrs()` in `compile.ts` for all widths, or `media()` for one good-sized copy. `original()` is the untouched upload. GIFs, SVGs and links to other sites are never converted.
 
+## Site components
+Blocks with behaviour of their own (`PhotoGallery`, `OpeningHours`, `MapEmbed`, `ContactButton`, `SocialLinks`) are one React component each in `src/site/`. The editor draws them, and the export copies the same files into the site's `components/`, so the two can't drift apart. After changing one, run `npm run sync:site`; a test fails when the copy is out of date. Their CSS (`src/lib/gallery.ts`, `src/lib/business.ts`) is shared too, and blocks only set variables on it.
+
+The map is Google's frame, without a key: built from the address, or taken from Google's own Share › Embed code. With the cookie banner on, it waits until the visitor allows content from other sites, or presses the button in its place.
+
 ## Live editing
 `src/lib/cloud/live.ts` mirrors the tree in a Yjs document: a map of block id → block JSON with child ids (`src/lib/cloud/nodes.ts`). People editing different blocks merge cleanly; the same block edited at once keeps one version. Updates travel as Yjs binary over a private Supabase Realtime channel `project:<id>` (members only, by policy on `realtime.messages`), batched and retried. A newcomer asks peers for their copy before falling back to the saved one. Collaborators' changes are replayed onto local undo history, so undo never reverts someone else's edit. The same channel carries who is here (presence, sent once per connection) and cursors and selections (broadcasts, only when someone else is there): Supabase closes a channel that updates presence often. A channel the server closes is reopened with backoff. The database stays the saved copy.
 

@@ -57,6 +57,8 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Links to a section: link fields offer every page's sections (`/about#team`); leaves room for a sticky bar (`src/lib/anchors.ts`)
    ✅ Show on desktop, tablet or mobile per block (`visibility.hiddenOn`, Layout tab)
    ✅ Cookie consent (Settings › Cookie consent): banner with Reject all / Accept all / Choose, words in the site language (English, Serbian Latin and Cyrillic), and "scripts that need consent" that load only after the visitor allows their kind. A link to #cookie-settings reopens it. Preview shows the banner but never runs the scripts (`src/lib/consent.ts`)
+   ✅ Photo gallery (Media, and the Gallery section): add or drop many photos at once, drag to reorder, grid or masonry, full screen with swipe, arrows and keyboard (`src/site/PhotoGallery.tsx`, `src/lib/gallery.ts`)
+   ✅ Business blocks: opening hours with "Open now" in the business's time zone (split shifts, past midnight, holidays), Google map that respects cookie consent, WhatsApp, Viber, call or email button that can float in a corner, social links (`src/site/`, `src/lib/business.ts`)
 
 ## Phase 6: team workspace
 1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects
