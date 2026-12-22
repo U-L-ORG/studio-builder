@@ -24,7 +24,7 @@ export const TEMPLATE_TYPES: TemplateType[] = [
   { id: "property", label: "Architecture and property", count: 21, load: async () => (await import("./property-sites")).TEMPLATES },
   { id: "agencies", label: "Agencies and studios", count: 21, load: async () => (await import("./agency-sites")).TEMPLATES },
   { id: "technology", label: "Technology", count: 21, load: async () => (await import("./technology-sites")).TEMPLATES },
-  { id: "events", label: "Events", count: 1, load: async () => [(await import("./conference")).conference] },
+  { id: "events", label: "Events", count: 22, load: async () => (await import("./event-sites")).TEMPLATES },
 ];
 
 export const allTemplates = async (): Promise<SiteTemplate[]> => (await Promise.all(TEMPLATE_TYPES.map((t) => t.load()))).flat();
