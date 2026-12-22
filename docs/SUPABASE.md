@@ -33,7 +33,8 @@ People sign in with an email and a password. Nobody can sign up on their own: ac
 
 - **Turn sign-ups off:** in **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**. Leave the **Email** provider on, because passwords use it. The builder has no sign-up form, but without this anyone could still make an account through Supabase directly.
 - **Add someone:** in **Authentication → Users**, choose **Add user → Create new user**, enter their email and a first password, and tick **Auto Confirm User** (workspace invites only reach confirmed emails). They then change the password from the account menu on the projects page.
-- **An account without a password, or a forgotten one:** open the person in **Authentication → Users** and choose **Send password recovery**. The link opens the builder and asks for a new password. Their projects stay as they are. Never delete the account to fix a password.
+- **Your first password on an existing account:** run the builder on your own PC and choose **No password yet? Continue with Google** on the sign-in page, using the Google account with the same email. It opens the page that sets a password. The button never shows online. Once everyone has a password, turn Google off in Supabase.
+- **A forgotten password:** with a working email sender, open the person in **Authentication → Users** and choose **Send password recovery**. The link opens the builder and asks for a new password. Their projects stay as they are. Never delete the account to fix a password.
 
 For those links to work, set **Authentication → URL Configuration → Site URL** to where the builder runs, and add `/auth/confirm` on that address to **Redirect URLs**. Supabase's built-in email sender allows only about 2 emails an hour, and only to members of the Supabase organization.
 

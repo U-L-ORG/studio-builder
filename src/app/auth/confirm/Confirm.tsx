@@ -13,11 +13,14 @@ export function Confirm() {
 
   useEffect(() => {
     const hash = new URLSearchParams(location.hash.slice(1));
+    const code = new URLSearchParams(location.search).get("code");
     // Take the tokens out of the address bar right away, so they don't end up in history.
     history.replaceState(null, "", location.pathname);
 
     const failed = hash.get("error_description");
     if (failed) return setError(`${failed}.`);
+    // TEMPORARY: Google sign-in on localhost (see LoginForm).
+    if (code && process.env.NODE_ENV === "development") return location.replace(`/auth/callback?code=${encodeURIComponent(code)}&next=/auth/password`);
     const access_token = hash.get("access_token");
     const refresh_token = hash.get("refresh_token");
     if (!access_token || !refresh_token) return setError("This link is incomplete.");
