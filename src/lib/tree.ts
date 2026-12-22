@@ -100,6 +100,9 @@ export function spanAt(block: Block, bp: Breakpoint): number {
   return block.span.mobile ?? 12;
 }
 
+/** True when the block isn't shown on this device ("Show on" in the Layout tab). */
+export const hiddenAt = (block: Block, bp: Breakpoint): boolean => !!block.visibility?.hiddenOn?.includes(bp);
+
 /**
  * Display names for every block: its own name if set, else "<Type> <n>",
  * numbered per type in page order (Section 1, Section 2, Heading 1, …).

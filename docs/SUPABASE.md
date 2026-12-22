@@ -28,16 +28,16 @@ Run all the migrations, in order, either with the Supabase CLI (`supabase link`,
 
 The second one also creates the private `assets` storage bucket and the access rules.
 
-## 4. Sign-in emails
-In **Authentication → URL Configuration**:
-- **Site URL**: where the builder runs (e.g. `http://localhost:3000`, later your deployed URL).
-- **Redirect URLs**: add `http://localhost:3000/auth/confirm` and `http://localhost:3000/auth/callback`, and the same paths on your deployed URL.
+## 4. Sign-in
+People sign in with an email and a password, or with Google. Nobody can sign up on their own: accounts are made by hand.
 
-The emailed link works in whichever browser opens it (Gmail often opens links in a different browser).
+- **Turn sign-ups off:** in **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**. Leave the **Email** provider on, because passwords use it. The builder has no sign-up form, but without this anyone could still make an account, with Google too.
+- **Add someone:** in **Authentication → Users**, choose **Add user → Create new user**, enter their email and a first password, and tick **Auto Confirm User** (workspace invites only reach confirmed emails). They then change the password from the account menu on the projects page.
+- **Google:** set it up under **Authentication → Sign In / Providers → Google**, and add `/auth/confirm` on every address the builder runs at to **Authentication → URL Configuration → Redirect URLs** (e.g. `http://localhost:3000/auth/confirm`). With sign-ups off, Google only lets in people who already have an account with that email.
+- **An account without a password:** sign in with Google, then choose **Change password** in the account menu on the projects page.
+- **A forgotten password:** with a working email sender, open the person in **Authentication → Users** and choose **Send password recovery**. The link opens the builder and asks for a new password. Their projects stay as they are. Never delete the account to fix a password.
 
-Keep it internal: once everyone has an account, turn off **Authentication → Providers → Email → Allow new users to sign up**, and invite new staff from **Authentication → Users**. Supabase's built-in email sender allows only about 2 emails an hour for the whole project. For a team, set up SMTP under **Authentication → Emails** (e.g. Resend or your mail provider); that also lets you edit the email text.
-
-**Sign in with Google** (no email sender or domain needed): create an OAuth client of type "Web application" at https://console.cloud.google.com/auth/clients with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, then paste its ID and secret into **Authentication → Sign In / Providers → Google**. The button shows on the sign-in page once Google is on. While the Google app is in "Testing", add each person under **Audience → Test users**.
+For those links to work, set **Authentication → URL Configuration → Site URL** to where the builder runs, and add `/auth/confirm` on that address to **Redirect URLs**. Supabase's built-in email sender allows only about 2 emails an hour, and only to members of the Supabase organization.
 
 ## 5. Run it
 Restart `npm run dev`. You'll land on the sign-in page; after signing in, create a project and use **Invite your team** on the projects page to give people every project in the workspace. **Share** inside a project adds someone to that project only (they need to have signed in once).

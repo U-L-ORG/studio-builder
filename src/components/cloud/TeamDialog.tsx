@@ -81,7 +81,7 @@ export function TeamDialog({ workspace: ws, meId, onChange, onClose }: { workspa
               void act(async () => {
                 const done = await inviteToWorkspace(ws.id, who, role);
                 setEmail("");
-                return done === "added" ? `${who} can now open every project here.` : `${who} joins when they first sign in with that email. No email is sent, so let them know.`;
+                return done === "added" ? `${who} can now open every project here.` : `${who} joins when they first sign in with that email. If they have no account yet, add one in Supabase under Authentication, Users.`;
               });
             }}
           >

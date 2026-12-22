@@ -4,6 +4,7 @@ import { templateById } from "@/lib/templates";
 import { DEFAULT_PROJECT, parseProject, type Project } from "@/lib/project";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
 import { emptyRoot } from "@/lib/blocks";
+import { withNewIds, type ProjectBundle } from "@/lib/project-file";
 import type { PageBackend, PageMeta } from "@/lib/pages";
 import type { AssetBackend, AssetMeta } from "@/lib/assets";
 import type { Version, VersionBackend } from "@/store/versions";
@@ -63,6 +64,51 @@ export async function createProject(name: string, workspaceId?: string, folderId
   const pages = pageBackend(id);
   for (const p of rest) await pages.create({ name: p.name, route: p.route, access: "public", roles: [], root: p.build() });
   return id;
+}
+
+/**
+ * Make a new project from an exported zip (lib/project-file.ts). Pages and uploads get new ids, as the original
+ * project may still be here. Its name says it isn't finished until everything is in; a failed or
+ * cancelled import is removed.
+ */
+export async function importProject(
+  bundle: ProjectBundle,
+  { name, workspaceId, folderId, signal, onProgress }: { name: string; workspaceId?: string; folderId?: string | null; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+): Promise<string> {
+  const id = await createProject(`${name} (importing)`, workspaceId, folderId);
+  try {
+    const { data: home, error } = await supabase().from("pages").select("id").eq("project_id", id).eq("route", "/").single();
+    fail(error);
+    const main = bundle.pages.find((p) => p.route === "/")!;
+    const pageIds = new Map(bundle.pages.map((p) => [p.id, p === main ? (home!.id as string) : crypto.randomUUID()]));
+    const assetIds = new Map(bundle.assets.map((a) => [a.id, `a_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`]));
+
+    // One at a time and oldest first, so the Assets panel keeps its order.
+    const files = assetBackend(id);
+    const assets = [...bundle.assets].sort((a, b) => a.createdAt - b.createdAt);
+    for (const [i, { read, ...meta }] of assets.entries()) {
+      signal?.throwIfAborted();
+      onProgress?.(i, assets.length);
+      const file = new File([(await read()) as BlobPart], meta.name, { type: meta.type });
+      await files.upload(assetIds.get(meta.id)!, file, meta).catch((e) => {
+        throw new Error(`“${meta.name}” couldn't be uploaded: ${(e as Error).message}`);
+      });
+    }
+    signal?.throwIfAborted();
+    onProgress?.(assets.length, assets.length);
+
+    const pages = bundle.pages.map((p) => ({ ...p, id: pageIds.get(p.id)!, root: withNewIds(p.root, pageIds, assetIds) }));
+    await savePage(pages.find((p) => p.route === "/")!);
+    const rest = pages.filter((p) => p.route !== "/");
+    if (rest.length) fail((await supabase().from("pages").insert(rest.map((p) => ({ id: p.id, project_id: id, route: p.route, tree: p })))).error);
+    const project = withNewIds(bundle.project, pageIds, assetIds);
+    await saveProject(id, { ...project, settings: { ...project.settings, name } });
+    signal?.throwIfAborted();
+    return id;
+  } catch (e) {
+    await deleteProject(id).catch(() => {});
+    throw e;
+  }
 }
 
 export async function deleteProject(id: string) {

@@ -18,11 +18,12 @@
 Without Supabase, one project saves in this browser. With Supabase set up (docs/SUPABASE.md), projects live in the database.
 
 ## Phase 2: workflow
-1. ✅ Accounts: email sign-in link, projects list; project settings and editor light/dark theme
+1. ✅ Accounts: email and password sign-in, projects list; project settings and editor light/dark theme
 2. ✅ "Save as preset" (Add → Saved; kept in the project in this browser)
 3. ✅ Reusable blocks: linked copies, "Update all copies" on every page, variants, detach
 4. ✅ Version history: autosave every 5 minutes, named versions, restore (undoable; current page kept first)
 5. ✅ Code export to Next.js: Export downloads a zip (App Router, one CSS class per block with tablet/mobile media queries, uploaded files in public/assets, CMS items in content/*.json). Styles come from src/lib/styles.ts, shared with the editor renderer
+   ✅ Import project (projects page): opens an exported zip as a new project, with everything still editable (`src/lib/project-file.ts`)
 
 ## Phase 3: live collaboration
 1. ✅ Share dialog: add by email, roles (owner, can edit, can comment, can view), link access, leave project
@@ -53,6 +54,8 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Site check (check icon, top right): placeholder text, buttons that go nowhere, broken links, missing alt text and H1, hard-to-read theme colours, SEO gaps, pages the export can't keep private, and the export's own warnings; each with "Show me" (`src/lib/checker.ts`)
    ✅ Hover and press effects (Style tab › On hover): background, text, border, shadow, lift, grow, shrink when pressed. Plain CSS in the export, keyboard focus included, no movement with reduced motion (`src/lib/hover.ts`)
    ✅ Sticky navigation: a section set to "Stick top" can add a shadow once the page scrolls and hide while scrolling down (back on scroll up). Works in Preview, on mobile and in the export (`src/lib/sticky.ts`)
+   ✅ Links to a section: link fields offer every page's sections (`/about#team`); leaves room for a sticky bar (`src/lib/anchors.ts`)
+   ✅ Show on desktop, tablet or mobile per block (`visibility.hiddenOn`, Layout tab)
    ✅ Cookie consent (Settings › Cookie consent): banner with Reject all / Accept all / Choose, words in the site language (English, Serbian Latin and Cyrillic), and "scripts that need consent" that load only after the visitor allows their kind. A link to #cookie-settings reopens it. Preview shows the banner but never runs the scripts (`src/lib/consent.ts`)
 
 ## Phase 6: team workspace

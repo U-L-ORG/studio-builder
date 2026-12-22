@@ -1,5 +1,7 @@
-import type { Block, Page } from "./schema";
+import type { Block, Breakpoint, Page } from "./schema";
 import type { Project } from "./project";
+import { linkedSection, linksIn, sectionAnchors, type Anchor } from "./anchors";
+import { hiddenAt } from "./tree";
 import { BLOCKS } from "./blocks";
 import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
@@ -39,6 +41,22 @@ function* walk(b: Block): Generator<Block> {
     yield k;
     yield* walk(k);
   }
+}
+
+const DEVICES: Breakpoint[] = ["desktop", "tablet", "mobile"];
+
+/** The devices each block is seen on: not hidden there itself, nor inside something that is. */
+function seenOn(root: Block): Map<string, Breakpoint[]> {
+  const out = new Map<string, Breakpoint[]>();
+  const go = (b: Block, on: Breakpoint[]) => {
+    for (const k of b.children) {
+      const here = on.filter((d) => !hiddenAt(k, d));
+      out.set(k.id, here);
+      go(k, here);
+    }
+  };
+  go(root, DEVICES);
+  return out;
 }
 
 /** A short name for a block in a message: its own name, else its type and a bit of its text. */
@@ -100,6 +118,10 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
     if (same.length > 1) add({ level: "review", area: "Search", message: `${same.length} pages share the title “${pageSeo(same[0], pageName(same[0]), settings).title}”: ${same.map((p) => pageName(p)).join(", ")}.`, fix: "Give each page its own title (click an empty spot on its canvas).", pageId: same[1].id });
   }
 
+  const seen = new Map(pages.map((p) => [p, seenOn(p.root)]));
+  const named = new Map<Page, Map<string, Anchor>>();
+  const anchors = (p: Page) => named.get(p) ?? named.set(p, sectionAnchors(p.root)).get(p)!;
+
   for (const p of pages) {
     const name = pageName(p);
     const at = { pageId: p.id };
@@ -117,7 +139,9 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
     const levels = blocks.filter((b) => b.type === "heading").map((b) => ({ b, n: Number(str(b.props.level).slice(1)) || 2 }));
     const h1s = levels.filter((h) => h.n === 1);
     if (blocks.length && !h1s.length) add({ level: "review", area: "Accessibility", message: `“${name}” has no main heading (H1).`, fix: "Set the page's top heading to H1; search engines and screen readers use it.", ...at, blockId: levels[0]?.b.id });
-    if (h1s.length > 1) add({ level: "tip", area: "Accessibility", message: `“${name}” has ${h1s.length} H1 headings.`, fix: "Keep one H1 and make the others H2.", ...at, blockId: h1s[1].b.id });
+    // A phone and a desktop version of the same heading are one heading to each visitor.
+    const together = DEVICES.some((d) => h1s.filter((h) => seen.get(p)!.get(h.b.id)!.includes(d)).length > 1);
+    if (together) add({ level: "tip", area: "Accessibility", message: `“${name}” has ${h1s.length} H1 headings.`, fix: "Keep one H1 and make the others H2.", ...at, blockId: h1s[1].b.id });
     for (let i = 1; i < levels.length; i++) {
       if (levels[i].n > levels[i - 1].n + 1) {
         add({ level: "tip", area: "Accessibility", message: `${label(levels[i].b)} on “${name}” jumps from H${levels[i - 1].n} to H${levels[i].n}.`, fix: `Use H${levels[i - 1].n + 1}, so the outline has no gaps.`, ...at, blockId: levels[i].b.id });
@@ -127,6 +151,16 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
 
     for (const b of blocks) {
       const here = { ...at, blockId: b.id };
+      const on = seen.get(p)!.get(b.id)!;
+      if (b.visibility?.hiddenOn?.length && DEVICES.every((d) => hiddenAt(b, d))) add({ level: "tip", area: "Content", message: `${label(b)} on “${name}” is hidden on every device.`, fix: "Show it on a device (Layout tab) or delete it.", ...here });
+      for (const href of new Set(linksIn(b))) {
+        const to = linkedSection(href, p, pages, anchors);
+        if (to === "missing") add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” links to ${href}, but there is no section with that name.`, fix: "Pick the section again in the link's settings.", ...here });
+        else if (to) {
+          const lost = on.filter((d) => !seen.get(to.page)!.get(to.id)!.includes(d));
+          if (lost.length) add({ level: "review", area: "Links", message: `${label(b)} on “${name}” links to ${href}, which is hidden on ${lost.join(" and ")}, so the link does nothing there.`, fix: "Hide the link on the same devices, or link to a section that shows there.", ...here });
+        }
+      }
       const def = BLOCKS[b.type];
       const starter = (key: string) => def && str(b.props[key]) && str(b.props[key]) === str(def.defaultProps[key]);
       switch (b.type) {

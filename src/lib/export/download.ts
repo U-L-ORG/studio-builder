@@ -3,7 +3,8 @@
 import type { Page } from "../schema";
 import type { Project } from "../project";
 import { slugify } from "../project";
-import { getAsset } from "../assets";
+import { allAssets, getAsset } from "../assets";
+import { PROJECT_FOLDER, assetIds, projectFile } from "../project-file";
 import { compileSite } from "./compile";
 import { zip } from "./zip";
 
@@ -18,6 +19,8 @@ const EXT: Record<string, string> = {
   "video/webm": "webm",
   "video/quicktime": "mov",
 };
+
+const extOf = (a: { type: string; name: string }) => EXT[a.type] ?? (a.name.includes(".") ? a.name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "") : "bin");
 
 /** Every uploaded file the site uses that is in this browser, with the public path the export gives it. */
 async function findAssets(pages: Page[], project: Project): Promise<Map<string, { path: string; id: string; blob: Blob }>> {
@@ -36,8 +39,7 @@ async function findAssets(pages: Page[], project: Project): Promise<Map<string, 
   for (const ref of refs) {
     const a = await getAsset(ref.slice(6));
     if (!a) continue;
-    const ext = EXT[a.type] ?? (a.name.includes(".") ? a.name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "") : "bin");
-    found.set(ref, { path: `/assets/${a.id}.${ext}`, id: a.id, blob: a.blob });
+    found.set(ref, { path: `/assets/${a.id}.${extOf(a)}`, id: a.id, blob: a.blob });
   }
   return found;
 }
@@ -48,18 +50,50 @@ export async function exportWarnings(pages: Page[], project: Project): Promise<s
   return compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null }).warnings;
 }
 
-/** Build the Next.js project for the site and download it as a .zip. Returns any warnings. */
-export async function exportSite(pages: Page[], project: Project): Promise<{ fileName: string; warnings: string[] }> {
-  // Look up every uploaded file the page might use, so the compiler can give each a public path.
+export type BuiltSite = { files: { path: string; data: string }[]; assets: { path: string; id: string; blob: Blob }[]; warnings: string[] };
+/** The site's files, for publishing and Export. Everything here goes online. */
+export async function buildSite(pages: Page[], project: Project): Promise<BuiltSite> {
   const found = await findAssets(pages, project);
-
   const out = compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null });
-  const files: { path: string; data: Uint8Array | string }[] = Object.entries(out.files).map(([path, data]) => ({ path, data }));
-  for (const ref of out.usedAssets) {
-    const f = found.get(ref)!;
-    files.push({ path: `public${f.path}`, data: new Uint8Array(await f.blob.arrayBuffer()) });
-  }
+  return {
+    files: Object.entries(out.files).map(([path, data]) => ({ path, data })),
+    assets: [...out.usedAssets].map((ref) => { const f = found.get(ref)!; return { path: `public${f.path}`, id: f.id, blob: f.blob }; }),
+    warnings: out.warnings,
+  };
+}
 
+type ZipFile = { path: string; data: Uint8Array | string };
+const LEFT_OUT = `# The editable copy of the project (for Import project) stays off the published site.\n${PROJECT_FOLDER}\nnode_modules\n.next\nout\n.env*.local\n`;
+const NOTE = `- \`${PROJECT_FOLDER}/\`: the editable copy for Studio Builder (Projects › Import project), drafts included. It isn't part of the site: delete it before giving the code to someone else\n`;
+
+/** What Export downloads: the site, plus an editable copy of the project that Import project reads. */
+export async function exportFiles(pages: Page[], project: Project): Promise<{ files: ZipFile[]; warnings: string[] }> {
+  const site = await buildSite(pages, project);
+  const files: ZipFile[] = site.files.map((f) => (f.path === "README.md" ? { ...f, data: f.data + NOTE } : f));
+  const inSite = new Map(site.assets.map((a) => [a.id, a.path]));
+
+  // Every upload in the Assets panel, and any a page or saved block still mentions.
+  const ids = new Set([...(await allAssets()).map((a) => a.id), ...assetIds(pages, project)]);
+  const saved: Parameters<typeof projectFile>[2] = [];
+  let lost = 0;
+  for (const id of ids) {
+    const a = await getAsset(id);
+    if (!a) {
+      lost++;
+      continue;
+    }
+    const file = inSite.get(id) ?? `${PROJECT_FOLDER}/files/${id}.${extOf(a)}`;
+    files.push({ path: file, data: new Uint8Array(await a.blob.arrayBuffer()) });
+    saved.push({ ...a, file });
+  }
+  files.push({ path: `${PROJECT_FOLDER}/project.json`, data: projectFile(pages, project, saved) }, { path: ".vercelignore", data: LEFT_OUT });
+  const warnings = lost ? [...site.warnings, `${lost === 1 ? "An uploaded file" : `${lost} uploaded files`} couldn't be read, so importing this zip will bring the project back without ${lost === 1 ? "it" : "them"}. Check your connection and export again.`] : site.warnings;
+  return { files, warnings };
+}
+
+/** Build the site and its editable copy, and download them as a .zip. Returns any warnings. */
+export async function exportSite(pages: Page[], project: Project): Promise<{ fileName: string; warnings: string[] }> {
+  const { files, warnings } = await exportFiles(pages, project);
   const fileName = `${slugify(project.settings.name) || "site"}-nextjs.zip`;
   const url = URL.createObjectURL(zip(files));
   const a = document.createElement("a");
@@ -69,16 +103,5 @@ export async function exportSite(pages: Page[], project: Project): Promise<{ fil
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return { fileName, warnings: out.warnings };
-}
-
-export type BuiltSite = { files: { path: string; data: string }[]; assets: { path: string; id: string; blob: Blob }[]; warnings: string[] };
-export async function buildSite(pages: Page[], project: Project): Promise<BuiltSite> {
-  const found = await findAssets(pages, project);
-  const out = compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null });
-  return {
-    files: Object.entries(out.files).map(([path, data]) => ({ path, data })),
-    assets: [...out.usedAssets].map((ref) => { const f = found.get(ref)!; return { path: `public${f.path}`, id: f.id, blob: f.blob }; }),
-    warnings: out.warnings,
-  };
+  return { fileName, warnings };
 }

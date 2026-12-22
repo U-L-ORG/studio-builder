@@ -5,6 +5,7 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block } from "@/lib/schema";
 import { blockDef, isContainer, labelsFor } from "@/lib/blocks";
 import { isCellParent, stackOrder } from "@/lib/cells";
+import { hiddenAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { Icon } from "./icons";
 
@@ -42,6 +43,8 @@ function LayerRow({ block: b, depth }: { block: Block; depth: number }) {
   // A section's blocks are listed as layers: the one drawn on top first.
   const kids = isCellParent(b) ? stackOrder(b).reverse() : b.children;
   const container = isContainer(b);
+  const bp = useEditor((s) => s.breakpoint);
+  const off = (["desktop", "tablet", "mobile"] as const).filter((d) => hiddenAt(b, d));
 
   const drag = useDraggable({ id: `lyr:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked || renaming });
   const drop = useDroppable({ id: `ldrop:${b.id}`, data: { blockId: b.id, zone: "layers" } });
@@ -61,7 +64,7 @@ function LayerRow({ block: b, depth }: { block: Block; depth: number }) {
         className="sb-layer"
         data-layer-row={b.id}
         data-selected={selected || undefined}
-        data-hidden={b.hidden || undefined}
+        data-hidden={b.hidden || off.includes(bp) || undefined}
         data-dragging={drag.isDragging || undefined}
         style={{ paddingLeft: 4 + depth * 16 }}
       >
@@ -109,6 +112,14 @@ function LayerRow({ block: b, depth }: { block: Block; depth: number }) {
           >
             {label}
           </button>
+        )}
+        {off.length > 0 && (
+          <span className="sb-layer-off" title={`Hidden on ${off.join(" and ")}`}>
+            {off.map((d) => (
+              <Icon key={d} name={d} size={12} />
+            ))}
+            off
+          </span>
         )}
         <button
           className="sb-icon-btn sb-icon-btn--sm sb-layer-toggle"

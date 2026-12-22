@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
-import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, stackZ, type Frame } from "@/lib/cells";
+import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, shownCells, stackZ, type Frame } from "@/lib/cells";
 import { blockDef, isContainer, labelsFor, usesCells } from "@/lib/blocks";
 import { isAssetRef, uploadAsset, useMediaSrc } from "@/lib/assets";
 import {
@@ -40,7 +40,7 @@ import {
   videoShellStyle,
   videoStyle,
 } from "@/lib/styles";
-import { findParent, spanAt } from "@/lib/tree";
+import { findParent, hiddenAt, spanAt } from "@/lib/tree";
 import { useUi } from "@/store/ui";
 import { useEditor } from "@/store/editor";
 import { useSite } from "@/store/project";
@@ -456,7 +456,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
     while (p && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement;
     return watchSticky(el, p ?? window);
   }, [stickyKey]);
-  if (b.hidden) return null;
+  if (b.hidden || hiddenAt(b, bp)) return null;
   // "Show only when" a variable has a value.
   const when = conditionOf(b);
   if (when && !passes(when, values)) return null;
@@ -470,7 +470,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
   if (b.type === "section") {
     const cells = layoutCells(b, bp);
     return (
-      <section ref={stickyRef} data-block-id={b.id} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...sectionBox(b, bp, theme, bgImage), ...pinStyle(b) }}>
+      <section ref={stickyRef} data-block-id={b.id} data-pin={b.props.pin === "top" ? "top" : undefined} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...sectionBox(b, bp, theme, bgImage), ...pinStyle(b) }}>
         <div data-group style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
           {b.children.map((c) => (
             <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
@@ -520,7 +520,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
   const drag = useDraggable({ id: `blk:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked });
   const drop = useDroppable({ id: `drop:${b.id}`, data: { blockId: b.id, zone: "canvas" } });
 
-  if (b.hidden) return null;
+  if (b.hidden || hiddenAt(b, bp)) return null;
   const container = isContainer(b);
   const cells = usesCells(parent);
   const onSquares = isCellParent(parent);
@@ -710,7 +710,7 @@ function SectionGuides({ section, cells, rows, bp }: { section: Block; cells: Ma
   const shown = live ? new Map(cells).set(live.id, live.cell!) : cells;
   // An array, not shown.values(): an iterator is used up after one render, and React renders twice in dev.
   // Only the section's own columns: its grid reaches across the page, but the rest is cut off.
-  return <CellGuides rows={Math.max(rows, sectionRows(section, shown, bp))} cells={[...shown.values()]} frame={frameFor(section, bp)} />;
+  return <CellGuides rows={Math.max(rows, sectionRows(section, shown, bp))} cells={[...shownCells(section, shown, bp).values()]} frame={frameFor(section, bp)} />;
 }
 
 /** Drag the right edge to change the span at the current breakpoint, snapping to columns. */

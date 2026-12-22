@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { emptyRoot } from "@/lib/blocks";
 import { refreshCopies } from "@/lib/components";
+import { sectionAnchors, type Anchor } from "@/lib/anchors";
 import { cleanRoute, copyRoot, freeRoute, pageName, routeProblem, sortPages, type PageBackend, type PageMeta } from "@/lib/pages";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
 import { newId } from "@/lib/tree";
@@ -65,16 +66,24 @@ const localHooks: Hooks = { opened: (p) => setVersionBackend(null, p.id), change
 let backend = local;
 let hooks = localHooks;
 
+/** When the other pages' sections were last read, so opening several link fields reads them once. */
+let sectionsReadAt = 0;
+const SECTIONS_FRESH_MS = 15_000;
+
 export function setPageBackend(b: PageBackend | null, h?: Hooks) {
   backend = b ?? local;
   hooks = h ?? localHooks;
-  usePages.setState({ list: [], error: null, busy: false });
+  sectionsReadAt = 0;
+  usePages.setState({ list: [], sections: {}, error: null, busy: false });
 }
 
 type PagesState = {
   list: PageMeta[];
   error: string | null;
   busy: boolean;
+  /** Sections of the pages that aren't open, by page id, for link fields. The open page's come from the editor. */
+  sections: Record<string, Anchor[]>;
+  loadSections: () => Promise<void>;
   /** Read the list again (first load, or a collaborator changed it). */
   refresh: () => Promise<void>;
   open: (id: string) => Promise<boolean>;
@@ -115,6 +124,7 @@ export const usePages = create<PagesState>((set, get) => {
   const show = async (id: string) => {
     await settle();
     const { page, warning } = await backend.load(id);
+    sectionsReadAt = 0;
     // Anything typed while it loaded.
     await settle();
     const ed = useEditor.getState();
@@ -133,7 +143,29 @@ export const usePages = create<PagesState>((set, get) => {
     list: [],
     error: null,
     busy: false,
+    sections: {},
     clearError: () => set({ error: null }),
+
+    loadSections: async () => {
+      if (Date.now() - sectionsReadAt < SECTIONS_FRESH_MS) return;
+      const at = (sectionsReadAt = Date.now());
+      const from = backend;
+      const { components } = useProject.getState().project;
+      const others = get().list.filter((p) => p.id !== currentId());
+      const read = await Promise.all(
+        others.map(async (p) => {
+          try {
+            const { page } = await from.load(p.id);
+            return [[p.id, [...sectionAnchors(refreshCopies(page.root, components)).values()]] as [string, Anchor[]]];
+          } catch {
+            // The link field then offers the page without its sections.
+            return [];
+          }
+        }),
+      );
+      // Another project or page was opened meanwhile: the next link field reads again.
+      if (at === sectionsReadAt && from === backend) set({ sections: Object.fromEntries(read.flat()) });
+    },
 
     refresh: async () => {
       try {

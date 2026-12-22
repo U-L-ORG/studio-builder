@@ -5,7 +5,7 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Sign in · Studio Builder" };
 
-/** Whether "Continue with Google" is turned on in Supabase, so the button appears as soon as it can work. */
+/** Whether "Continue with Google" is turned on in Supabase, so the button only shows when it can work. */
 async function googleEnabled(): Promise<boolean> {
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY }, cache: "no-store", signal: AbortSignal.timeout(3000) });
@@ -23,8 +23,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="sb-auth-card">
         <HomeLogo />
         <h1>Sign in to Studio Builder</h1>
-        <p className="sb-hint">{google ? "Use your Google account, or get a sign-in link by email." : "We'll email you a sign-in link. No password needed."}</p>
-        <LoginForm next={next ?? ""} linkError={error === "link"} google={google} />
+        <LoginForm next={next ?? ""} google={google} googleFailed={error === "google"} />
       </div>
     </main>
   );

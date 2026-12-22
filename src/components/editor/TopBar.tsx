@@ -135,7 +135,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
       const { pages, warnings: unread } = await usePages.getState().loadAll();
       const { fileName, warnings: left } = await exportSite(pages, useProject.getState().project);
       const warnings = [...unread, ...left];
-      setExportNote({ text: `Downloaded ${fileName}. Unzip it, then run npm install and npm run dev.`, warnings });
+      setExportNote({ text: `Downloaded ${fileName}. Keep it: Import project on the projects page brings this project back for editing. To run the site yourself, unzip it, then run npm install and npm run dev.`, warnings });
     } catch (e) {
       setExportNote({ text: `Export failed: ${(e as Error).message}`, warnings: [], error: true });
     } finally {
@@ -208,7 +208,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
           {waiting > 0 && <span className="sb-count">{waiting}</span>}
         </button>
         {publishing && (cloud ? <PublishDialog onClose={() => setPublishing(false)} /> : <PublishSignIn onClose={() => setPublishing(false)} />)}
-        <button className={cloud ? "sb-btn" : "sb-btn sb-btn--primary"} onClick={runExport} disabled={exporting} title="Download the site as a Next.js project">
+        <button className={cloud ? "sb-btn" : "sb-btn sb-btn--primary"} onClick={runExport} disabled={exporting} title="Download the site as a Next.js project, with a copy you can import back">
           {exporting ? "Exporting…" : "Export"}
         </button>
       </div>

@@ -3,50 +3,53 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/cloud/browser";
-import { safeNext } from "@/lib/cloud/safe-next";
+import { NEXT_KEY, safeNext } from "@/lib/cloud/safe-next";
 
-/** Where the emailed link lands. The session is in the part after #, so only this browser sees it. */
+/**
+ * Where Google sign-in comes back to, and where a password link lands (sent from the Supabase dashboard:
+ * Authentication, Users, Send password recovery). A password link's session is in the part after #, so only
+ * this browser sees it. Next stop for those: choosing the password.
+ */
 export function Confirm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const hash = new URLSearchParams(location.hash.slice(1));
     const query = new URLSearchParams(location.search);
-    const next = safeNext(query.get("next"));
     // Take the tokens out of the address bar right away, so they don't end up in history.
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(null, "", location.pathname);
 
-    const failed = hash.get("error_description") ?? query.get("error_description");
-    if (failed) return setError(`${failed}.`);
-
+    if ((query.get("error_code") ?? hash.get("error_code")) === "signup_disabled") return setError("There is no Studio Builder account for this email. Ask for one to be added in Supabase, or use another email.");
+    const failed = query.get("error_description") ?? hash.get("error_description");
+    if (failed) return setError(`${failed}. If you used a link, it may have expired or been used already.`);
+    const code = query.get("code");
+    if (code) {
+      const next = safeNext(sessionStorage.getItem(NEXT_KEY));
+      sessionStorage.removeItem(NEXT_KEY);
+      return location.replace(`/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`);
+    }
     const access_token = hash.get("access_token");
     const refresh_token = hash.get("refresh_token");
-    if (access_token && refresh_token) {
-      supabase()
-        .auth.setSession({ access_token, refresh_token })
-        .then(({ error }) => (error ? setError(error.message) : location.replace(next)));
-      return;
-    }
-    // Google, or a code link (older emails): the server route swaps it for a session.
-    const code = query.get("code");
-    if (code) return location.replace(`/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`);
-    setError("This sign-in link is incomplete.");
+    if (!access_token || !refresh_token) return setError("This link is incomplete.");
+    supabase()
+      .auth.setSession({ access_token, refresh_token })
+      .then(({ error }) => (error ? setError(error.message) : location.replace("/auth/password")));
   }, []);
 
   if (!error)
     return (
       <p className="sb-hint" role="status">
-        Signing you in…
+        Opening your account…
       </p>
     );
   return (
     <>
-      <h1>Sign-in didn't work</h1>
+      <h1>Sign-in didn&apos;t work</h1>
       <p className="sb-error" role="alert">
-        {error} If you used an emailed link, it may have expired or been used already.
+        {error}
       </p>
       <Link className="sb-btn sb-btn--primary" href="/login">
-        Try again
+        Go to sign-in
       </Link>
     </>
   );

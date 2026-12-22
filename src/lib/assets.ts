@@ -98,15 +98,14 @@ export async function uploadAsset(file: File): Promise<string> {
   return `asset:${id}`;
 }
 
-export async function listAssets(): Promise<AssetMeta[]> {
-  if (backend) return backend.list().catch(() => []);
-  try {
-    const rows = await tx<Row[]>("readonly", (s) => s.getAll());
-    return rows.map(({ blob: _b, ...m }) => m).sort((a, b) => b.createdAt - a.createdAt);
-  } catch {
-    return [];
-  }
+/** Every uploaded file, newest first. Throws when the list can't be read. */
+export async function allAssets(): Promise<AssetMeta[]> {
+  if (backend) return backend.list();
+  const rows = await tx<Row[]>("readonly", (s) => s.getAll());
+  return rows.map(({ blob: _b, ...m }) => m).sort((a, b) => b.createdAt - a.createdAt);
 }
+
+export const listAssets = (): Promise<AssetMeta[]> => allAssets().catch(() => []);
 
 export async function deleteAsset(id: string) {
   if (backend) {
@@ -165,9 +164,13 @@ export function useMediaSrc(src: unknown): { url: string | null; missing: boolea
       return;
     }
     const id = src.slice(6);
-    assetUrl(id).then((url) => live && setState({ url, missing: !url }));
+    const find = () => void assetUrl(id).then((url) => live && setState((was) => (was.url === url && was.missing === !url ? was : { url, missing: !url })));
+    find();
+    // Again when files change or a project's storage connects after this drew: it was "not found" until then.
+    const stop = onAssetsChange(find);
     return () => {
       live = false;
+      stop();
     };
   }, [src]);
   return state;

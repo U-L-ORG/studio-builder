@@ -1,7 +1,7 @@
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
 import { gridCols, isContainer, usesCells } from "@/lib/blocks";
 import { CELL_COLS, clampCell, colsOf, fitCols, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, stackOrder, type Apart, type Frame } from "@/lib/cells";
-import { findBlock, findParent, isAncestor, spanAt } from "@/lib/tree";
+import { findBlock, findParent, hiddenAt, isAncestor, spanAt } from "@/lib/tree";
 
 /** Where a drop lands, plus the line (or box) to draw, in viewport coordinates. */
 export type DropTarget = {
@@ -363,7 +363,7 @@ export function outsideTarget(root: Block, px: number, py: number, bp: Breakpoin
   const side = px < page.left ? "w" : px > page.right ? "e" : null;
   if (!side || Math.min(Math.abs(px - page.left), Math.abs(px - page.right)) > 320) return null;
   for (const c of root.children) {
-    if (c.hidden || !isCellParent(c) || c.id === info.movingId) continue;
+    if (c.hidden || hiddenAt(c, bp) || !isCellParent(c) || c.id === info.movingId) continue;
     const f = sectionFrame(c);
     if (side === "w" ? f.col !== 1 : f.col + f.w - 1 !== CELL_COLS) continue;
     const r = blockEl(c.id)?.getBoundingClientRect();
@@ -380,7 +380,7 @@ function fillerTarget(root: Block, px: number, py: number, bp: Breakpoint, info:
   if (!edges) return null;
   const at = clampCell({ col: edges.colAt(px - info.grab.x + 6), row: edges.rowAt(py - info.grab.y + 6), ...info.size }, { col: 1, w: colsOf(bp) });
   const indicator = { x: edges.left(at.col), y: edges.top(at.row), w: edges.right(at.col + at.w - 1) - edges.left(at.col), h: edges.bottom(at.row + at.h - 1) - edges.top(at.row), box: true, squares: squaresOf(edges, at) };
-  const last = [...root.children].reverse().find((c) => !c.hidden);
+  const last = [...root.children].reverse().find((c) => !c.hidden && !hiddenAt(c, bp));
   if (last && isCellParent(last)) {
     // Rows the section shows without the block being moved, so moving its bottom block down lines up.
     const cells = layoutCells(last, bp);
