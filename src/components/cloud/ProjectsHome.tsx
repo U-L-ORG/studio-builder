@@ -270,7 +270,6 @@ export function ProjectsHome() {
                 </>
               }
               items={[
-                { label: "Change password", icon: "lock", run: () => location.assign("/auth/password") },
                 { label: "Sign out", icon: "back", run: () => void leave() },
               ]}
             />
