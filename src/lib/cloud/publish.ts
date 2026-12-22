@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import type { Project } from "@/lib/project";
 import type { Page } from "@/lib/schema";
+import type { OutFile } from "@/lib/vercel/types";
 import { supabase } from "./browser";
 
 /**
@@ -104,16 +105,21 @@ export const isBuilding = (r: Release) => r.stage_status === "building" || r.liv
 
 const sha1 = async (b: Blob) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", await b.arrayBuffer()))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-/** Build the site here and send it to staging. Returns what the compiler warned about. */
-export async function publishToStaging(projectId: string, pages: Page[], project: Project, note: string): Promise<string[]> {
+/** Build the site here. Uploads are named by id and SHA-1: whoever publishes copies them from storage and checks them against it. */
+export async function siteFiles(pages: Page[], project: Project): Promise<{ files: OutFile[]; warnings: string[] }> {
   // Loaded on demand, like Export: the compiler isn't needed until someone publishes.
   const [{ buildSite }, { DATA_WARNING }] = await Promise.all([import("@/lib/export/download"), import("@/lib/export/compile")]);
   const site = await buildSite(pages, project);
-  const files: object[] = site.files.map((f) => ({ file: f.path, data: f.data }));
-  // Uploads are already in storage: the function copies them from there, checked against this fingerprint.
+  const files: OutFile[] = site.files.map((f) => ({ file: f.path, data: f.data }));
   for (const a of site.assets) files.push({ file: a.path, asset: a.id, sha: await sha1(a.blob), size: a.blob.size });
+  return { files, warnings: site.warnings.filter((w) => w !== DATA_WARNING) };
+}
+
+/** Build the site and send it to staging. Returns what the compiler warned about. */
+export async function publishToStaging(projectId: string, pages: Page[], project: Project, note: string): Promise<string[]> {
+  const { files, warnings } = await siteFiles(pages, project);
   await call(projectId, "stage", { files, note });
-  return site.warnings.filter((w) => w !== DATA_WARNING);
+  return warnings;
 }
 
 export const requestApproval = (projectId: string, release: string) => call(projectId, "request", { release });
