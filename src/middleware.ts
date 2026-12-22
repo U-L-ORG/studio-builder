@@ -2,15 +2,10 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, cloudEnabled } from "@/lib/cloud/config";
-import { DEV_ADMIN_COOKIE, hasDevAdmin } from "@/lib/cloud/dev-admin";
 
 /** Keeps the Supabase session fresh and sends signed-out visitors to /login. Does nothing without Supabase. */
 export async function middleware(req: NextRequest) {
   if (!cloudEnabled) return NextResponse.next();
-  // TEMPORARY, remove before the live version: local Admin Login opens /local without a Supabase session.
-  // The local editor's stock search goes with it.
-  const devPath = req.nextUrl.pathname === "/local" || req.nextUrl.pathname.startsWith("/api/stock");
-  if (devPath && (await hasDevAdmin(req.cookies.get(DEV_ADMIN_COOKIE)?.value, req.headers))) return NextResponse.next();
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {

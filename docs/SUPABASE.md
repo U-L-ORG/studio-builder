@@ -39,16 +39,6 @@ Keep it internal: once everyone has an account, turn off **Authentication → Pr
 
 **Sign in with Google** (no email sender or domain needed): create an OAuth client of type "Web application" at https://console.cloud.google.com/auth/clients with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, then paste its ID and secret into **Authentication → Sign In / Providers → Google**. The button shows on the sign-in page once Google is on. While the Google app is in "Testing", add each person under **Audience → Test users**.
 
-## Temporary: local Admin Login (remove before the live version)
-For `npm run dev` on localhost only, the sign-in page shows an **Admin Login** button (email + password). The server checks them against `.env.local` and opens the local editor at `/local`, which saves to this browser, not to Supabase (no shared projects, live editing or comments there):
-
-```
-DEV_ADMIN_EMAIL=<your email>
-DEV_ADMIN_PASSWORD=<a password you choose>
-```
-
-Changing either value signs the old login out. The button is not in production builds, and `/auth/dev-login` and `/local` answer 404 there. Never commit `.env.local`. To remove it: delete `src/app/auth/dev-login/`, `src/app/local/`, `src/lib/cloud/dev-admin.ts`, the Admin Login part of `src/app/login/LoginForm.tsx` and the line in `src/middleware.ts` (both marked TEMPORARY), this section, and the two lines from `.env.example` and `.env.local`.
-
 ## 5. Run it
 Restart `npm run dev`. You'll land on the sign-in page; after signing in, create a project and use **Invite your team** on the projects page to give people every project in the workspace. **Share** inside a project adds someone to that project only (they need to have signed in once).
 
