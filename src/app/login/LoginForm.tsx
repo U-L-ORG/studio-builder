@@ -5,7 +5,7 @@ import { supabase } from "@/lib/cloud/browser";
 import { loginMessage } from "@/lib/cloud/login-error";
 import { NEXT_KEY, safeNext } from "@/lib/cloud/safe-next";
 
-/** Google is the only way in. Accounts are made by hand in Supabase, so there is no way to sign up here. */
+/** Google is the main way in; PasswordLogin is the other. Accounts are made by hand in Supabase, so there is no way to sign up here. */
 export function LoginForm({ next, error: initialError }: { next: string; error?: string }) {
   const [error, setError] = useState(initialError);
   const [opening, setOpening] = useState(false);

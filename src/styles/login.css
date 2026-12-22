@@ -16,6 +16,17 @@
 .sb-google:disabled { cursor: default; opacity: 0.7; }
 .sb-google svg { width: 20px; height: 20px; flex: none; }
 
+.sb-login-other { display: block; margin: 20px auto 0; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sb-login-other:hover { color: var(--ink); }
+.sb-login-form { display: flex; flex-direction: column; gap: 14px; }
+.sb-google + .sb-login-form { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+/* 16px text: smaller makes iPhones zoom in on the field. */
+.sb-login-form .sb-field > input { box-sizing: border-box; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: 16px; }
+.sb-login-form .sb-field > input:read-only { color: var(--muted); }
+.sb-login-form .sb-btn { min-height: 44px; border-radius: 10px; font-size: 14px; text-decoration: none; }
+.sb-login-form .sb-login-error { margin: 0; }
+.sb-login-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
 /* The scene is 12 by 9 squares, as large as fits beside the panel. */
 .sb-scene { --cell: min(calc((66vw - 96px) / 12), calc((100dvh - 96px) / 9), 92px); position: relative; overflow: hidden; display: grid; place-items: center; }
 .sb-scene-page { position: relative; display: grid; grid-template: repeat(9, var(--cell)) / repeat(12, var(--cell)); }
