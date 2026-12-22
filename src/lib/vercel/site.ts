@@ -2,7 +2,7 @@ import type { OutFile, Site, Status, Version } from "./types";
 import { post, Problem, type Vercel } from "./api";
 
 /**
- * Publishes a project's site with a person's own key. Server only.
+ * Publishes a project's site with the builder's key. Server only.
  * Vercel is the only record: the versions are read back from the deployments' labels (`meta`), so nothing is added to the shared
  * database. The studio's own publishing (supabase/functions/publish) is separate and never touched from here.
  */

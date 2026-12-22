@@ -34,8 +34,6 @@ export async function currentUser(): Promise<Me | null> {
 }
 
 export async function signOut() {
-  // Forget the person's own Vercel key too (own-vercel.ts). It can't be used by anyone else, so failing here is fine.
-  await fetch("/api/vercel", { method: "POST", headers: { "content-type": "application/json" }, body: '{"action":"disconnect"}' }).catch(() => null);
   await supabase().auth.signOut();
 }
 

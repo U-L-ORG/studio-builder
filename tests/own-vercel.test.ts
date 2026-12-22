@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { vercelWith } from "@/lib/vercel/api";
-import { checkKey, KEEP_MS, pack, unpack, type Connection } from "@/lib/vercel/key";
+import { accountName, publishKey } from "@/lib/vercel/key";
 import { checkFiles, goLive, readSite, siteName, stage } from "@/lib/vercel/site";
 
 const PID = "11111111-2222-4333-8444-5555deadbeef";
@@ -40,48 +40,32 @@ function fakeVercel(routes: (c: Call) => unknown = () => undefined) {
 }
 
 describe("the key", () => {
-  const c: Connection = { user: "u1", key: KEY, team: null, name: "Ana", until: 1000 };
-  it("only opens for the person who connected it, until it runs out", () => {
-    expect(unpack(pack(c), "u1", 999)).toEqual(c);
-    expect(unpack(pack(c), "u2", 999)).toBeNull();
-    expect(unpack(pack(c), "u1", 1000)).toBeNull();
-    expect(unpack("nonsense", "u1", 0)).toBeNull();
-    expect(unpack(undefined, "u1", 0)).toBeNull();
+  it("comes from the server's settings, and only when really set", () => {
+    expect(publishKey({})).toBeNull();
+    expect(publishKey({ PUBLISH_VERCEL_KEY: "  " })).toBeNull();
+    expect(publishKey({ PUBLISH_VERCEL_KEY: "your-vercel-key" })).toBeNull();
+    expect(publishKey({ PUBLISH_VERCEL_KEY: ` ${KEY} ` })).toEqual({ key: KEY, team: null });
+    expect(publishKey({ PUBLISH_VERCEL_KEY: KEY, PUBLISH_VERCEL_TEAM: "team_1" })).toEqual({ key: KEY, team: "team_1" });
   });
 
-  const account = (teams: object[], token: object = {}) => (r: Call) =>
-    r.path === "/v2/teams" ? { teams } : r.path === "/v5/user/tokens/current" ? { token } : r.path === "/v2/user" ? { user: { username: "ana" } } : r.path === "/v9/projects" ? { projects: [] } : undefined;
-  const two = [{ id: "t1", name: "One", slug: "one" }, { id: "t2", name: null, slug: "two" }];
-
-  it("asks which account when it covers several, and takes only one of those", async () => {
-    fakeVercel(account(two));
-    const both = { teams: [{ id: "t1", name: "One" }, { id: "t2", name: "two" }] };
-    expect(await checkKey(KEY, undefined, "u1", 0)).toEqual(both);
-    expect(await checkKey(KEY, "t9", "u1", 0)).toEqual(both);
-    expect(await checkKey(` ${KEY} `, "t2", "u1", 0)).toEqual({ user: "u1", key: KEY, team: "t2", name: "two", until: KEEP_MS });
+  it("names the account it publishes to", async () => {
+    fakeVercel((r) => (r.path === "/v2/teams" ? { teams: [{ id: "t1", name: "One", slug: "one" }, { id: "t2", name: null, slug: "two" }] } : { user: { username: "ana", defaultTeamId: "t1" } }));
+    expect(await accountName(vercelWith(KEY, null), null)).toBe("One");
+    expect(await accountName(vercelWith(KEY, "t2"), "t2")).toBe("two");
   });
 
-  it("uses a team key's own team, and forgets it no later than Vercel does", async () => {
-    fakeVercel(account(two, { expiresAt: 5000, scopes: [{ type: "team", teamId: "t1" }] }));
-    expect(await checkKey(KEY, undefined, "u1", 0)).toMatchObject({ team: "t1", until: 5000 });
-  });
-
-  it("works when the key may not read the person's details", async () => {
-    const no = () => new Response(JSON.stringify({ error: { code: "forbidden" } }), { status: 403 });
-    fakeVercel((r) => (r.path === "/v9/projects" ? { projects: [] } : no()));
-    expect(await checkKey(KEY, undefined, "u1", 0)).toMatchObject({ team: null, name: "Your Vercel account" });
-  });
-
-  it("is refused when wrong, without being repeated in the message", async () => {
-    await expect(checkKey("not a key", undefined, "u1")).rejects.toThrow("doesn't look like");
-    fakeVercel(() => new Response(JSON.stringify({ error: { code: "forbidden", invalidToken: true, message: `bad ${KEY}` } }), { status: 403 }));
-    const e = await checkKey(KEY, undefined, "u1").catch((e) => e);
-    expect(e.badKey).toBe(true);
+  it("may be too limited to read the name, but says so when it doesn't work", async () => {
+    const no = (extra: object) => () => new Response(JSON.stringify({ error: { code: "forbidden", message: `bad ${KEY}`, ...extra } }), { status: 403 });
+    fakeVercel(no({}));
+    expect(await accountName(vercelWith(KEY, null), null)).toBeNull();
+    fakeVercel(no({ invalidToken: true }));
+    const e = await accountName(vercelWith(KEY, null), null).catch((e) => e);
+    expect(e.message).toContain("PUBLISH_VERCEL_KEY");
     expect(e.message).not.toContain(KEY);
   });
 });
 
-describe("publishing with your own key", () => {
+describe("publishing with it", () => {
   const who = { pid: PID, user: "u1" };
   const site = { name: "Kafić Åsa!", doc: DATA };
 

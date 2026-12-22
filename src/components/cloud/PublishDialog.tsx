@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { canEdit } from "@/lib/cloud/config";
 import { useMembers } from "@/lib/cloud/members";
 import { declineRelease, goLive, isBuilding, liveRelease, publishToStaging, requestApproval, usePublish, type Release, type Setup } from "@/lib/cloud/publish";
-import { vercelAccount } from "@/lib/cloud/own-vercel";
-import type { Account } from "@/lib/vercel/types";
+import { hasOwnKey } from "@/lib/cloud/own-vercel";
 import { flushProject, useProject } from "@/store/project";
 import { usePages } from "@/store/pages";
 import { useCloud } from "./context";
@@ -20,17 +19,6 @@ const SETUP: Record<Exclude<Setup, null>, string> = {
   token: "Vercel isn't connected yet: the function needs a VERCEL_TOKEN secret.",
 };
 
-type Target = "studio" | "own";
-const TARGET_KEY = (pid: string) => `sb-publish-to:${pid}`;
-const savedTarget = (pid: string): Target | null => {
-  try {
-    const v = localStorage.getItem(TARGET_KEY(pid));
-    return v === "own" || v === "studio" ? v : null;
-  } catch {
-    return null;
-  }
-};
-
 /** Publish to staging, ask for approval, put a version live, or go back to an earlier one. */
 export function PublishDialog({ onClose }: { onClose: () => void }) {
   const cloud = useCloud()!;
@@ -42,20 +30,12 @@ export function PublishDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [ask, setAsk] = useState<{ kind: "live" | "decline"; release: Release } | null>(null);
-  const [picked, setPicked] = useState<Target | null>(() => savedTarget(pid));
-  // undefined: not known yet.
-  const [account, setAccount] = useState<Account | null | undefined>(undefined);
-  useEffect(() => void vercelAccount().then(setAccount, () => setAccount(null)), []);
-  // A site stays where it was published. A new one goes to your own account once that is connected.
-  const target: Target = picked ?? (account && loaded && !list.length ? "own" : "studio");
-  const pick = (t: Target) => {
-    setPicked(t);
-    try {
-      localStorage.setItem(TARGET_KEY(pid), t);
-    } catch {
-      // Only remembered until the window closes.
-    }
-  };
+  // With a key in PUBLISH_VERCEL_KEY sites go to its account. undefined: not known yet.
+  const [ownKey, setOwnKey] = useState<boolean | undefined>(undefined);
+  useEffect(() => void hasOwnKey().then(setOwnKey, () => setOwnKey(false)), []);
+  // What was published through Supabase before stays there and can still be updated.
+  const [shared, setShared] = useState(false);
+  const own = ownKey && !shared;
   const owner = cloud.role === "owner";
   const editor = canEdit(cloud.role);
   const live = liveRelease(list);
@@ -121,18 +101,22 @@ export function PublishDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Publish" onClose={onClose}>
-      <div className="sb-segment" role="group" aria-label="Publish to">
-        <button type="button" aria-pressed={target === "studio"} onClick={() => pick("studio")}>
-          Studio account
-        </button>
-        <button type="button" aria-pressed={target === "own"} onClick={() => pick("own")}>
-          My Vercel account
-        </button>
-      </div>
-      {target === "own" ? (
+      {ownKey && list.length > 0 && (
+        <div className="sb-segment" role="group" aria-label="Publish to">
+          <button type="button" aria-pressed={!shared} onClick={() => setShared(false)}>
+            Your Vercel key
+          </button>
+          <button type="button" aria-pressed={shared} onClick={() => setShared(true)}>
+            Shared account
+          </button>
+        </div>
+      )}
+      {ownKey === undefined ? (
+        <p className="sb-hint">Loading…</p>
+      ) : own ? (
         <>
-          {live && <p className="sb-hint">This project is also live from the studio account. Publishing here makes a second site with its own address; the first one stays as it is.</p>}
-          {account === undefined ? <p className="sb-hint">Loading…</p> : <OwnVercel account={account} onAccount={setAccount} />}
+          {live && <p className="sb-hint">This project is also live from the shared account. Publishing with your key makes a second site with its own address; the first one stays as it is.</p>}
+          <OwnVercel />
         </>
       ) : (
         <>

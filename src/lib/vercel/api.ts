@@ -1,4 +1,4 @@
-/** Calls to Vercel's API with somebody's own key. Server only. The key goes to api.vercel.com and nowhere else: never log it or put it in an error. */
+/** Calls to Vercel's API with the builder's publishing key. Server only. The key goes to api.vercel.com and nowhere else: never log it or put it in an error. */
 
 const API = "https://api.vercel.com";
 
@@ -7,7 +7,7 @@ export class Problem extends Error {
   constructor(
     message: string,
     readonly status = 400,
-    /** The key no longer works, so it should be forgotten. */
+    /** The key itself doesn't work. */
     readonly badKey = false,
   ) {
     super(message);
@@ -41,8 +41,8 @@ export function vercelWith(key: string, team: string | null): Vercel {
     } catch {
       // Not JSON: the status says enough.
     }
-    if (res.status === 401 || error.invalidToken) throw new Problem("Vercel didn't accept the key. It may have expired or been deleted. Connect a new one.", 400, true);
-    if (res.status === 403) throw new Problem("This key isn't allowed to do that. In Vercel, make a key whose scope is a team with “All Projects”, then connect it here.", 502);
+    if (res.status === 401 || error.invalidToken) throw new Problem("Vercel didn't accept the key. It may have expired or been deleted. Put a new one in PUBLISH_VERCEL_KEY.", 502, true);
+    if (res.status === 403) throw new Problem("This key isn't allowed to do that. In Vercel, make a key whose scope is a team with “All Projects”, and put it in PUBLISH_VERCEL_KEY.", 502);
     if (res.status === 429) throw new Problem("Vercel's limit is reached. Try again later.", 502);
     if (error.code === "missing_files") throw new Problem("Some uploaded files didn't reach Vercel. Publish to staging again.", 409);
     throw new Problem(`Vercel: ${error.message ?? `something went wrong (${res.status})`}`, 502);
