@@ -817,12 +817,26 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-sec-kinds button:hover { background: var(--sunken); color: var(--ink); }
 .sb-sec-kinds button[aria-pressed="true"] { background: var(--accentrow); color: var(--accentink); font-weight: 600; }
 .sb-sec-kinds small { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.sb-sec-kinds h3 { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+.sb-sec-kinds > div { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.sb-sec-bar select, .sb-sec-pick select { min-height: 32px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: 12.5px; }
+.sb-sec-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 0 4px; }
+.sb-sec-pick select:first-child { grid-column: 1 / -1; }
+/* Previews stand still: no moving backgrounds, and no extra height for sections that hold while the page scrolls. */
+.sb-sec-preview *, .sb-sec-preview *::before, .sb-sec-preview *::after { animation-play-state: paused !important; }
+.sb-sec-preview [data-fx-hold]::after { display: none !important; }
+.sb-sec-preview [data-fx-hold] { margin-bottom: 0 !important; }
+/* A section is being dragged out of the dialog: out of sight, but still laid out, as the drag began on it. */
+.sb-dialog[data-dragging] { display: block; position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
 .sb-sec-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; align-items: start; align-content: start; overflow-y: auto; padding: 2px 6px 12px 2px; }
 .sb-sec-list[data-wide] { grid-template-columns: minmax(0, 1fr); }
 .sb-sec-list[data-device="mobile"] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 @media (max-width: 760px) {
   .sb-sec-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
-  .sb-sec-kinds { flex-direction: row; overflow-x: auto; }
+  .sb-sec-kinds, .sb-sec-kinds > div { flex-direction: row; }
+  .sb-sec-kinds { overflow-x: auto; }
+  .sb-sec-kinds h3 { display: none; }
+  .sb-sec-bar { flex-wrap: wrap; }
   .sb-sec-kinds button { gap: 6px; }
   .sb-sec-list { grid-template-columns: minmax(0, 1fr); }
 }

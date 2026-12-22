@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compileSite } from "@/lib/export/compile";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
-import { SECTIONS, SECTION_KINDS, sectionIndex, withBrand } from "@/lib/sections";
+import { SECTIONS, SECTION_KINDS, SECTORS, filterSections, lookOf, sectionIndex, withBrand } from "@/lib/sections";
 import { TEMPLATES } from "@/lib/templates";
 import { layoutCells, overlaps, sectionRows } from "@/lib/cells";
 import { flatten } from "@/lib/tree";
@@ -12,6 +12,9 @@ const pageOf = (s: Block): Page => ({ id: "p0", name: "Home", route: "/", access
 /** Every colour a block sets on itself, hover included. */
 const colours = (b: Block) =>
   [b.props.style, b.props.hover].flatMap((o) => (o && typeof o === "object" ? Object.entries(o) : [])).filter(([k, v]) => /^(bg|fg|color|border|borderColor)$/.test(k) && v);
+
+/** Photos and addresses the person still has to fill in. */
+const WAITS = /has no photos|has no address/;
 
 describe("ready-made sections", () => {
   it("has several designs of every kind, each with its own id", () => {
@@ -35,7 +38,8 @@ describe("ready-made sections", () => {
         }
       });
 
-      it("has no overlapping blocks on desktop or phones", () => {
+      it("has no overlapping blocks on desktop or phones, unless it is made of layers", () => {
+        if (section.props.layered) return;
         for (const bp of ["desktop", "mobile"] as const) {
           const spots = section.children.map((b) => b.place![bp]!);
           spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => expect(overlaps(a, b), `${bp}: ${JSON.stringify([a, b])}`).toBe(false)));
@@ -50,10 +54,26 @@ describe("ready-made sections", () => {
       it("builds fresh ids each time and exports without warnings", () => {
         const ids = new Set(flatten(section).map((b) => b.id));
         expect(flatten(s.build()).some((b) => ids.has(b.id))).toBe(false);
-        expect(compileSite({ pages: [pageOf(section)], project: project(), assetPath: () => null }).warnings).toEqual([]);
+        expect(compileSite({ pages: [pageOf(section)], project: project(), assetPath: () => null }).warnings.filter((w) => !WAITS.test(w))).toEqual([]);
       });
     });
   }
+});
+
+describe("finding ready-made sections", () => {
+  it("lists every kind and has something for every business", () => {
+    expect(new Set(SECTIONS.map((s) => s.kind))).toEqual(new Set(SECTION_KINDS));
+    for (const x of SECTORS) expect(filterSections({ sector: x }).length, x).toBeGreaterThanOrEqual(3);
+  });
+
+  it("filters by words, business and look together", () => {
+    expect(filterSections({})).toHaveLength(SECTIONS.length);
+    const found = filterSections({ q: "hours", look: "dark" });
+    expect(found.map((s) => s.id)).toContain("contact-hours");
+    for (const s of found) expect(lookOf(s).ground).toBe("dark");
+    expect(filterSections({ look: "words" }).every((s) => !lookOf(s).pictures)).toBe(true);
+    expect(filterSections({ sector: "Law", q: "zzz" })).toEqual([]);
+  });
 });
 
 describe("placing and naming ready-made sections", () => {
