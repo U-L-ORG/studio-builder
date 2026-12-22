@@ -8,6 +8,8 @@ https://claude.ai/artifact/KJmiNCtHpMFgZcwG5NZAo7
 ## Run
 
 ```bash
+git clone https://github.com/U-L-ORG/studio-builder.git
+cd studio-builder
 npm install
 cp .env.example .env.local   # fill in Supabase values
 npm run dev
