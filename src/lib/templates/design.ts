@@ -2,6 +2,7 @@ import type { Block } from "../schema";
 import { colorValue, contrastRatio, luminance, type SiteTheme, type Swatch } from "../theme";
 import { BLOCKS, makeBlock } from "../blocks";
 import { headingSizeAt } from "../styles";
+import { lineWidth } from "./font-widths";
 import { at, flow, h as heading, img, link, page, section, t, theme as makeTheme, type At, type Props, type SiteTemplate } from "./kit";
 
 /**
@@ -37,7 +38,7 @@ export type Look = {
   tones?: string[];
 };
 
-/** Average letter width of each font at headline weight, per em: [as typed, capitals]. Measured. */
+/** Average letter width of each font at headline weight, per em: [as typed, capitals]. For how many lines a text takes; `lineWidth` is exact. */
 const WIDTH: Record<string, [number, number]> = {
   Inter: [0.496, 0.621], "DM Sans": [0.497, 0.589], Manrope: [0.488, 0.582], "Plus Jakarta Sans": [0.489, 0.599], "Space Grotesk": [0.502, 0.568],
   Poppins: [0.523, 0.597], "Work Sans": [0.517, 0.62], "IBM Plex Sans": [0.478, 0.589], Outfit: [0.464, 0.593], Sora: [0.528, 0.646],
@@ -116,12 +117,12 @@ export function design(theme: SiteTheme, look: Look = {}) {
   const lines = (text: string) => text.split("\n");
   /** The words as shown, without the marks for links, bold and italics. */
   const bare = (text: string) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[_*]/g, "");
-  const longestOf = (parts: string[]) => Math.max(...parts.map((l) => bare(l).length));
-  /** The biggest size at which the longest of `parts` fits `width` px. Short words vary more in width than sentences do, most of all with an m or a w. */
-  const sizeFor = (parts: string[], width: number) => {
-    const n = Math.max(...parts.map(bare).map((l) => l.length + (l.length <= 20 ? (l.match(/[mw@]/gi)?.length ?? 0) * 0.55 : 0)));
-    return Math.floor(width / (n * letter * (n <= 9 ? 1.08 : 1)));
-  };
+  /** The biggest size at which the longest of `parts` fits `width` px, with a little to spare. */
+  const sizeFor = (parts: string[], width: number) =>
+    Math.floor(width / Math.max(...parts.map((part) => {
+      const line = look.caps ? bare(part).toUpperCase() : bare(part);
+      return ((lineWidth(theme.headingFont, line) ?? line.length * (letter / 1.07 + 0.01)) - line.length * 0.01) * 1.06;
+    })));
   /**
    * A heading with sizes for tablet and phone too: as large as its lines allow there, and never so large
    * that a word is cut. `w`: squares it takes on desktop; `inset`: padding of the card around it.
