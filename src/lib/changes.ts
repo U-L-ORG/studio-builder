@@ -56,19 +56,20 @@ function describe(before: Block, after: Block): string {
       const p = was.place?.desktop, q = now.place?.desktop;
       note(p && q && p.w === q.w && p.h === q.h ? "Moved" : "Resized", id);
     }
-    const { style: s1, text: t1, label: l1, rows: r1, frame: f1, motion: m1, ...rest1 } = was.props as Record<string, unknown>;
-    const { style: s2, text: t2, label: l2, rows: r2, frame: f2, motion: m2, ...rest2 } = now.props as Record<string, unknown>;
+    const { style: s1, text: t1, label: l1, rows: r1, frame: f1, motion: m1, crop: c1, bgCrop: g1, ...rest1 } = was.props as Record<string, unknown>;
+    const { style: s2, text: t2, label: l2, rows: r2, frame: f2, motion: m2, crop: c2, bgCrop: g2, ...rest2 } = now.props as Record<string, unknown>;
     if (t1 !== t2 || l1 !== l2) note("Edited the text of", id);
     if (JSON.stringify(s1) !== JSON.stringify(s2)) note("Styled", id);
     if (r1 !== r2 || JSON.stringify(f1) !== JSON.stringify(f2)) note("Resized", id);
     if (JSON.stringify(m1) !== JSON.stringify(m2) || !same("motion" as keyof Block)) note("Animated", id);
+    if (JSON.stringify([c1, g1]) !== JSON.stringify([c2, g2])) note("Moved the picture in", id);
     if (JSON.stringify(rest1) !== JSON.stringify(rest2)) note("Changed the settings of", id);
     if (!same("hidden" as keyof Block)) note(now.hidden ? "Hid" : "Showed", id);
     if (!same("locked")) note(now.locked ? "Locked" : "Unlocked", id);
     if (!same("actions") || !same("bindings") || !same("visibility")) note("Changed the behaviour of", id);
   }
   // Reordering inside a parent also changes its children, so prefer naming what moved.
-  const order = ["Edited the text of", "Moved", "Resized", "Styled", "Animated", "Hid", "Showed", "Locked", "Unlocked", "Changed the behaviour of", "Changed the settings of", "Reordered blocks in"];
+  const order = ["Edited the text of", "Moved", "Resized", "Styled", "Moved the picture in", "Animated", "Hid", "Showed", "Locked", "Unlocked", "Changed the behaviour of", "Changed the settings of", "Reordered blocks in"];
   const hits = order.filter((k) => kinds.has(k));
   if (!hits.length) return "Changed the page";
   const first = hits[0];

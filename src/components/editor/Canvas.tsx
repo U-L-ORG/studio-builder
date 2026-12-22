@@ -23,6 +23,7 @@ import { effectIn, fxAttr, pageClips } from "@/lib/effects/model";
 import { findBlock } from "@/lib/tree";
 import { useMediaSrc } from "@/lib/assets";
 import { useFx } from "@/store/fx";
+import { useCrop } from "@/store/crop";
 import { EffectsCss } from "./EffectsPanel";
 import { useUi } from "@/store/ui";
 import { Icon } from "./icons";
@@ -71,6 +72,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const cloud = useCloud();
   const chosen = useUi((s) => s.zoom);
+  const cropping = useCrop((s) => !!s.id);
   const [zoom, setZoom] = useState(1);
   const [areaH, setAreaH] = useState(800);
   const anyway = useFx((s) => s.anyway);
@@ -204,6 +206,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
     <div
       ref={area}
       className="sb-canvas"
+      data-crop-mode={cropping || undefined}
       onClick={() => select(null)}
       onPointerDown={(e) => startMarquee(e)}
       onClickCapture={(e) => {

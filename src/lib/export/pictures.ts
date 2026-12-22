@@ -12,15 +12,20 @@ export type Copy = { from: string; to: string; width: number };
 
 const FOLDER = "/assets/img/";
 const WIDTHS = [240, 480, 800, 1200, 1600, 2200, 2880];
+/** Only for pictures that are zoomed in. */
+const LARGER = [4000, 5600];
 /** The widest copy in the page (1440px at double density), and behind a section, which runs to the window's edges. */
 const MAX = 2880;
 const MAX_BACKGROUND = 3840;
+/** The widest copy of a zoomed-in picture. */
+const MAX_ZOOMED = 5760;
+const zoomed = (max: number, zoom: number) => (zoom > 1 ? Math.max(max, Math.min(MAX_ZOOMED, Math.ceil(max * zoom))) : max);
 
 /** Formats that are resized. GIFs (often animated) and SVGs are served as they are. */
 export const isRaster = (type: string) => /^image\/(jpeg|png|webp|avif)$/.test(type);
 
 /** The widths a picture is offered in, up to `top`. */
-const widthsTo = (top: number) => [...WIDTHS.filter((w) => w < top * 0.9), top];
+const widthsTo = (top: number) => [...[...WIDTHS, ...LARGER].filter((w) => w < top * 0.9), top];
 
 /** Collects the copies one export needs. `from` is the original's public path. */
 export class Pictures {
@@ -37,16 +42,16 @@ export class Pictures {
     return this.add(from, Math.min(size.width, max));
   }
 
-  /** All widths, as the address of the largest and a srcset. */
-  set(from: string, size: PictureSize): { src: string; srcSet: string } {
-    const all = widthsTo(Math.min(size.width, MAX)).map((w) => ({ w, to: this.add(from, w) }));
+  /** All widths, as the address of the largest and a srcset. `zoom`: how far it is zoomed in. */
+  set(from: string, size: PictureSize, zoom = 1): { src: string; srcSet: string } {
+    const all = widthsTo(Math.min(size.width, zoomed(MAX, zoom))).map((w) => ({ w, to: this.add(from, w) }));
     return { src: all[all.length - 1].to, srcSet: all.map((x) => `${x.to} ${x.w}w`).join(", ") };
   }
 
   /** A CSS value for a background, sharp at `width` real pixels, and at `dense` on high-density screens. */
-  background(from: string, size: PictureSize, width: number, dense = width): string {
-    const all = widthsTo(Math.min(size.width, MAX_BACKGROUND));
-    const pick = (need: number) => this.add(from, all.find((w) => w >= need) ?? all[all.length - 1]);
+  background(from: string, size: PictureSize, width: number, dense = width, zoom = 1): string {
+    const all = widthsTo(Math.min(size.width, zoomed(MAX_BACKGROUND, zoom)));
+    const pick = (need: number) => this.add(from, all.find((w) => w >= need * zoom) ?? all[all.length - 1]);
     const [a, b] = [pick(width), pick(dense)];
     return a === b ? `url("${a}")` : `image-set(url("${a}") 1x, url("${b}") 2x)`;
   }

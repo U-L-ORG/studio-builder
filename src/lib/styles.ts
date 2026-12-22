@@ -1,3 +1,4 @@
+import { cropAt, placeOf, zoomsIn, type Crop } from "./crop";
 import type { CSSProperties } from "react";
 import type { Block, Breakpoint, Cell } from "./schema";
 import { gridCols, isContainer, usesCells } from "./blocks";
@@ -86,14 +87,22 @@ export function boxStyle(s: Style, theme: SiteTheme, fallbackRadius?: string): V
  * A section's background picture (style.bgImage), cropped to fill the band, over its colour.
  * `url` is what the picture loads from (an asset's resolved link in the editor, its public path in the export).
  */
-export function bgImageStyle(url: string | null | undefined, box: CSSProperties, dim = 0): CSSProperties {
+export function bgImageStyle(url: string | null | undefined, box: CSSProperties, dim = 0, crop: Crop | null = null): CSSProperties {
   if (!url) return {};
   const safe = url.replace(/["\\\n\r<>]/g, "");
   const color = typeof box.background === "string" ? ` ${box.background}` : "";
   // "Darken picture": a black layer over it, so light words on top stay readable.
   const a = Math.max(0, Math.min(90, Math.round(dim))) / 100;
   const shade = a ? `linear-gradient(rgb(0 0 0 / ${a}), rgb(0 0 0 / ${a})), ` : "";
-  return { background: `${shade}url("${safe}") center / cover no-repeat${color}` };
+  return { background: `${shade}url("${safe}") ${crop ? `${crop.x}% ${crop.y}%` : "center"} / cover no-repeat${color}` };
+}
+
+/** The box a zoomed-in background picture fills: larger than the section, which cuts it off (see lib/crop). */
+export function bgZoomStyle(crop: Crop | null): CSSProperties {
+  const { x, y, zoom } = crop ?? { x: 50, y: 50, zoom: 1 };
+  const at = (p: number) => `${Math.round(p * (1 - zoom) * 100) / 100}%`;
+  const size = `${Math.round(zoom * 10000) / 100}%`;
+  return { position: "absolute", left: at(x), top: at(y), width: size, height: size };
 }
 
 /** Typography overrides. On containers they are inherited by every child. */
@@ -387,14 +396,23 @@ const radiusOf = (b: Block) => {
 /** The box around an image. */
 export function imageFrameStyle(b: Block, theme: SiteTheme, fill: boolean): CSSProperties {
   const r = radiusOf(b);
-  return { ...boxStyle(styleOf(b), theme), background: undefined, borderRadius: r, ...(fill ? { height: "100%" } : {}) };
+  // A zoomed-in picture is cut off by its frame, which then needs the picture's round corners.
+  const cut = zoomsIn(b) ? { overflow: "hidden", borderRadius: r ?? "var(--site-radius)" } : {};
+  return { ...boxStyle(styleOf(b), theme), background: undefined, borderRadius: r, ...(fill ? { height: "100%" } : {}), ...cut };
+}
+
+/** The box between the frame and the <img> of a picture that is zoomed in somewhere. Its own box, because effects move the <img>. */
+export function imageZoomStyle(b: Block, fill: boolean, bp: Breakpoint): CSSProperties {
+  const { x, y, zoom } = placeOf(b, bp);
+  return { ...(fill ? { height: "100%" } : {}), transform: zoom > 1 ? `scale(${zoom})` : "none", transformOrigin: `${x}% ${y}%` };
 }
 
 /** The <img> itself. On squares it fills its block: auto-fit shows all of it, otherwise it is cropped to fill. */
-export function imgStyle(b: Block, fill: boolean): CSSProperties {
+export function imgStyle(b: Block, fill: boolean, bp: Breakpoint = "desktop"): CSSProperties {
   const r = radiusOf(b) ?? "var(--site-radius)";
   const fit = b.props.fit !== false;
-  const focus = str(b.props.focus, "center");
+  const crop = cropAt(b, bp);
+  const focus = crop ? `${crop.x}% ${crop.y}%` : str(b.props.focus, "center");
   const height = num(b.props.height, 320);
   if (fill) return { display: "block", width: "100%", height: "100%", objectFit: fit ? "contain" : "cover", objectPosition: focus, borderRadius: r };
   if (fit) return { display: "block", width: "100%", height: "auto", maxWidth: "100%", borderRadius: r };

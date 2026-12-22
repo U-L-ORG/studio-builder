@@ -20,6 +20,7 @@ import {
   iframeStyle,
   imageFrameStyle,
   imagePlaceholderStyle,
+  imageZoomStyle,
   imgStyle,
   logoBoxStyle,
   logoImgStyle,
@@ -37,6 +38,7 @@ import {
   GRID_GAP,
   styleOf,
   bgImageStyle,
+  bgZoomStyle,
   videoShellStyle,
   videoStyle,
 } from "@/lib/styles";
@@ -62,7 +64,10 @@ import { EmbedBlock } from "./EmbedBlock";
 import { GalleryBlock } from "./Gallery";
 import { ContactBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
 import { hoverCss, hoverOf } from "@/lib/hover";
-import { bgLayers, fxAttr, sectionFx, sectionFxStyle, type Hold } from "@/lib/effects/model";
+import { cropAt, withCrop, zoomsIn } from "@/lib/crop";
+import { canCrop, useCrop } from "@/store/crop";
+import { CropLayer } from "./PictureCrop";
+import { bgLayers, zoomedBg, fxAttr, sectionFx, sectionFxStyle, type Hold } from "@/lib/effects/model";
 import { stickyAttr, stickyFxOf, watchSticky } from "@/lib/sticky";
 import { pageTransitionOf, textFxOf } from "@/lib/motion/textfx";
 import { buttonElementStyle } from "@/lib/widgets";
@@ -364,18 +369,18 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
     }
     case "logo":
       return <LogoBlock b={b} theme={theme} editable={editable} />;
-    case "image":
-      return (
-        <div style={imageFrameStyle(b, theme, !!fill)}>
-          <MediaImage
-            src={boundValue(b, "src", row) ? (row ? boundValue(b, "src", row)!.value : "") : b.props.src}
-            alt={bound("alt") ?? str(b.props.alt)}
-            style={imgStyle(b, !!fill)}
-            placeholder={imagePlaceholderStyle(b, !!fill)}
-            editable={editable}
-          />
-        </div>
+    case "image": {
+      const img = (
+        <MediaImage
+          src={boundValue(b, "src", row) ? (row ? boundValue(b, "src", row)!.value : "") : b.props.src}
+          alt={bound("alt") ?? str(b.props.alt)}
+          style={imgStyle(b, !!fill, bp)}
+          placeholder={imagePlaceholderStyle(b, !!fill)}
+          editable={editable}
+        />
       );
+      return <div style={imageFrameStyle(b, theme, !!fill)}>{zoomsIn(b) ? <div style={imageZoomStyle(b, !!fill, bp)}>{img}</div> : img}</div>;
+    }
     case "video":
       return <VideoBlock b={b} editable={editable} fill={!!fill} />;
     case "collection":
@@ -462,13 +467,19 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
 }
 
 /** What an effect draws behind a section's blocks. `still`: on the canvas it only moves when asked to. */
-function BgLayer({ b, hold, bgImage, still }: { b: Block; hold: Hold | null; bgImage: string | null; still?: boolean }) {
+function BgLayer({ b, bp, hold, bgImage, still }: { b: Block; bp: Breakpoint; hold: Hold | null; bgImage: string | null; still?: boolean }) {
   const layers = b.type === "section" ? bgLayers(b, !!hold) : null;
   if (!layers) return null;
+  const crop = cropAt(b, bp);
+  const pic = bgImageStyle(bgImage, {}, num(styleOf(b).bgDim, 0), crop);
+  const zoomed = zoomedBg(b);
   return (
-    <div className="fx-bg" aria-hidden="true" data-fx-off={still ? "" : undefined}>
+    // Placed here too when zoomed in, for thumbnails, which are drawn without the effects' CSS.
+    <div className="fx-bg" aria-hidden="true" data-fx-off={still ? "" : undefined} style={zoomed ? { position: "absolute", inset: 0, overflow: "clip", borderRadius: "inherit", pointerEvents: "none" } : undefined}>
       {layers.map((l) => (
-        <div key={l.className} className={l.className} style={(l.className === "fx-pic" ? bgImageStyle(bgImage, {}, num(styleOf(b).bgDim, 0)) : l.style) as CSSProperties} />
+        <div key={l.className} className={l.className} style={(l.className === "fx-pic" && !zoomed ? pic : l.style) as CSSProperties}>
+          {l.className === "fx-pic" && zoomed && <div style={{ ...pic, ...bgZoomStyle(crop) }} />}
+        </div>
       ))}
     </div>
   );
@@ -478,7 +489,7 @@ function BgLayer({ b, hold, bgImage, still }: { b: Block; hold: Hold | null; bgI
 function sectionBox(b: Block, bp: Breakpoint, theme: SiteTheme, bgImage: string | null, hold: Hold | null = null): CSSProperties {
   const box = containerStyle(b, bp, theme);
   if (b.type === "section" && bgLayers(b, !!hold)) return box;
-  return b.type === "section" && bgImage ? { ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0)) } : box;
+  return b.type === "section" && bgImage ? { ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0), cropAt(b, bp)) } : box;
 }
 
 /** Preview: plain markup, no editor wiring. */
@@ -521,7 +532,7 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
     const box = sectionBox(b, bp, theme, bgImage, sec?.hold);
     return (
       <section ref={stickyRef} data-fx={moves} data-fx-hold={sec?.hold?.kind} data-fx-under={sec?.under ? "" : undefined} data-block-id={b.id} data-pin={b.props.pin === "top" ? "top" : undefined} data-sticky={stickyKey || undefined} {...enterAttr} style={{ ...style, ...box, ...(sec ? sectionFxStyle(b, sec, !!box.background) : {}), ...pinStyle(b) }}>
-        <BgLayer b={b} hold={sec?.hold ?? null} bgImage={bgImage} />
+        <BgLayer b={b} bp={bp} hold={sec?.hold ?? null} bgImage={bgImage} />
         <div data-group data-fx-grid style={sectionGrid(sectionRows(b, cells, bp), bp, sectionFrame(b))}>
           {b.children.map((c) => (
             <PreviewBlock key={c.id} block={c} bp={bp} parent={b} cell={cells.get(c.id)} />
@@ -568,7 +579,13 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
   const [fileOver, setFileOver] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const drag = useDraggable({ id: `blk:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked });
+  // Moving the picture inside this block: drawn where it is being dragged to.
+  const cropping = useCrop((s) => s.id === b.id);
+  const moving = useCrop((s) => (s.id === b.id ? s.live : null));
+  const drawn = moving ? withCrop(b, bp, moving) : b;
+  const cropable = canCrop(b);
+
+  const drag = useDraggable({ id: `blk:${b.id}`, data: { kind: "move", id: b.id, label }, disabled: !!b.locked || cropping });
   const drop = useDroppable({ id: `drop:${b.id}`, data: { blockId: b.id, zone: "canvas" } });
 
   if (b.hidden || hiddenAt(b, bp)) return null;
@@ -582,8 +599,8 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
   // While an edge is dragged, the section shows the height and width being tried (shorter too).
   const shownBlock =
     isSection && liveSection
-      ? { ...b, props: { ...b.props, ...(liveSection.rows ? { rows: liveSection.rows } : {}), ...(liveSection.frame ? { frame: liveSection.frame } : {}) } }
-      : b;
+      ? { ...drawn, props: { ...drawn.props, ...(liveSection.rows ? { rows: liveSection.rows } : {}), ...(liveSection.frame ? { frame: liveSection.frame } : {}) } }
+      : drawn;
   const sectionRowCount = isSection ? sectionRows(shownBlock, sectionCells!, bp) : 0;
   const takesFiles = (b.type === "image" || b.type === "video") && !b.locked;
 
@@ -608,7 +625,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
       </div>
     )
   ) : (
-    <LeafContent block={b} bp={bp} editable fill={onSquares && fills(b, bp)} onText={(k, v) => updateProps(b.id, { [k]: v })} />
+    <LeafContent block={drawn} bp={bp} editable fill={onSquares && fills(b, bp)} onText={(k, v) => updateProps(b.id, { [k]: v })} />
   );
 
   // Drop a file from the desktop straight onto an image or video block.
@@ -650,6 +667,8 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
       data-locked={b.locked || undefined}
       data-dragging={drag.isDragging || undefined}
       data-file-over={fileOver || undefined}
+      data-cropping={cropping || undefined}
+      title={cropable && !isSection && !cropping ? "Double-click to move or zoom the picture" : undefined}
       className="sb-block"
       {...drag.attributes}
       {...drag.listeners}
@@ -662,15 +681,28 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
         e.stopPropagation();
         select(b.id, e.shiftKey || e.metaKey || e.ctrlKey);
       }}
+      onKeyDown={(e) => {
+        // Enter on a picture moves it inside its block (EditorShell), so it doesn't also pick up the block, or the section around it; Space does.
+        const own = (e.target as HTMLElement).closest("[data-block-id]") === e.currentTarget;
+        if (own && !(cropable && e.key === "Enter")) drag.listeners?.onKeyDown?.(e);
+      }}
+      onDoubleClick={(e) => {
+        // A double-click on a section's free squares, not on a block or button inside it.
+        const t = e.target as HTMLElement;
+        if (!cropable || t.closest("[data-block-id]") !== e.currentTarget || t.closest("button")) return;
+        e.stopPropagation();
+        useCrop.getState().start(b.id);
+      }}
       style={{
         ...(onSquares ? cellPlacement(here ?? undefined, bp, b, layer) : spanPlacement(b, bp, parent, live)),
         position: "relative",
         ...(container ? sectionBox(shownBlock, bp, theme, bgImage) : {}),
       }}
     >
-      <BgLayer b={b} hold={null} bgImage={bgImage} still />
+      <BgLayer b={drawn} bp={bp} hold={null} bgImage={bgImage} still />
       {inner}
-      {!b.locked && (container || (selected && solo)) && (
+      {cropping && <CropLayer block={b} bp={bp} bgUrl={bgImage} />}
+      {!b.locked && !cropping && (container || (selected && solo)) && (
         // Duplicate, left of the Move handle on parent elements (centred on its own on other elements).
         <button
           type="button"
@@ -688,7 +720,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           <Icon name="copy" size={15} />
         </button>
       )}
-      {container && !b.locked && (
+      {container && !b.locked && !cropping && (
         // Move handle on parent elements: drags it with everything inside it. A child dragged on its own moves alone.
         <button
           type="button"
@@ -704,7 +736,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           <Icon name="grip" size={16} />
         </button>
       )}
-      {isSection && (
+      {isSection && !cropping && (
         // Squares button beside the Move handle: shows or hides this section's free squares.
         <button
           type="button"
@@ -734,7 +766,22 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           {uploadError}
         </span>
       )}
-      {selected && solo && !b.locked && (
+      {selected && solo && cropable && !cropping && (
+        <button
+          type="button"
+          className="sb-trash-handle sb-crop-handle"
+          aria-label={isSection ? `Move the background picture of ${label}` : `Move the picture inside ${label}`}
+          title={isSection ? "Move or zoom the background picture" : "Move or zoom the picture inside its block (or double-click it)"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            useCrop.getState().start(b.id);
+          }}
+        >
+          <Icon name="cropMove" size={16} />
+        </button>
+      )}
+      {selected && solo && !b.locked && !cropping && (
         <button
           type="button"
           className="sb-trash-handle"
@@ -749,9 +796,9 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           <Icon name="trash" size={15} />
         </button>
       )}
-      {selected && solo && !b.locked && onSquares && here && EDGES.map((d) => <CellResizeHandle key={d} dir={d} block={b} cell={cell ?? here} bp={bp} />)}
-      {selected && solo && !b.locked && isSection && bp !== "mobile" && (["n", "s", "e", "w"] as const).map((d) => <SectionResizeHandle key={d} edge={d} section={b} cells={layoutCells(b, bp)} />)}
-      {selected && solo && !b.locked && !cells && !onSquares && !isSection && <ResizeHandle block={b} span={span} bp={bp} />}
+      {selected && solo && !b.locked && !cropping && onSquares && here && EDGES.map((d) => <CellResizeHandle key={d} dir={d} block={b} cell={cell ?? here} bp={bp} />)}
+      {selected && solo && !b.locked && !cropping && isSection && bp !== "mobile" && (["n", "s", "e", "w"] as const).map((d) => <SectionResizeHandle key={d} edge={d} section={b} cells={layoutCells(b, bp)} />)}
+      {selected && solo && !b.locked && !cropping && !cells && !onSquares && !isSection && <ResizeHandle block={b} span={span} bp={bp} />}
     </div>
   );
 }

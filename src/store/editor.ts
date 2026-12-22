@@ -5,6 +5,7 @@ import { BlockSchema, PageSchema, type Block, type Breakpoint, type Cell, type P
 import { emptyRoot, makeBlock } from "@/lib/blocks";
 import { fillCopy, refreshCopies } from "@/lib/components";
 import { renameAnchor } from "@/lib/anchors";
+import { forNewPicture } from "@/lib/crop";
 import type { SavedBlock } from "@/lib/project";
 import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, stackOrder, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
 import type { Motion } from "@/lib/motion/model";
@@ -451,7 +452,7 @@ export const useEditor = create<EditorState>((set, get) => {
     setAnchor: (id, name) => commit(renameAnchor(get().page.root, get().page.route, id, name)),
 
     updateProps: (id, props) =>
-      commit(mapBlock(get().page.root, id, (b) => ({ ...b, props: { ...b.props, ...props } }))),
+      commit(mapBlock(get().page.root, id, (b) => ({ ...b, props: { ...b.props, ...forNewPicture(b, props) } }))),
 
     setSpan: (id, bp, span) => {
       const n = Math.max(1, Math.min(12, Math.round(span)));
