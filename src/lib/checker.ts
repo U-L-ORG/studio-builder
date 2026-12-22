@@ -6,6 +6,7 @@ import { BLOCKS } from "./blocks";
 import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
 import { boundColumn, clickAction, matchRoute } from "./data/app";
+import { pageTheme } from "./page-color";
 import { contrastRatio } from "./theme";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
@@ -101,7 +102,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
   if (!settings.shareImage.trim() && pages.every((p) => !str(p.root.props.shareImage))) add({ level: "tip", area: "Search", message: "No share image, so links shared in chats show no picture.", fix: "Add one in Settings (1200 × 630)." , panel: "settings" });
 
   // Theme colours readable together.
-  const c = theme.colors;
+  const c = pageTheme(theme).colors;
   const pair = (a: string, b: string, what: string, min: number) => {
     const r = contrastRatio(a, b);
     if (r !== null && r < min) add({ level: min >= 4.5 ? "fix" : "review", area: "Accessibility", message: `${what} are hard to read together (contrast ${r.toFixed(1)}:1, needs ${min}:1).`, fix: "Adjust the colours in the Brand kit.", panel: "theme" });

@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import type { Project } from "@/lib/project";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { embedUrl, pageGridStyle } from "@/lib/styles";
-import { themeVars } from "@/lib/theme";
+import { pageTheme, pageVars } from "@/lib/page-color";
 import { SiteScope } from "@/store/project";
 import { GRID_GAP, PreviewBlock, gridStyle } from "./Renderer";
 
@@ -36,11 +36,12 @@ export function PreviewStage({ project, root, bp, width, scale, margin, fill, sq
   /** Lay sections out on the page's 18 columns, as the canvas does. */
   squares?: boolean;
 }) {
+  const theme = pageTheme(project.theme, root);
   return (
-    <SiteScope.Provider value={project}>
+    <SiteScope.Provider value={theme === project.theme ? project : { ...project, theme }}>
       <div
         style={{
-          ...(themeVars(project.theme) as CSSProperties),
+          ...(pageVars(theme) as CSSProperties),
           ["--page-margin" as string]: `${margin}px`,
           width,
           minHeight: fill ? `${100 / scale}%` : undefined,

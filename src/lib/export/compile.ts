@@ -64,7 +64,8 @@ import {
   videoShellStyle,
   videoStyle,
 } from "../styles";
-import { googleFontsHref, themeVars } from "../theme";
+import { googleFontsHref } from "../theme";
+import { pageTheme, pageVars } from "../page-color";
 import { EFFECTS_CSS } from "../effects/css";
 import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle } from "../effects/model";
 import { compareOf, storyOf, strip } from "../effects/blocks";
@@ -1293,6 +1294,9 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
   const sectionIds = linkedSections(pages, project, ctx);
   const used = { srcSet: false, show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, effects: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
+  // The site's colours, in globals.css. A page with its own background lists only what differs.
+  const siteVars = pageVars(pageTheme(project.theme));
+  const cssValue = (v: string) => v.replace(/[;{}<>]/g, "");
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
     const up = "../".repeat(depth + 1);
@@ -1303,6 +1307,12 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
     Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    // The page's own background, with text that can be read on it: its blocks are drawn with this theme.
+    const drawnWith = pageTheme(project.theme, p.root);
+    ctx.project = drawnWith === project.theme ? project : { ...project, theme: drawnWith };
+    const pageColors = Object.entries(pageVars(drawnWith)).filter(([k, v]) => siteVars[k] !== v);
+    // On the whole document, so the colour reaches the window edges and the cookie banner follows it.
+    const colors = pageColors.length ? `<style>{${js(`:root:root{${pageColors.map(([k, v]) => `${k}:${cssValue(v)}`).join(";")}}`)}}</style>` : "";
     // The page's own effects: a reading bar or a cursor, and the logo intro.
     const pageFx = fxAttr(p.root);
     if (pageFx) ctx.effects = ctx.effectsCss = true;
@@ -1364,8 +1374,9 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     if (enter) ctx.pageEnter = true;
     // A section that others slide over reaches past the last one; the page ends where that one does.
     const mainStyle = [enter ? `animationDuration: "${enter.ms}ms"` : "", pageClips(p.root) ? `overflowY: "clip"` : ""].filter(Boolean).join(", ");
-    const mainTag = `${intro ? `<>\n${intro}\n` : ""}<main className="page"${enter ? ` data-enter=${js(enter.kind)}` : ""}${pageFx ? ` data-fx=${js(pageFx)}` : ""}${mainStyle ? ` style={{ ${mainStyle} }}` : ""}>`;
-    const mainEnd = intro ? "</main>\n    </>" : "</main>";
+    const before = [colors, intro].filter(Boolean).join("\n");
+    const mainTag = `${before ? `<>\n${before}\n` : ""}<main className="page"${enter ? ` data-enter=${js(enter.kind)}` : ""}${pageFx ? ` data-fx=${js(pageFx)}` : ""}${mainStyle ? ` style={{ ${mainStyle} }}` : ""}>`;
+    const mainEnd = before ? "</main>\n    </>" : "</main>";
     const folder = routeFolder(p.route);
     const param = routeParam(p.route);
     // A detail page reads its row in the browser, like the Table block, using the address part as the key.
@@ -1402,11 +1413,12 @@ ${indent(content, 6)}
 }
 `;
   }
+  ctx.project = project;
   const { settings, theme } = project;
   const name = slugify(settings.name) || "site";
 
-  const vars = Object.entries(themeVars(theme))
-    .map(([k, v]) => `  ${k}: ${v.replace(/[;{}<>]/g, "")};`)
+  const vars = Object.entries(siteVars)
+    .map(([k, v]) => `  ${k}: ${cssValue(v)};`)
     .join("\n");
   const margins = (["tablet", "mobile"] as const).map((bp) => `@media ${MEDIA[bp]} {\n  :root {\n    --page-margin: ${PAGE_MARGIN[bp]}px;\n  }\n}`).join("\n\n");
   const pageGrid = [...decls({ ...pageGridStyle(), alignContent: "start" })].map(([p, v]) => `  ${p}: ${v};`).join("\n");
