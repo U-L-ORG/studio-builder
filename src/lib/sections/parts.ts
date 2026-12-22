@@ -1,4 +1,5 @@
 import { makeBlock, BLOCKS } from "../blocks";
+import { EFFECTS } from "../effects/model";
 import type { Block } from "../schema";
 import { at, btn, eyebrow, fade, flow, h, img, rise, settle, t, type At, type Props } from "../templates/kit";
 
@@ -12,8 +13,27 @@ import { at, btn, eyebrow, fade, flow, h, img, rise, settle, t, type At, type Pr
  * - Links are "#" until they are filled in (the Site check lists them).
  */
 
-export type SectionKind = "Headers" | "Heroes" | "Price lists" | "Menus" | "Testimonials" | "Teams" | "FAQs" | "Footers";
-export type LibrarySection = { id: string; kind: SectionKind; label: string; hint: string; build: () => Block };
+export type SectionKind =
+  | "Headers" | "Heroes"
+  | "About" | "Statements" | "How it works" | "History"
+  | "Services" | "Features" | "Products" | "Price lists" | "Menus" | "Listings" | "Events" | "Comparisons"
+  | "Portfolio" | "Galleries" | "Before and after" | "Videos"
+  | "Testimonials" | "Numbers" | "Client logos" | "Awards and press" | "Promises"
+  | "Teams" | "Jobs"
+  | "Calls to action" | "Contact" | "FAQs"
+  | "Scroll showpieces" | "Moving strips"
+  | "Footers";
+
+/** Kinds of business a section is written for. Sections without one suit any. */
+export const SECTORS = ["Restaurant", "Shop", "Fitness", "Law", "Health", "Beauty", "Hotel", "Property", "Events", "Creative", "Software", "Trades", "Education"] as const;
+export type Sector = (typeof SECTORS)[number];
+
+export type LibrarySection = { id: string; kind: SectionKind; label: string; hint: string; build: () => Block; sectors?: readonly Sector[] };
+
+/** Writes a kind's sections on one line each: id, name, hint, the section, and who it is for. */
+export const of =
+  (kind: SectionKind) =>
+  (id: string, label: string, hint: string, build: () => Block, ...sectors: Sector[]): LibrarySection => ({ id, kind, label, hint, build, ...(sectors.length ? { sectors } : {}) });
 
 /** What the band behind a block is: the page itself (or a light surface), the dark colour, or the accent. */
 export type Ground = "page" | "dark" | "accent";
@@ -51,7 +71,43 @@ export const priced = (name: string, price: string, about: string, col: number, 
     ],
   });
 
-export const photo = (alt: string, col: number, row: number, w: number, hgt: number, o: At & { style?: Props } = {}) =>
-  at("image", img(alt, o.style), col, row, w, hgt, { motion: settle(), ...o });
+/** Ready-made effects (lib/effects) by id, as props: fx("aurora"), fx(["drift", 60], "tilt"). */
+export const fx = (...ids: (string | [string, number])[]): Props => ({
+  fx: Object.fromEntries(
+    ids.map((x) => {
+      const [id, amount] = typeof x === "string" ? [x, undefined] : x;
+      const effect = EFFECTS.find((e) => e.id === id);
+      if (!effect) throw new Error(`No effect called ${id}`);
+      return [effect.slot, { id, ...(amount === undefined ? {} : { amount }) }];
+    }),
+  ),
+});
+
+export const photo = (alt: string, col: number, row: number, w: number, hgt: number, o: At & { style?: Props; fx?: Props } = {}) => {
+  const { style, fx: effects, ...rest } = o;
+  return at("image", { ...img(alt, style), ...effects }, col, row, w, hgt, { motion: settle(), ...rest });
+};
+
+/** A picture inside a card or stack, `height` px tall. */
+export const pic = (alt: string, height: number, props: Props = {}) => flow("image", { src: "", alt, fit: false, height, ...props });
+
+/** A card for `tiles`, filled with a theme colour. */
+export const panel = (children: Block[], o: { bg?: string; pad?: number; gap?: number; props?: Props; style?: Props } = {}): Block =>
+  makeBlock("card", { props: { ...structuredClone(BLOCKS.card.defaultProps), padding: o.pad ?? 32, gap: o.gap ?? 12, style: { bg: o.bg ?? "theme:surface", ...o.style }, ...o.props }, span: { desktop: 12 }, children });
+
+/** A plain group for `tiles`, without a fill. */
+export const group = (children: Block[], gap = 8, props: Props = {}): Block => makeBlock("stack", { props: { ...structuredClone(BLOCKS.stack.defaultProps), gap, ...props }, span: { desktop: 12 }, children });
+
+/** Equal columns that stay equally tall: `cols` on desktop, two on tablets when there are four or more, one on phones. */
+export const tiles = (children: Block[], cols: number, col: number, row: number, w: number, hgt: number, o: At & { gap?: number; tablet?: number; mobile?: number } = {}) => {
+  const { gap, tablet, mobile, ...rest } = o;
+  return at("grid", { colsDesktop: cols, colsTablet: tablet ?? (cols >= 4 ? 2 : cols), colsMobile: mobile ?? 1, gap: gap ?? 16 }, col, row, w, hgt, { motion: rise(), ...rest, children });
+};
+
+/** Lines with a tick in front. */
+export const ticks = (...lines: string[]) => lines.map((l) => `✓  ${l}`).join("\n");
+
+/** A hairline across the content, or part of it. */
+export const rule = (row: number, col = 2, w = 16, m?: ReturnType<typeof spot>) => at("divider", { thickness: 1 }, col, row, w, 1, { m });
 
 export { at, fade, flow, h, rise, settle, t };

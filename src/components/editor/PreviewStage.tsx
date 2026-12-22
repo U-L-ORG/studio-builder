@@ -1,15 +1,17 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { makeBlock } from "@/lib/blocks";
+import { photosOf } from "@/lib/gallery";
 import type { Project } from "@/lib/project";
 import type { Block, Breakpoint } from "@/lib/schema";
-import { embedUrl, pageGridStyle } from "@/lib/styles";
+import { embedUrl, num, pageGridStyle } from "@/lib/styles";
 import { pageTheme, pageVars } from "@/lib/page-color";
 import { SiteScope } from "@/store/project";
 import { GRID_GAP, PreviewBlock, gridStyle } from "./Renderer";
 
 /** For small previews: videos stand still, embeds (YouTube, Vimeo, maps) aren't loaded and nothing sticks. */
-export const still = (b: Block): Block => ({
+export const still = (b: Block): Block => (b.type === "photoGallery" && !photosOf(b).length ? emptyGallery(b) : {
   ...b,
   props:
     b.type === "video"
@@ -20,6 +22,13 @@ export const still = (b: Block): Block => ({
           ? { ...b.props, address: "", code: "" }
           : b.props,
   children: b.children.map(still),
+});
+
+/** A gallery without photos draws nothing on a site; in a preview, grey tiles show what it will look like. */
+const emptyGallery = (b: Block): Block => ({
+  ...b,
+  type: "grid",
+  children: Array.from({ length: num(b.props.colsDesktop, 3) * 2 }, (_, i) => makeBlock("image", { id: `${b.id}-${i}`, props: { src: "", alt: "", fit: false, height: 230 } })),
 });
 
 /** A page (or part of one) drawn small, by the same renderer as the editor, in the project's own theme. */

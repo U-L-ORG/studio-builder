@@ -179,9 +179,10 @@ export function containerStyle(b: Block, bp: Breakpoint, theme: SiteTheme): CSSP
     return { ...outer, borderRadius: 0, padding: 0 };
   }
   const gap = num(b.props.gap, 12);
+  // Twelve columns need eleven gaps: in a box under 200px (two cards side by side on a phone) they shrink, so they fit.
   // Content packs at the top; a taller box (e.g. a card sized on squares) leaves the space below.
   const base: CSSProperties =
-    b.type === "grid" ? { ...gridStyle(gap, gridCols(b, bp)), columnGap: gap, alignItems: "stretch", alignContent: "start" } : { ...gridStyle(gap), alignContent: "start" };
+    b.type === "grid" ? { ...gridStyle(gap, gridCols(b, bp)), columnGap: gap, alignItems: "stretch", alignContent: "start" } : { ...gridStyle(gap), columnGap: `min(${GRID_GAP}px, 8%)`, alignContent: "start" };
   const align = str(b.props.align);
   if (align && align !== "stretch") base.justifyItems = align;
   return { ...base, ...box, ...text, padding };
