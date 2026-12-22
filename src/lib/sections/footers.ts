@@ -1,7 +1,9 @@
-import { band, btn, footer, link } from "../templates/kit";
-import { at, cta, fade, h, label, rise, spot, t, type Ground, type LibrarySection } from "./parts";
+import { band, btn, footer, link, section } from "../templates/kit";
+import { at, cta, fade, flow, fx, group, h, label, of, photo, rise, spot, t, tiles, type Ground, type LibrarySection } from "./parts";
 
 const kind = "Footers" as const;
+const s = of(kind);
+const social = (align: string) => ({ links: [{ href: "https://www.instagram.com/", name: "" }, { href: "https://www.facebook.com/", name: "" }, { href: "https://www.linkedin.com/", name: "" }], align, size: 24, gap: 16 });
 const fine = "© 2026 Your company. All rights reserved.";
 
 /** A column: small label with lines of text or links under it. */
@@ -92,4 +94,68 @@ export const FOOTERS: LibrarySection[] = [
         at("text", t(fine, "sm", { align: "center" }), 5, 4, 10, 1),
       ]),
   },
+  s("footer-reveal", "Uncovered by the page", "The page lifts to uncover a dark footer with very large words", () =>
+    band("theme:dark", 10, [
+      at("text", label("Next step", "dark"), 2, 2, 8, 1),
+      at("heading", h("Let's talk", "h2", { size: 210 }), 2, 3, 16, 3),
+      at("button", cta("hello@example.com", "dark"), 2, 6, 5, 1),
+      at("socialLinks", social("end"), 12, 6, 6, 1),
+      at("divider", { thickness: 1 }, 2, 8, 16, 1),
+      at("text", t(fine, "sm"), 2, 9, 9, 1),
+      at("text", t("[Privacy](#)   [Terms](#)", "sm", { align: "end" }), 12, 9, 6, 1),
+    ], fx("reveal")), "Creative"),
+  s("footer-hours", "With opening hours", "Address, opening hours, contact and social icons in four columns", () =>
+    band("theme:dark", 8, [
+      at("logo", { height: 40, version: "dark" }, 2, 2, 4, 1, { m: spot(1, 2, 6, 1) }),
+      at("text", t("Good food and good company since 1998.", "md"), 2, 3, 4, 1, { m: spot(1, 3, 6, 1) }),
+      at("socialLinks", social("start"), 2, 4, 4, 1, { m: spot(1, 4, 6, 1) }),
+      ...column("Visit", "12 Harbour Street\nOld Town", 7, 2, 3, "dark", 1, spot(1, 5, 3, 1)),
+      ...column("Contact", "[+1 000 000 0000](tel:+10000000000)\n[hello@example.com](mailto:hello@example.com)", 10, 2, 4, "dark", 1, spot(4, 5, 3, 1)),
+      at("text", label("Hours", "dark"), 14, 2, 4, 1, { m: spot(1, 8, 6, 1) }),
+      at("openingHours", { show: "table" }, 14, 3, 4, 2, { m: spot(1, 9, 6, 2) }),
+      at("divider", { thickness: 1 }, 2, 6, 16, 1, { m: spot(1, 11, 6, 1) }),
+      at("text", t(fine, "sm"), 2, 7, 9, 1, { m: spot(1, 12, 6, 1) }),
+      at("text", t("[Privacy](#)   [Menu as PDF](#)", "sm", { align: "end" }), 12, 7, 6, 1, { m: spot(1, 13, 6, 1) }),
+    ]), "Restaurant", "Beauty", "Health"),
+  s("footer-map", "With a map", "A map on the left, address, hours and contact on the right", () =>
+    band("theme:surface", 9, [
+      at("mapEmbed", { address: "", style: { radius: 0 } }, 1, 1, 9, 9, { m: spot(1, 1, 6, 5) }),
+      at("logo", { height: 40 }, 11, 2, 7, 1, { m: spot(1, 7, 6, 1) }),
+      at("text", t("12 Harbour Street, Old Town\n[+1 000 000 0000](tel:+10000000000)\n[hello@example.com](mailto:hello@example.com)", "lg", { lh: 1.8, color: "theme:text" }), 11, 3, 7, 2, { m: spot(1, 8, 6, 2) }),
+      at("openingHours", { show: "both" }, 11, 5, 5, 3, { m: spot(1, 10, 6, 2) }),
+      at("text", t(fine, "sm"), 11, 8, 7, 1, { m: spot(1, 12, 6, 1) }),
+    ])),
+  s("footer-shop", "Shop footer", "Promises on top, four columns of links and payment notes under them", () =>
+    band("theme:surface", 9, [
+      tiles([["Free delivery", "over €50"], ["30-day returns", "free of charge"], ["2-year guarantee", "on everything"], ["Real people", "every day until 20:00"]].map(([a, b]) => group([flow("heading", h(a, "h4", { weight: 700 })), flow("text", t(b, "sm"))], 2)), 4, 2, 2, 16, 1, { mobile: 2, m: spot(1, 2, 6, 1) }),
+      at("divider", { thickness: 1 }, 2, 3, 16, 1, { m: spot(1, 3, 6, 1) }),
+      ...[["Shop", "[New in](#)\n[Bestsellers](#)\n[Sale](#)"], ["Help", "[Delivery](#)\n[Returns](#)\n[Size guide](#)"], ["About", "[Our story](#)\n[Materials](#)\n[Journal](#)"], ["Follow", "[Instagram](#)\n[Pinterest](#)\n[TikTok](#)"]].flatMap(([a, b], i) => column(a, b, 2 + i * 4, 4, 4, "page", 2, spot(1 + (i % 2) * 3, 4 + Math.floor(i / 2) * 3, 3, 1))),
+      at("divider", { thickness: 1 }, 2, 7, 16, 1, { m: spot(1, 10, 6, 1) }),
+      at("text", t(fine, "sm"), 2, 8, 8, 1, { m: spot(1, 11, 6, 1) }),
+      at("text", t("Visa, Mastercard, PayPal, bank transfer", "sm", { align: "end" }), 10, 8, 8, 1, { m: spot(1, 12, 6, 1) }),
+    ]), "Shop"),
+  s("footer-line", "One line", "Everything on a single line, for small sites", () => section(2, [at("divider", { thickness: 1 }, 2, 1, 16, 1), at("text", t(fine, "sm"), 2, 2, 8, 1), at("text", t("[Privacy](#)   [Contact](#)   [Instagram](#)", "sm", { align: "end" }), 10, 2, 8, 1)])),
+  s("footer-photo", "Goodbye with a picture", "A wide picture, a friendly last line and the details under it", () =>
+    band("theme:dark", 14, [
+      photo("The view when you leave", 1, 1, 18, 7, { style: { radius: 0 }, fx: fx("drift"), m: spot(1, 1, 6, 4) }),
+      at("heading", h("See you soon", "h2", { size: 120, weight: 500 }), 2, 8, 12, 2, { motion: rise(), m: spot(1, 6, 6, 1) }),
+      at("button", cta("Book a room", "dark"), 14, 8, 4, 2, { motion: fade(100), m: spot(1, 7, 6, 1) }),
+      ...column("Address", "12 Harbour Street\nOld Town", 2, 10, 5, "dark", 1, spot(1, 9, 3, 1)),
+      ...column("Contact", "[+1 000 000 0000](tel:+10000000000)\n[Write to us](mailto:hello@example.com)", 7, 10, 5, "dark", 1, spot(4, 9, 3, 1)),
+      ...column("Good to know", "Check-in from 15:00\nBreakfast until noon", 12, 10, 6, "dark", 1, spot(1, 12, 6, 1)),
+      at("divider", { thickness: 1 }, 2, 12, 16, 1, { m: spot(1, 15, 6, 1) }),
+      at("text", t(fine, "sm"), 2, 13, 9, 1, { m: spot(1, 16, 6, 1) }),
+    ]), "Hotel"),
+  s("footer-legal", "For firms", "Offices, contact and legal lines in quiet columns", () =>
+    section(9, [
+      at("divider", { thickness: 1 }, 2, 1, 16, 1, { m: spot(1, 1, 6, 1) }),
+      at("heading", h("Your company", "h2", { size: 52, weight: 500 }), 2, 2, 7, 2, { m: spot(1, 2, 6, 1) }),
+      ...column("Old Town", "12 Harbour Street\n[+1 000 000 0001](tel:+10000000001)", 10, 2, 4, "page", 1, spot(1, 3, 6, 1)),
+      ...column("Riverside", "48 Mill Lane\n[+1 000 000 0002](tel:+10000000002)", 14, 2, 4, "page", 1, spot(1, 6, 6, 1)),
+      at("text", t("[Practice areas](#)\n[Partners](#)\n[Contact](#)", "md", { lh: 1.9 }), 2, 4, 5, 2, { m: spot(1, 9, 6, 1) }),
+      at("text", t("Registered office: 12 Harbour Street. Company number 000000. Professional indemnity insurance on request.", "sm"), 10, 5, 8, 1, { m: spot(1, 10, 6, 1) }),
+      at("divider", { thickness: 1 }, 2, 7, 16, 1, { m: spot(1, 11, 6, 1) }),
+      at("text", t(fine, "sm"), 2, 8, 9, 1, { m: spot(1, 12, 6, 1) }),
+      at("text", t("[Privacy](#)   [Legal notice](#)", "sm", { align: "end" }), 12, 8, 6, 1, { m: spot(1, 13, 6, 1) }),
+    ]), "Law"),
 ];

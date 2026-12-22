@@ -1,7 +1,8 @@
 import { band, btn, section } from "../templates/kit";
-import { at, cta, fade, flow, h, label, photo, rise, spot, t, title, type LibrarySection } from "./parts";
+import { at, cta, fade, flow, fx, h, label, of, photo, rise, spot, t, title, type LibrarySection } from "./parts";
 
 const kind = "FAQs" as const;
+const s = of(kind);
 
 const QUESTIONS = [
   { title: "How do I book?", text: "Online, by phone or by email. You get a confirmation the same day." },
@@ -64,4 +65,29 @@ export const FAQS: LibrarySection[] = [
       ]);
     },
   },
+  s("faq-two", "Two columns", "Two columns of questions under one title, for longer lists", () =>
+    section(10, [
+      ...title("Questions", "Everything people ask us", { rows: 1, w: 16 }),
+      at("accordion", accordion(5, { openFirst: false, single: false }), 2, 5, 7, 5, { motion: rise() }),
+      at("accordion", { items: [{ title: "Do you offer gift cards?", text: "Yes, for any amount, printed or by email." }, { title: "Do you speak English?", text: "Yes, and Serbian and German too." }, { title: "Is there a lift?", text: "Yes. The entrance and all rooms are step-free." }, { title: "Can I bring my dog?", text: "Friendly dogs are welcome." }, { title: "Do you work on holidays?", text: "We post holiday hours a week before." }], single: false, openFirst: false }, 11, 5, 7, 5, { motion: rise(100) }),
+    ])),
+  s("faq-tabs", "Questions by topic", "Topics behind tabs with a short answer in each", () =>
+    band("theme:surface", 6, [
+      ...title("Help", "How can\nwe help?", { rows: 2, w: 7, size: 64 }),
+      at("tabs", { variant: "pills", items: [{ title: "Orders", text: "You can change or cancel an order until it leaves our workshop, usually the same afternoon. Write to us with your order number." }, { title: "Delivery", text: "Two to three working days within the country, up to a week abroad. You get a link to follow the parcel." }, { title: "Returns", text: "Send anything back within 30 days, unused and in its box. We pay for the way back." }, { title: "Payment", text: "Card, PayPal or bank transfer. Orders over €300 can be split into three parts." }], }, 10, 2, 8, 3, { motion: rise(80) }),
+    ]), "Shop"),
+  s("faq-accent", "On your colour", "A few questions on your accent colour with a call button", () =>
+    band("theme:accent", 10, [
+      ...title("Good questions", "Before you call,\nhave a look", { ground: "accent", w: 7, size: 56 }),
+      at("contactButton", { channel: "call", phone: "+10000000000", label: "Call us", fullWidth: true }, 2, 5, 4, 1, { motion: fade(120) }),
+      at("accordion", { items: [{ title: "How fast can you be here?", text: "Usually within the hour, day and night." }, { title: "What does a call-out cost?", text: "€45, and nothing if we can't help." }, { title: "Do you give a guarantee?", text: "Two years on parts and labour." }, { title: "Do you take cards?", text: "Yes, on the spot, or by invoice." }], single: true, openFirst: true }, 10, 2, 8, 7, { motion: rise(100) }),
+    ]), "Trades"),
+  s("faq-person", "Answered by a person", "Questions next to the portrait of the person who answers them", () =>
+    section(10, [
+      photo("Portrait of the person who answers", 2, 2, 5, 6, { fx: fx("tone") }),
+      at("text", t("**Mila answers**\nMonday to Friday, 9:00 to 17:00", "md"), 2, 8, 5, 1, { motion: fade(80) }),
+      at("button", btn("Write to Mila", "#"), 2, 9, 4, 1, { motion: rise(120) }),
+      at("heading", h("“Ask me anything. Really.”", "h2", { size: 56, weight: 500 }), 9, 2, 9, 2, { motion: rise() }),
+      at("accordion", accordion(5), 9, 4, 9, 6, { motion: rise(100) }),
+    ])),
 ];
