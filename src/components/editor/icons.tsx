@@ -22,6 +22,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  panelRight: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+    </>
+  ),
   chevron: <path d="m6 9 6 6 6-6" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="2.6" />,
   section: (
