@@ -1,0 +1,567 @@
+/** Generated from src/site by `npm run sync:site`. Don't edit it here. */
+export const SITE_SOURCES = {
+  "ContactButton.tsx": `"use client";
+
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+
+type Props = {
+  className?: string;
+  style?: CSSProperties;
+  href: string;
+  label: string;
+  /** SVG path on a 24 × 24 box. */
+  icon: string;
+  /** Only the icon; the label is for screen readers. */
+  iconOnly?: boolean;
+  newTab?: boolean;
+  /** Stays in this corner of the window while the page scrolls. */
+  float?: "right" | "left";
+  /** Where the floating button is drawn, if not the window. */
+  inside?: string;
+};
+
+/** Opens a chat, a call or an email. */
+export default function ContactButton({ className, style, href, label, icon, iconOnly, newTab, float, inside }: Props) {
+  const spot = useRef<HTMLSpanElement>(null);
+  const [box, setBox] = useState<Element | null>(null);
+  useEffect(() => {
+    if (!float) return;
+    // It is drawn straight in the page's body, so nothing it sits in can clip or move it. It still follows
+    // its own place in the page for being hidden on some devices.
+    const update = () => setBox(spot.current?.getClientRects().length ? (inside ? document.querySelector(inside) : document.body) : null);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [float, inside]);
+  const link = (
+    <a className={className} style={style} href={href} data-contact="" data-float={float} data-icon-only={iconOnly ? "" : undefined} aria-label={iconOnly ? label : undefined} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener noreferrer" : undefined}>
+      {icon ? (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={icon} />
+        </svg>
+      ) : null}
+      {iconOnly ? null : <span>{label}</span>}
+    </a>
+  );
+  if (!float) return link;
+  return (
+    <>
+      <span ref={spot} style={{ display: "block", width: 1, height: 1 }} />
+      {box ? createPortal(link, box) : null}
+    </>
+  );
+}
+`,
+  "MapEmbed.tsx": `"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+
+export type MapWords = { note: string; show: string; open: string };
+
+type Props = {
+  className?: string;
+  style?: CSSProperties;
+  src: string;
+  title: string;
+  /** The place on Google Maps, for visitors who don't load the map here. */
+  link: string;
+  /** Shown while the map waits. */
+  address: string;
+  words: MapWords;
+  /** "consent": loads once the visitor allows it in the cookie banner, or presses the button. "click": only the button. */
+  wait: "no" | "consent" | "click";
+  /** The cookie banner's version: older choices don't count. */
+  version: number;
+};
+
+function allowed(version: number): boolean {
+  try {
+    const c = JSON.parse(localStorage.getItem("site-consent") || "null");
+    return !!c && c.v === version && c.external === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A Google map. Nothing is asked from Google until it may load. */
+export default function MapEmbed({ className, style, src, title, link, address, words, wait, version }: Props) {
+  const [agreed, setAgreed] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (wait !== "consent") return;
+    setAgreed(allowed(version));
+    const onChoice = (e: Event) => setAgreed(!!(e as CustomEvent<{ external?: boolean }>).detail?.external);
+    window.addEventListener("site-consent", onChoice);
+    return () => window.removeEventListener("site-consent", onChoice);
+  }, [wait, version]);
+  return (
+    <div className={className} style={style} data-map="">
+      {wait === "no" || pressed || (wait === "consent" && agreed) ? (
+        <iframe src={src} title={title} loading="lazy" allow="fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
+      ) : (
+        <div className="mp-wait">
+          {address ? <strong>{address}</strong> : null}
+          <p>{words.note}</p>
+          <button type="button" onClick={() => setPressed(true)}>
+            {words.show}
+          </button>
+          {link ? (
+            <a href={link} target="_blank" rel="noopener noreferrer">
+              {words.open}
+            </a>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+`,
+  "OpeningHours.tsx": `"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { clockIn, showRanges, showTime, statusAt, upcoming, weekdayOf, type Hours, type Moment } from "./hours";
+
+export type HoursWords = {
+  open: string;
+  closed: string;
+  closes: string;
+  opens: string;
+  opensLater: string;
+  closedDay: string;
+  allDay: string;
+  special: string;
+  /** Monday first. */
+  days: string[];
+};
+
+type Props = {
+  className?: string;
+  style?: CSSProperties;
+  hours: Hours;
+  words: HoursWords;
+  /** Weekdays per line of the table, 0 = Monday. Empty = no table. */
+  rows: number[][];
+  status: boolean;
+  clock: "24" | "12";
+  /** For writing dates. */
+  language: string;
+  /** Exceptions are listed this many days ahead. */
+  ahead: number;
+};
+
+/** Opening hours with a live "Open now" line on the business's own clock. The line appears once the page runs in the browser. */
+export default function OpeningHours({ className, style, hours, words, rows, status, clock, language, ahead }: Props) {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+
+  const date = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(language, { day: "numeric", month: "long", timeZone: "UTC" });
+  const fill = (text: string, m: Moment) => text.replace("{time}", showTime(m.minutes, clock)).replace("{day}", m.inDays < 7 ? words.days[weekdayOf(m.date)] : date(m.date));
+  const s = now && status ? statusAt(hours, now) : null;
+  const more = s?.until ? fill(words.closes, s.until) : s?.next ? fill(s.next.inDays ? words.opensLater : words.opens, s.next) : "";
+  const today = now ? clockIn(hours.timeZone, now).date : null;
+  const special = today ? upcoming(hours.special, today, ahead) : [];
+  // On a holiday the usual hours don't apply, so its own line is marked instead of the weekday.
+  const usual = today && !special.some((x) => x.now) ? weekdayOf(today) : null;
+  return (
+    <div className={className} style={style} data-hours="">
+      {status ? (
+        <p className="oh-status" data-open={s ? s.open : undefined}>
+          {s ? (
+            <>
+              <strong>{s.open ? words.open : words.closed}</strong>
+              {more ? <span>{more}</span> : null}
+            </>
+          ) : (
+            "\\u00a0"
+          )}
+        </p>
+      ) : null}
+      {rows.length ? (
+        <dl className="oh-table">
+          {rows.map((days) => (
+            <div key={days[0]} data-today={usual !== null && days.includes(usual) ? "" : undefined}>
+              <dt>{days.length > 1 ? words.days[days[0]] + " – " + words.days[days[days.length - 1]] : words.days[days[0]]}</dt>
+              <dd>{showRanges(hours.week[days[0]] || [], clock, words)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {special.length ? (
+        <div className="oh-special">
+          <p>{words.special}</p>
+          <dl className="oh-table">
+            {special.map((x, i) => (
+              <div key={i} data-today={x.now ? "" : undefined}>
+                <dt>
+                  {x.day.label ? x.day.label + ", " : ""}
+                  {date(x.from)}
+                  {x.to !== x.from ? " – " + date(x.to) : ""}
+                </dt>
+                <dd>{showRanges(x.day.ranges, clock, words)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+`,
+  "PhotoGallery.tsx": `"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+
+export type GalleryPhoto = {
+  src: string;
+  alt: string;
+  caption: string;
+  /** Other widths of an uploaded photo, how wide it is on the page, and its real size. */
+  srcSet?: string;
+  sizes?: string;
+  width?: number;
+  height?: number;
+};
+export type GalleryWords = { photos: string; open: string; close: string; previous: string; next: string };
+
+type Props = {
+  className?: string;
+  style?: CSSProperties;
+  photos: GalleryPhoto[];
+  words: GalleryWords;
+  layout: "grid" | "masonry";
+  /** Photos on the page; the last one says how many more there are. 0 = all. */
+  limit: number;
+  /** Captions under the photos on the page. Full screen always has them. */
+  captions: boolean;
+  /** Photos open full screen. */
+  opens: boolean;
+  /** Photos grow a little under the pointer. */
+  zoom: boolean;
+};
+
+/** Photos in a grid. Clicking one opens it full screen, where visitors swipe, click the arrows or use the arrow keys. */
+export default function PhotoGallery({ className, style, photos, words, layout, limit, captions, opens, zoom }: Props) {
+  const [at, setAt] = useState<number | null>(null);
+  const close = useCallback(() => setAt(null), []);
+  const shown = limit > 0 && limit < photos.length ? photos.slice(0, limit) : photos;
+  const more = photos.length - shown.length;
+  return (
+    <div className={className} style={style} data-gallery={layout} data-zoom={zoom ? "" : undefined}>
+      {shown.map((p, i) => {
+        const picture = (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.src} srcSet={p.srcSet} sizes={p.sizes} width={p.width} height={p.height} alt={p.alt} loading="lazy" decoding="async" draggable={false} />
+            {more > 0 && i === shown.length - 1 ? <span className="pg-more">+{more}</span> : null}
+          </>
+        );
+        return (
+          <figure key={i}>
+            {opens ? (
+              <button type="button" className="pg-photo" aria-haspopup="dialog" aria-label={p.alt ? undefined : words.open + " " + (i + 1)} onClick={() => setAt(i)}>
+                {picture}
+              </button>
+            ) : (
+              <div className="pg-photo">{picture}</div>
+            )}
+            {captions && p.caption ? <figcaption>{p.caption}</figcaption> : null}
+          </figure>
+        );
+      })}
+      {at !== null ? <FullScreen photos={photos} words={words} start={at} onClose={close} /> : null}
+    </div>
+  );
+}
+
+/** Full screen a photo fills the window's width or height, but never grows past its real size. */
+const fullSizes = ({ width, height }: GalleryPhoto) => (width && height ? \`min(100vw, \${Math.ceil((width / height) * 100)}vh, \${width}px)\` : "100vw");
+
+function FullScreen({ photos, words, start, onClose }: { photos: GalleryPhoto[]; words: GalleryWords; start: number; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(start);
+  // The photo being scrolled to, so quick presses count from there and not from the one passing by.
+  const target = useRef(start);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const n = photos.length;
+
+  useLayoutEffect(() => {
+    const d = dialog.current!;
+    if (!d.open) d.showModal();
+    track.current!.scrollTo({ left: start * track.current!.clientWidth, behavior: "instant" });
+    // The page behind stays where it is.
+    const page = document.documentElement;
+    const before = page.style.overflow;
+    page.style.overflow = "hidden";
+    return () => {
+      page.style.overflow = before;
+    };
+  }, [start]);
+
+  // Turning the phone changes the width of every photo; stay on the same one.
+  useEffect(() => {
+    const el = track.current!;
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.scrollTo({ left: target.current * width, behavior: "instant" });
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      clearTimeout(settle.current);
+    };
+  }, []);
+
+  const go = (i: number) => {
+    const el = track.current;
+    if (!el) return;
+    const to = (i + n) % n;
+    // From the last photo to the first (and back) is a jump, not a ride past all of them.
+    const jump = Math.abs(to - target.current) > 1 || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.current = to;
+    setIndex(to);
+    el.scrollTo({ left: to * el.clientWidth, behavior: jump ? "instant" : "smooth" });
+  };
+  const onScroll = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const el = track.current;
+      if (!el) return;
+      target.current = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+      setIndex(target.current);
+    }, 90);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const to = e.key === "ArrowRight" ? target.current + 1 : e.key === "ArrowLeft" ? target.current - 1 : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
+    // Keys pressed here are for the photos only, not for the page behind.
+    e.stopPropagation();
+    if (to === null) return;
+    e.preventDefault();
+    if (n > 1) go(to);
+  };
+
+  return (
+    <dialog ref={dialog} className="pg-full" aria-label={words.photos} onClose={onClose} onKeyDown={onKey}>
+      <div
+        ref={track}
+        className="pg-track"
+        onScroll={onScroll}
+        onClick={(e) => {
+          // Beside the photo.
+          if (!(e.target as Element).closest("img, figcaption")) dialog.current?.close();
+        }}
+      >
+        {photos.map((p, i) => (
+          <figure key={i} aria-hidden={i !== index || undefined}>
+            {/* The ones next to it load too, so moving on shows the photo at once. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.src} srcSet={p.srcSet} sizes={p.srcSet ? fullSizes(p) : undefined} alt={p.alt} loading={Math.abs(i - index) < 2 ? "eager" : "lazy"} draggable={false} />
+            {p.caption ? <figcaption>{p.caption}</figcaption> : null}
+          </figure>
+        ))}
+      </div>
+      <p className="pg-count" aria-live="polite">
+        {index + 1} / {n}
+      </p>
+      <button type="button" className="pg-button pg-close" aria-label={words.close} onClick={() => dialog.current?.close()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+      {n > 1 ? (
+        <>
+          <button type="button" className="pg-button pg-previous" aria-label={words.previous} onClick={() => go(target.current - 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m15 5-7 7 7 7" />
+            </svg>
+          </button>
+          <button type="button" className="pg-button pg-next" aria-label={words.next} onClick={() => go(target.current + 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+          </button>
+        </>
+      ) : null}
+    </dialog>
+  );
+}
+`,
+  "SocialLinks.tsx": `import type { CSSProperties } from "react";
+
+export type SocialLink = {
+  name: string;
+  href: string;
+  /** SVG path on a 24 × 24 box. */
+  icon: string;
+  /** The network's own colour, when the block uses those. */
+  color?: string;
+};
+
+/** Icons that open the business's profiles in a new tab. */
+export default function SocialLinks({ className, style, links, look, names }: { className?: string; style?: CSSProperties; links: SocialLink[]; look: "plain" | "filled" | "outline"; names: boolean }) {
+  return (
+    <ul className={className} style={style} data-social={look}>
+      {links.map((l, i) => (
+        <li key={i}>
+          <a href={l.href} target="_blank" rel="noopener noreferrer" aria-label={names ? undefined : l.name} style={l.color ? ({ "--so-color": l.color } as CSSProperties) : undefined}>
+            <span className="so-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={l.icon} />
+              </svg>
+            </span>
+            {names ? <span>{l.name}</span> : null}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+`,
+  "hours.ts": `/**
+ * Opening hours: is the business open right now, and when does that change?
+ * Everything is worked out on the business's own clock (its time zone), wherever the visitor is.
+ */
+
+/** "09:00" to "17:00". An end at or before the start is the next morning; the same time twice is 24 hours. */
+export type Range = { from: string; to: string };
+/** A holiday or other exception, for one day or from \`date\` through \`until\`. No ranges = closed. */
+export type SpecialDay = { date: string; until?: string; label: string; yearly?: boolean; ranges: Range[] };
+export type Hours = {
+  /** IANA name, like "Europe/Belgrade". */
+  timeZone: string;
+  /** Monday first; each day has any number of ranges, none = closed. */
+  week: Range[][];
+  special: SpecialDay[];
+};
+
+/** A moment on the business's clock. \`inDays\` counts from its today. */
+export type Moment = { inDays: number; date: string; minutes: number };
+/** \`until\`: when it closes (null = not in the coming week). \`next\`: when it opens (null = nothing planned). */
+export type Status = { open: boolean; until: Moment | null; next: Moment | null };
+
+const DAY = 1440;
+
+/** The date and minutes since midnight in a time zone. */
+export function clockIn(timeZone: string, now: Date): { date: string; minutes: number } {
+  const parts: Record<string, string> = {};
+  const format = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  for (const p of format.formatToParts(now)) parts[p.type] = p.value;
+  return { date: parts.year + "-" + parts.month + "-" + parts.day, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+export function addDays(date: string, n: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 0 = Monday. */
+export const weekdayOf = (date: string): number => (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7;
+
+/** Minutes since midnight, or null for something that isn't a time. "24:00" is midnight at the end of the day. */
+export function toMinutes(time: string): number | null {
+  const m = /^(\\d{1,2}):(\\d{2})$/.exec(time.trim());
+  if (!m || Number(m[2]) > 59) return null;
+  const n = Number(m[1]) * 60 + Number(m[2]);
+  return n <= DAY ? n : null;
+}
+
+/** The exception that covers a date. One for that very year wins over one that repeats. */
+export function specialOn(special: SpecialDay[], date: string): SpecialDay | null {
+  const covers = (s: SpecialDay) => {
+    if (!s.date) return false;
+    const end = s.until || s.date;
+    if (!s.yearly) return s.date <= date && date <= end;
+    const [d, a, z] = [date.slice(5), s.date.slice(5), end.slice(5)];
+    // Over New Year, the end comes before the start.
+    return a <= z ? a <= d && d <= z : d >= a || d <= z;
+  };
+  return special.find((s) => !s.yearly && covers(s)) || special.find((s) => s.yearly && covers(s)) || null;
+}
+
+export function rangesOn(h: Hours, date: string): Range[] {
+  const s = specialOn(h.special, date);
+  return s ? s.ranges : h.week[weekdayOf(date)] || [];
+}
+
+export function statusAt(h: Hours, now: Date): Status {
+  const { date, minutes } = clockIn(h.timeZone, now);
+  // Every opening from yesterday (it may run past midnight) to a year ahead, in minutes from today's midnight.
+  const spans: { from: number; to: number }[] = [];
+  for (let day = -1; day <= 366; day++) {
+    for (const r of rangesOn(h, addDays(date, day))) {
+      const from = toMinutes(r.from);
+      const to = toMinutes(r.to);
+      if (from === null || to === null) continue;
+      spans.push({ from: day * DAY + from, to: day * DAY + (to > from ? to : to + DAY) });
+    }
+  }
+  spans.sort((a, b) => a.from - b.from);
+  const moment = (m: number): Moment => {
+    const inDays = Math.floor(m / DAY);
+    return { inDays, date: addDays(date, inDays), minutes: m - inDays * DAY };
+  };
+  let end: number | null = null;
+  for (const s of spans) {
+    // Ranges that touch (until 24:00, then from 00:00) are one opening.
+    if (end === null ? s.from <= minutes && minutes < s.to : s.from <= end) end = Math.max(end === null ? s.to : end, s.to);
+  }
+  if (end !== null) return { open: true, until: end - minutes > 7 * DAY ? null : moment(end), next: null };
+  const next = spans.find((s) => s.from > minutes);
+  return { open: false, until: null, next: next ? moment(next.from) : null };
+}
+
+/** "17:00", or "5 PM" on a 12-hour clock. */
+export function showTime(minutes: number, clock: "24" | "12"): string {
+  const m = minutes % DAY;
+  const h = Math.floor(m / 60);
+  const mm = String(m % 60).padStart(2, "0");
+  if (clock === "24") return String(h).padStart(2, "0") + ":" + mm;
+  return (h % 12 || 12) + (m % 60 ? ":" + mm : "") + (h < 12 ? " AM" : " PM");
+}
+
+/** A day's hours in words: "09:00 – 13:00, 17:00 – 22:00", or the word for closed or open all day. */
+export function showRanges(ranges: Range[], clock: "24" | "12", words: { closedDay: string; allDay: string }): string {
+  const out: string[] = [];
+  for (const r of ranges) {
+    const from = toMinutes(r.from);
+    const to = toMinutes(r.to);
+    if (from === null || to === null) continue;
+    if (from % DAY === to % DAY) return words.allDay;
+    out.push(showTime(from, clock) + " – " + showTime(to, clock));
+  }
+  return out.length ? out.join(", ") : words.closedDay;
+}
+
+/** Exceptions that apply today or in the next \`days\` days, soonest first, with the dates they fall on this time. */
+export function upcoming(special: SpecialDay[], today: string, days: number): { day: SpecialDay; from: string; to: string; now: boolean }[] {
+  const out: { day: SpecialDay; from: string; to: string; now: boolean }[] = [];
+  for (const s of special) {
+    if (!s.date) continue;
+    const length = Math.round((Date.parse(s.until || s.date) - Date.parse(s.date)) / 86400000);
+    const years = s.yearly ? [-1, 0, 1].map((n) => Number(today.slice(0, 4)) + n + s.date.slice(4)) : [s.date];
+    for (const from of years) {
+      if (Number.isNaN(Date.parse(from))) continue;
+      const to = addDays(from, Math.max(0, length));
+      if (to >= today && from <= addDays(today, days)) {
+        out.push({ day: s, from, to, now: from <= today });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => (a.from < b.from ? -1 : 1));
+}
+`,
+} as const;

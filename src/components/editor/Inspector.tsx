@@ -22,6 +22,8 @@ import { PageSeoSettings } from "./SeoSettings";
 import { PageAccessSettings } from "./AccessSettings";
 import { AnchorField, LinkOptions, LinkPicker, keepAnchor } from "./LinkPicker";
 import { HoverSettings } from "./HoverSettings";
+import { SpecialDaysField, TimeZoneField, WeekField, WordsField } from "./BusinessFields";
+import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
@@ -227,6 +229,16 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
     }
     case "items":
       return <ItemsField key={b.id} field={f} value={value} disabled={disabled} onChange={onChange} />;
+    case "photos":
+      return <PhotosField key={b.id} b={b} disabled={disabled} />;
+    case "week":
+      return <WeekField b={b} disabled={disabled} onChange={onChange} />;
+    case "specialDays":
+      return <SpecialDaysField b={b} disabled={disabled} onChange={onChange} />;
+    case "timeZone":
+      return <TimeZoneField label={f.label} value={value} disabled={disabled} onChange={onChange} />;
+    case "words":
+      return <WordsField key={b.id} b={b} disabled={disabled} onChange={onChange} />;
     case "formFields":
       return table ? <FormFields key={b.id} b={b} disabled={disabled} onChange={onChange} /> : null;
     case "toggle": {
@@ -240,7 +252,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
       if (b.type === "image" && f.key === "focus") return null;
       // Carousels and charts on squares take their block's height.
-      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed") && f.key === "height" && onSquares) return null;
+      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "mapEmbed") && f.key === "height" && onSquares) return null;
       return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
     case "select":
       if (f.options.length <= 4) {
@@ -337,6 +349,19 @@ function hiddenField(b: Block, key: string): boolean {
     const byClick = b.props.opens !== "load";
     return byClick ? key === "delay" || key === "once" : key === "label" || key === "variant";
   }
+  if (b.type === "photoGallery") return (key === "shape" && b.props.layout === "masonry") || (key === "zoom" && b.props.opens === false);
+  if (b.type === "openingHours") return key === "group" && b.props.show === "status";
+  if (b.type === "contactButton") {
+    const channel = b.props.channel;
+    const corner = b.props.position === "left" || b.props.position === "right";
+    if (key === "phone") return channel === "email";
+    if (key === "message") return channel === "viber" || channel === "call" || channel === "email";
+    if (key === "email" || key === "subject") return channel !== "email";
+    if (key === "colors") return channel === "call" || channel === "email";
+    if (key === "iconOnly") return !corner;
+    if (key === "icon") return corner && b.props.iconOnly !== false;
+    return corner && (key === "variant" || key === "fullWidth");
+  }
   if (b.type === "carousel") return key === "interval" && !b.props.autoplay;
   if (b.type === "section" && (key === "pinShadow" || key === "pinHide")) return b.props.pin !== "top";
   if (b.type === "embed") return b.props.mode === "html" ? key === "url" : key === "code" || key === "isolated";
@@ -389,7 +414,7 @@ function ItemsField({ field: f, value, disabled, onChange }: { field: Extract<Pr
 }
 
 /** Text that applies shortly after typing stops (one undo step per pause), and at once on blur or when it closes. */
-function DraftText({
+export function DraftText({
   kind,
   value,
   placeholder,

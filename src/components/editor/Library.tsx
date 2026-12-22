@@ -14,7 +14,7 @@ type Item = { id: string; label: string; hint: string; icon: string; group: stri
 
 const GROUPS: { name: string; items: Item[] }[] = [
   { name: "Sections", items: PRESETS.map((p) => ({ id: `preset:${p.id}`, label: p.label, hint: p.hint, icon: p.id, group: "Sections", build: p.build })) },
-  ...(["Layout", "Content", "Media", "Interactive", "Data"] as BlockCategory[]).map((cat) => ({
+  ...(["Layout", "Content", "Media", "Interactive", "Business", "Data"] as BlockCategory[]).map((cat) => ({
     name: cat,
     items: Object.values(BLOCKS)
       .filter((d) => d.category === cat)

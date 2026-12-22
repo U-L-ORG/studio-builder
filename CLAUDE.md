@@ -17,6 +17,6 @@ See `docs/ROADMAP.md`. Start with P0.
 
 ## Commands
 
-`npm run dev` · `npm run typecheck` · `npm test` · `npm run check:export` · `npm run build`
+`npm run dev` · `npm run typecheck` · `npm test` · `npm run check:export` · `npm run build` · `npm run sync:site` (after changing `src/site/`)
 
 Tests live in `tests/` (Vitest). `check:export` compiles a sample site with every exportable block and typechecks the output. CI (`.github/workflows/ci.yml`) runs all four.

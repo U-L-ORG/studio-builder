@@ -5,7 +5,7 @@ import { z } from "zod";
  * and scripts (analytics, ads) that load only after the visitor allows their kind. Nothing optional runs before a choice.
  * Kept in project.consent (project JSON, no migration). The editor shows the banner in Preview but never runs the scripts.
  */
-export const CONSENT_CATEGORIES = ["analytics", "marketing"] as const;
+export const CONSENT_CATEGORIES = ["analytics", "marketing", "external"] as const;
 export type ConsentCategory = (typeof CONSENT_CATEGORIES)[number];
 
 export const ConsentScriptSchema = z.object({
@@ -46,6 +46,9 @@ export type ConsentWords = {
   analyticsHint: string;
   marketing: string;
   marketingHint: string;
+  /** Maps: things other services show on the page. */
+  external: string;
+  externalHint: string;
   settingsLink: string;
 };
 
@@ -63,6 +66,8 @@ const EN: ConsentWords = {
   analyticsHint: "Counts visits so we can improve the site.",
   marketing: "Marketing",
   marketingHint: "Lets ad partners show you relevant ads.",
+  external: "Maps",
+  externalHint: "Shows Google maps on the page.",
   settingsLink: "Cookie settings",
 };
 
@@ -80,6 +85,8 @@ const SR_LATN: ConsentWords = {
   analyticsHint: "Broji posete kako bismo poboljšali sajt.",
   marketing: "Marketing",
   marketingHint: "Omogućava partnerima da vam prikazuju relevantne oglase.",
+  external: "Mape",
+  externalHint: "Prikazuje Google mape na stranici.",
   settingsLink: "Podešavanja kolačića",
 };
 
@@ -97,6 +104,8 @@ const SR_CYRL: ConsentWords = {
   analyticsHint: "Броји посете како бисмо побољшали сајт.",
   marketing: "Маркетинг",
   marketingHint: "Омогућава партнерима да вам приказују релевантне огласе.",
+  external: "Мапе",
+  externalHint: "Приказује Google мапе на страници.",
   settingsLink: "Подешавања колачића",
 };
 
@@ -108,8 +117,10 @@ export function consentWords(c: ConsentSettings, language: string): ConsentWords
 /** A link with this address opens the banner again (put it in the footer); required so visitors can change their mind. */
 export const CONSENT_SETTINGS_HREF = "#cookie-settings";
 
-/** Kinds that have scripts, in order: the banner only offers choices that do something. */
-export const usedCategories = (c: ConsentSettings): ConsentCategory[] => CONSENT_CATEGORIES.filter((k) => c.scripts.some((s) => s.category === k && s.code.trim()));
+/** Kinds that have scripts (or maps that wait), in order: the banner only offers choices that do something. */
+export const usedCategories = (c: ConsentSettings, maps = false): ConsentCategory[] => CONSENT_CATEGORIES.filter((k) => (k === "external" && maps) || c.scripts.some((s) => s.category === k && s.code.trim()));
+/** Fired on the window with the visitor's choice, for maps already on the page. */
+export const CONSENT_EVENT = "site-consent";
 
 /** The banner's look, from the site's theme variables. Same CSS in Preview (scoped by the canvas) and the export. */
 export const CONSENT_CSS = `.site-consent {

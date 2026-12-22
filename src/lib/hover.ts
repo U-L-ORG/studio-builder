@@ -29,7 +29,7 @@ const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefi
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Blocks that can have one (their look is one element the effect can change). */
-export const HOVER_TYPES = new Set(["button", "image", "card", "stack", "grid", "section", "heading", "text", "logo", "video", "embed", "chart", "tabs", "accordion", "carousel"]);
+export const HOVER_TYPES = new Set(["button", "image", "card", "stack", "grid", "section", "heading", "text", "logo", "video", "embed", "chart", "tabs", "accordion", "carousel", "contactButton"]);
 
 /** The block's hover effect, or null when nothing is set. */
 export function hoverOf(b: Block): Hover | null {
