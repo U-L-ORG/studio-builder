@@ -118,6 +118,8 @@ const home: Page = {
     mk("contactButton", { phone: "+381 64 123 4567", position: "right", hover: { lift: 4 } }),
     mk("socialLinks", { links: [{ href: "instagram.com/a" }, { href: "https://example.com/blog", name: "Blog" }], colors: "networks", look: "filled", names: true }),
     mk("popup", { image: "https://example.com/p.jpg", ctaHref: "/work/case" }),
+    mk("dropdown", { label: "Menu ({{count}})", options: [{ label: "Case", href: "/work/case#details" }, { label: "Count {{count}}", href: "https://example.com", newTab: true }], listLook: "dark" }),
+    mk("button", { dropdown: true, options: [{ label: "Links", href: "/#links" }] }),
     mk("popup", { opens: "load", variant: "secondary", title: "" }),
     ...["bar", "line", "pie", "donut"].map((chartType) => mk("chart", { chartType, title: chartType, suffix: "%" })),
     // Embeds: a link, code in its own frame, code that runs on the page, and one on squares.

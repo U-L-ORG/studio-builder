@@ -58,7 +58,9 @@ import { AccordionBlock, CarouselBlock, ChartBlock, PopupBlock, TabsBlock } from
 import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRuntime";
 import { FxText, useReplay } from "./TextFx";
 import { CompareBlock, StoryBlock, StripBlock } from "./MovingBlocks";
+import { DropdownBlock } from "./DropdownBlock";
 import { EmbedBlock } from "./EmbedBlock";
+import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
 import { ContactBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
 import { hoverCss, hoverOf } from "@/lib/hover";
@@ -241,7 +243,7 @@ type ContentProps = {
 function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
   const theme = useSite((p) => p.theme);
   const { row } = useRow();
-  const action = b.type === "button" ? clickAction(b) : null;
+  const action = b.type === "button" && !isDropdown(b) ? clickAction(b) : null;
   const runEffects = useRunEffects();
   const targetRoute = usePages((s) => (action?.kind === "navigate" ? s.list.find((p) => p.id === action.page)?.route : undefined));
   /** A prop bound to the page's row: its value as text, or null when the prop isn't bound. */
@@ -333,13 +335,15 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
         </p>
       );
     }
+    case "dropdown":
     case "button": {
       const fromRow = bound("label");
-      const value = fromRow ?? str(b.props.label, "Button");
+      const value = fromRow ?? str(b.props.label, blockDef(b.type)?.label);
       if (action?.kind === "delete") return <DeleteButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} />;
       if (action?.kind === "save") return <SaveButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} onSaved={() => runEffects(action.effects)} />;
       // While editing: the typed label, editable in place. For visitors: {{variables}} filled in.
       const label = fromRow !== null ? <span>{value}</span> : editable ? <span {...inline(value)}>{value}</span> : <span><VarText text={value} /></span>;
+      if (isDropdown(b)) return <DropdownBlock b={b} label={label} editable={editable} />;
       const run = !editable && action?.effects?.length ? () => runEffects(action.effects) : undefined;
       if (action?.kind === "none")
         return (
