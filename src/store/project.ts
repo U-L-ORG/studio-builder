@@ -162,10 +162,15 @@ export const useProject = create<ProjectState>((set, get) => {
       put((p) => ({
         ...p,
         // A logo and brand name already set stay: they belong to the client, not the template.
-        theme: { ...p.theme, ...theme, colors: { ...theme.colors }, swatches: p.theme.swatches, brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
+        theme: { ...p.theme, ...theme, autoText: theme.autoText, colors: { ...theme.colors }, swatches: p.theme.swatches, brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
       })),
-    setThemeColor: (key, value) => put((p) => ({ ...p, theme: { ...p.theme, colors: { ...p.theme.colors, [key]: value } } })),
-    setThemeColors: (colors) => put((p) => ({ ...p, theme: { ...p.theme, colors: { ...colors } } })),
+    // A new background keeps the text readable by itself; picking the text colour by hand turns that off.
+    setThemeColor: (key, value) =>
+      put((p) => ({
+        ...p,
+        theme: { ...p.theme, colors: { ...p.theme.colors, [key]: value }, ...(key === "background" ? { autoText: true } : key === "text" ? { autoText: undefined } : {}) },
+      })),
+    setThemeColors: (colors) => put((p) => ({ ...p, theme: { ...p.theme, autoText: undefined, colors: { ...colors } } })),
     addSwatch: (value) =>
       put((p) => ({
         ...p,

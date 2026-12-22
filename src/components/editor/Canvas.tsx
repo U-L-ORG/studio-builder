@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint } from "@/lib/schema";
-import { googleFontsHref, themeVars } from "@/lib/theme";
+import { googleFontsHref } from "@/lib/theme";
+import { pageTheme, pageVars } from "@/lib/page-color";
 import { useEditor } from "@/store/editor";
-import { useProject, useSite } from "@/store/project";
+import { SiteScope, useProject, useSite } from "@/store/project";
 import { TemplateDialog } from "./Templates";
 import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
@@ -67,7 +68,10 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const select = useEditor((s) => s.select);
   const loaded = useEditor((s) => s.loaded);
   const readOnly = useEditor((s) => s.readOnly);
-  const theme = useProject((s) => s.project.theme);
+  const project = useProject((s) => s.project);
+  // The page's own background, with text that can be read on it. Blocks are drawn with this theme.
+  const theme = useMemo(() => pageTheme(project.theme, root), [project.theme, root]);
+  const site = useMemo(() => (theme === project.theme ? null : { ...project, theme }), [project, theme]);
   const area = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const cloud = useCloud();
@@ -194,7 +198,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
     // Form controls look like the exported site's, whatever theme the editor uses.
     colorScheme: "light",
     overflowX: "clip",
-    ...(themeVars(theme) as CSSProperties),
+    ...(pageVars(theme) as CSSProperties),
     ["--page-margin" as string]: `${margin}px`,
     ["--canvas-zoom" as string]: zoom,
     // 1% of the window for effects: in Preview the window is this canvas.
@@ -202,6 +206,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   };
 
   return (
+    <SiteScope.Provider value={site}>
     <RowProvider>
     <div
       ref={area}
@@ -296,6 +301,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
       </div>
     </div>
     </RowProvider>
+    </SiteScope.Provider>
   );
 }
 

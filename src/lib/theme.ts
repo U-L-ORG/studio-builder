@@ -20,6 +20,10 @@ export type SiteTheme = {
   /** Logo image ("asset:<id>" or a URL), and an optional version for dark backgrounds. */
   logo: string;
   logoDark: string;
+  /** The site's background was changed on its own: text that can't be read on it is swapped (see page-color.ts). */
+  autoText?: boolean;
+  /** Only on a theme from pageTheme(): the text colour it replaced. Never saved. */
+  flippedFrom?: string;
 };
 
 export const THEME_COLOR_LABELS: Record<ThemeColorKey, string> = {

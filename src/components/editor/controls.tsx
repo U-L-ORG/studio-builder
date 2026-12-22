@@ -9,14 +9,21 @@ import { Icon } from "./icons";
 
 /** Shared inspector controls: colour, font, media, number, segmented. */
 
-export function ColorField({ label, value, onChange, allowNone = true }: { label: string; value: unknown; onChange: (v: string) => void; allowNone?: boolean }) {
+export function ColorField({ label, value, onChange, allowNone = true, none }: {
+  label: string;
+  value: unknown;
+  onChange: (v: string) => void;
+  allowNone?: boolean;
+  /** What applies while no colour is picked, when that isn't "None". */
+  none?: { label: string; color: string };
+}) {
   const theme = useProject((s) => s.project.theme);
   const addSwatch = useProject((s) => s.addSwatch);
   const [open, setOpen] = useState(false);
   const v = typeof value === "string" ? value : "";
-  const resolved = colorValue(v, theme);
+  const resolved = v ? colorValue(v, theme) : none?.color;
   const name = !v
-    ? "None"
+    ? (none?.label ?? "None")
     : v.startsWith("theme:")
       ? THEME_COLOR_LABELS[v.slice(6) as ThemeColorKey] ?? v
       : v.startsWith("swatch:")
@@ -29,7 +36,7 @@ export function ColorField({ label, value, onChange, allowNone = true }: { label
       <span>{label}</span>
       <div className="sb-color">
         <button className="sb-color-btn" aria-expanded={open} aria-label={`${label}: ${name}. Change`} onClick={() => setOpen(!open)}>
-          <span className="sb-swatch" data-none={!v || undefined} style={{ background: resolved }} />
+          <span className="sb-swatch" data-none={(!v && !none) || undefined} style={{ background: resolved }} />
           <span className="sb-color-name">{name}</span>
         </button>
         {v && allowNone && (

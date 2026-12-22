@@ -6,6 +6,7 @@ import { useEditor } from "@/store/editor";
 import { useUi } from "@/store/ui";
 import { DEVICE_NAME, DEVICE_WIDTH } from "./Canvas";
 import { Icon } from "./icons";
+import { PageBackgroundButton } from "./PageBackground";
 
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5];
 
@@ -57,6 +58,7 @@ export function CanvasBar({ zoom }: { zoom: number }) {
               </option>
             ))}
           </select>
+          <PageBackgroundButton />
           <button
             className="sb-icon-btn"
             aria-label={theme === "dark" ? "Switch the editor to light mode" : "Switch the editor to dark mode"}
