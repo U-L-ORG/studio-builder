@@ -11,6 +11,15 @@ Internal tool for our studio. Developers use it to build sites and web apps by d
 - Respect `prefers-reduced-motion` for every animation.
 - Keep it internal: no client-facing flows, no marketplace.
 
+## Working together
+
+Several people work on this repo, each with their own Claude.
+
+- `main` is the shared version, and merging into it updates the online builder. Never commit or push to it directly.
+- Start each piece of work on a new branch from the latest `origin/main`.
+- Before opening a pull request, merge the latest `origin/main` into the branch and run the checks again. If both sides changed the same part, ask before choosing one.
+- Opening a session runs `scripts/get-latest.mjs`, which updates a clean `main` and only reports on anything else.
+
 ## Build order
 
 See `docs/ROADMAP.md`. Start with P0.
