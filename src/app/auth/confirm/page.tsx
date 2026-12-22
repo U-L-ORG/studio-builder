@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { HomeLogo } from "@/components/HomeLogo";
 import { cloudEnabled } from "@/lib/cloud/config";
 import { Confirm } from "./Confirm";
 
@@ -9,7 +10,7 @@ export default function ConfirmPage() {
   return (
     <main className="sb-auth">
       <div className="sb-auth-card">
-        <span className="sb-logo" aria-hidden="true">SB</span>
+        <HomeLogo />
         <Confirm />
       </div>
     </main>

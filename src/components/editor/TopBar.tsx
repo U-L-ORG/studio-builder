@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
+import { EditorLogo } from "./EditorLogo";
 import { Icon } from "./icons";
 import { TemplateDialog } from "./Templates";
-import { ImportSwitch } from "./ImportSite";
+import { Dialog } from "@/components/cloud/ui";
+import { PublishDialog } from "@/components/cloud/PublishDialog";
+import { usePublish } from "@/lib/cloud/publish";
 import Link from "next/link";
 import { useCloud } from "@/components/cloud/context";
 import { ShareDialog } from "@/components/cloud/ShareDialog";
 import { Avatar } from "@/components/cloud/CommentsPanel";
-import { ROLE_LABELS, canEdit } from "@/lib/cloud/config";
+import { ROLE_LABELS, canEdit, cloudEnabled } from "@/lib/cloud/config";
 import { useLive } from "@/lib/cloud/live";
 import { pageName } from "@/lib/pages";
 import { usePages } from "@/store/pages";
@@ -84,6 +87,24 @@ function TemplateSwitch() {
   );
 }
 
+/** Publishing needs a project in the team's database: this one is only in this browser. */
+function PublishSignIn({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="Publish" onClose={onClose}>
+      <p className="sb-hint">
+        {cloudEnabled
+          ? "This project is saved only in this browser, so it can't be published. Sign in with your email, make a project there, and Publish puts it online."
+          : "Publishing needs the team's Supabase project. Set it up first: the steps are in docs/SUPABASE.md and docs/PUBLISHING.md."}
+      </p>
+      {cloudEnabled && (
+        <Link className="sb-btn sb-btn--primary" href="/login">
+          Sign in
+        </Link>
+      )}
+    </Dialog>
+  );
+}
+
 export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) {
   const saveState = useEditor((s) => s.saveState);
   const preview = useEditor((s) => s.preview);
@@ -91,8 +112,15 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
   const projectName = useProject((s) => s.project.settings.name);
   const projectSaveError = useProject((s) => s.saveError);
   const [exporting, setExporting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const cloud = useCloud();
   const [sharing, setSharing] = useState(false);
+  // Releases waiting for this person's approval.
+  const waiting = usePublish((s) => (cloud?.role === "owner" ? s.list.filter((r) => r.review === "requested").length : 0));
+  const pid = cloud?.projectId;
+  useEffect(() => {
+    if (pid) void usePublish.getState().load(pid);
+  }, [pid]);
   const editable = !cloud || canEdit(cloud.role);
   const mode = useUi((s) => s.mode);
   const setMode = useUi((s) => s.setMode);
@@ -130,7 +158,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             <Icon name="back" size={18} />
           </Link>
         ) : null}
-        <div className="sb-logo" aria-hidden="true">SB</div>
+        <EditorLogo />
         {editable && !preview && (
           <div className="sb-segment" role="group" aria-label="Workspace">
             {(["site", "motion", "app"] as const).map((m) => (
@@ -154,7 +182,6 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
           </span>
         )}
         {editable && !preview && <TemplateSwitch />}
-        {editable && !preview && <ImportSwitch />}
         {editable && !preview && <ClearCanvas />}
       </nav>
       <div className="sb-topbar-end">
@@ -176,7 +203,12 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             <Icon name="play" size={14} />
           </button>
         )}
-        <button className="sb-btn sb-btn--primary" onClick={runExport} disabled={exporting} title="Download the site as a Next.js project">
+        <button className={cloud ? "sb-btn sb-btn--primary" : "sb-btn"} onClick={() => setPublishing(true)} title={waiting ? "A version is waiting for your approval" : "Put the site online"}>
+          Publish
+          {waiting > 0 && <span className="sb-count">{waiting}</span>}
+        </button>
+        {publishing && (cloud ? <PublishDialog onClose={() => setPublishing(false)} /> : <PublishSignIn onClose={() => setPublishing(false)} />)}
+        <button className={cloud ? "sb-btn" : "sb-btn sb-btn--primary"} onClick={runExport} disabled={exporting} title="Download the site as a Next.js project">
           {exporting ? "Exporting…" : "Export"}
         </button>
       </div>

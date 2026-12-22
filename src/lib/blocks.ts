@@ -421,6 +421,7 @@ export const BLOCKS: Record<string, BlockDef> = {
       colsMobile: 1,
       limit: 6,
       showDrafts: false,
+      itemPage: "",
       style: {},
     },
     fields: [

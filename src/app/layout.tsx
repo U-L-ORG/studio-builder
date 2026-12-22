@@ -6,7 +6,7 @@ import "@/styles/editor.css";
 /** The design boards are drawn in Inter. Served from our own build, not from Google at runtime. */
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-ui" });
 
-export const metadata = { title: "Studio Builder" };
+export const metadata = { title: "Studio Builder", robots: { index: false, follow: false } };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

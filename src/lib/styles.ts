@@ -445,6 +445,8 @@ export const dividerStyle = (b: Block): CSSProperties => ({
 export const collectionStyles = {
   grid: (b: Block, bp: Breakpoint): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(${gridCols(b, bp)}, minmax(0, 1fr))`, gap: 16 }),
   card: { display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: "var(--site-radius)", background: "var(--site-surface)", position: "relative" } as CSSProperties,
+  /** Added to a card that opens its item's page. */
+  linked: { color: "inherit", textDecoration: "none" } as CSSProperties,
   title: { margin: 0, fontFamily: "var(--site-font-heading)", fontSize: 19, fontWeight: 700, color: "var(--site-text)" } as CSSProperties,
   text: { margin: 0, fontFamily: "var(--site-font-body)", fontSize: 14, lineHeight: 1.55, color: "var(--site-muted)" } as CSSProperties,
   image: { display: "block", width: "100%", height: 180, objectFit: "cover", borderRadius: "calc(var(--site-radius) - 4px)" } as CSSProperties,

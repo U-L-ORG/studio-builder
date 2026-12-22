@@ -3,7 +3,7 @@ import type { Project } from "./project";
 import { BLOCKS } from "./blocks";
 import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
-import { clickAction, matchRoute } from "./data/app";
+import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { contrastRatio } from "./theme";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
@@ -132,6 +132,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
       switch (b.type) {
         case "heading":
         case "text": {
+          if (boundColumn(b, "text")) break;
           const text = str(b.props.text);
           if (!text) add({ level: "review", area: "Content", message: `An empty ${def?.label.toLowerCase() ?? b.type} on “${name}”.`, fix: "Write something or delete it.", ...here });
           else if (starter("text") || /lorem ipsum/i.test(text)) add({ level: "fix", area: "Content", message: `${label(b)} on “${name}” still has placeholder text.`, fix: "Replace it with the real text.", ...here });
@@ -156,6 +157,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           break;
         }
         case "image":
+          if (boundColumn(b, "src")) break;
           if (!str(b.props.src)) add({ level: "review", area: "Content", message: `An image on “${name}” has no picture.`, fix: "Choose a picture or delete the block.", ...here });
           else if (!str(b.props.alt)) add({ level: "review", area: "Accessibility", message: `An image on “${name}” has no alt text.`, fix: "Describe the picture in a few words for screen readers and search.", ...here });
           break;

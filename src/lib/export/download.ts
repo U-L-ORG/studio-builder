@@ -20,7 +20,7 @@ const EXT: Record<string, string> = {
 };
 
 /** Every uploaded file the site uses that is in this browser, with the public path the export gives it. */
-async function findAssets(pages: Page[], project: Project): Promise<Map<string, { path: string; blob: Blob }>> {
+async function findAssets(pages: Page[], project: Project): Promise<Map<string, { path: string; id: string; blob: Blob }>> {
   const refs = new Set<string>();
   const walk = (v: unknown) => {
     if (typeof v === "string" && v.startsWith("asset:")) refs.add(v);
@@ -32,12 +32,12 @@ async function findAssets(pages: Page[], project: Project): Promise<Map<string, 
   walk(project.theme);
   walk(project.collections);
 
-  const found = new Map<string, { path: string; blob: Blob }>();
+  const found = new Map<string, { path: string; id: string; blob: Blob }>();
   for (const ref of refs) {
     const a = await getAsset(ref.slice(6));
     if (!a) continue;
     const ext = EXT[a.type] ?? (a.name.includes(".") ? a.name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "") : "bin");
-    found.set(ref, { path: `/assets/${a.id}.${ext}`, blob: a.blob });
+    found.set(ref, { path: `/assets/${a.id}.${ext}`, id: a.id, blob: a.blob });
   }
   return found;
 }
@@ -70,4 +70,15 @@ export async function exportSite(pages: Page[], project: Project): Promise<{ fil
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return { fileName, warnings: out.warnings };
+}
+
+export type BuiltSite = { files: { path: string; data: string }[]; assets: { path: string; id: string; blob: Blob }[]; warnings: string[] };
+export async function buildSite(pages: Page[], project: Project): Promise<BuiltSite> {
+  const found = await findAssets(pages, project);
+  const out = compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null });
+  return {
+    files: Object.entries(out.files).map(([path, data]) => ({ path, data })),
+    assets: [...out.usedAssets].map((ref) => { const f = found.get(ref)!; return { path: `public${f.path}`, id: f.id, blob: f.blob }; }),
+    warnings: out.warnings,
+  };
 }

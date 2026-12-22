@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
 import { CELL_COLS, FULL_FRAME, MIN_ROWS, clampCell, fitCols, fitRows, frameFor, isCellParent, layoutCells, sectionFrame, sectionRows, stackZ, type Frame } from "@/lib/cells";
@@ -45,9 +45,10 @@ import { useUi } from "@/store/ui";
 import { useEditor } from "@/store/editor";
 import { useSite } from "@/store/project";
 import type { SiteTheme } from "@/lib/theme";
-import { DeleteButton, FormBlock, TableBlock } from "./DataBlocks";
+import { DeleteButton, SaveButton, FormBlock, TableBlock } from "./DataBlocks";
 import { EditableRich, RichText } from "./RichText";
-import { boundValue, clickAction, conditionOf, hrefTo, passes } from "@/lib/data/app";
+import { boundValue, clickAction, conditionOf, fillRoute, hrefTo, passes, routeParam } from "@/lib/data/app";
+import { cmsAddresses } from "@/lib/cms-pages";
 import { showValue } from "@/lib/data/client";
 import { usePages } from "@/store/pages";
 import { useRow } from "./RowContext";
@@ -182,6 +183,8 @@ function VideoBlock({ b, editable, fill }: { b: Block; editable: boolean; fill: 
 
 function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editable: boolean }) {
   const col = useSite((p) => p.collections.find((c) => c.id === b.props.collectionId));
+  const itemPage = usePages((s) => s.list.find((p) => p.id === b.props.itemPage && routeParam(p.route)));
+  const addresses = useMemo(() => (col && itemPage ? cmsAddresses(col) : null), [col, itemPage]);
   const note = (text: string) =>
     editable ? (
       <div style={{ padding: 24, border: "1.5px dashed var(--site-muted)", borderRadius: "var(--site-radius)", textAlign: "center", fontSize: 13, color: "var(--fg2)", fontFamily: "var(--site-font-body)" }}>{text}</div>
@@ -195,16 +198,28 @@ function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editab
   };
   return (
     <div data-group style={collectionStyles.grid(b, bp)}>
-      {items.map((it) => (
-        <article key={it.id} style={collectionStyles.card}>
+      {items.map((it) => {
+        const card = (
+          <>
           {b.props.imageField ? <MediaImage src={it.data[str(b.props.imageField)]} alt="" style={collectionStyles.image} placeholder={{ ...collectionStyles.image, background: "var(--site-background)" }} editable={false} /> : null}
           {b.props.titleField ? <h3 style={collectionStyles.title}>{val(it, "titleField") || "Untitled"}</h3> : null}
           {b.props.textField ? <p style={collectionStyles.text}>{val(it, "textField")}</p> : null}
           {it.status === "draft" && (
             <span style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "var(--site-dark)", color: "var(--site-onDark)" }}>Draft</span>
           )}
-        </article>
-      ))}
+          </>
+        );
+        return itemPage && addresses ? (
+          // In the canvas the click is kept here; Preview opens the page (see Canvas).
+          <a key={it.id} href={fillRoute(itemPage.route, addresses.get(it.id))} style={{ ...collectionStyles.card, ...collectionStyles.linked }} tabIndex={editable ? -1 : undefined} onClick={editable ? (e) => e.preventDefault() : undefined}>
+            {card}
+          </a>
+        ) : (
+          <article key={it.id} style={collectionStyles.card}>
+            {card}
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -290,7 +305,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const value = str(b.props.text);
       const style = headingStyle(b, bp, theme);
       const fromRow = bound("text");
-      if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</Tag>;
+      if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</Tag>;
       if (editable && replay !== null && fx) return <FxText key={replay} as={Tag} text={value} style={style} fx={fx} force />;
       if (editable) return <EditableRich as={Tag} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as={Tag} text={value} style={style} fx={fx} />;
@@ -304,7 +319,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const value = str(b.props.text);
       const style = paragraphStyle(b, theme);
       const fromRow = bound("text");
-      if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row" : undefined}>{fromRow}</p>;
+      if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</p>;
       if (editable && replay !== null && fx) return <FxText key={replay} as="p" text={value} style={style} fx={fx} force />;
       if (editable) return <EditableRich as="p" text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as="p" text={value} style={style} fx={fx} />;
@@ -318,6 +333,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("label");
       const value = fromRow ?? str(b.props.label, "Button");
       if (action?.kind === "delete") return <DeleteButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} />;
+      if (action?.kind === "save") return <SaveButton b={b} label={value} style={buttonStyle(b, theme)} editable={editable} onSaved={() => runEffects(action.effects)} />;
       // While editing: the typed label, editable in place. For visitors: {{variables}} filled in.
       const label = fromRow !== null ? <span>{value}</span> : editable ? <span {...inline(value)}>{value}</span> : <span><VarText text={value} /></span>;
       const run = !editable && action?.effects?.length ? () => runEffects(action.effects) : undefined;

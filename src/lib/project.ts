@@ -21,7 +21,14 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
 };
 
 export type CmsField = { id: string; name: string; type: FieldType };
-export type CmsItem = { id: string; status: "draft" | "published"; data: Record<string, unknown>; updatedAt: number };
+export type CmsItem = {
+  id: string;
+  status: "draft" | "published";
+  data: Record<string, unknown>;
+  updatedAt: number;
+  /** Last part of its page's address. Unset: made from its title (see lib/cms-pages.ts). */
+  slug?: string;
+};
 export type CmsCollection = { id: string; name: string; slug: string; fields: CmsField[]; items: CmsItem[] };
 
 export type ProjectSettings = {
@@ -144,6 +151,7 @@ export const ProjectSchema = z.object({
           status: z.enum(["draft", "published"]),
           data: z.record(z.unknown()),
           updatedAt: z.number(),
+          slug: z.string().optional(),
         }),
       ),
     }),

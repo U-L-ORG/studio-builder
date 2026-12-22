@@ -36,6 +36,7 @@
   ],
   "exclude": [
     "node_modules",
-    ".export-check"
+    ".export-check",
+    "supabase/functions"
   ]
 }
