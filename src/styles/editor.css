@@ -811,6 +811,8 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-live { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--sunken); }
 .sb-live > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sb-live a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--text2); }
+.sb-steps .sb-link { margin-right: 0; font-size: inherit; }
 .sb-releases { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
 .sb-releases li { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .sb-releases li:first-child { border-top: 0; padding-top: 4px; }
