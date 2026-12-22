@@ -11,6 +11,7 @@ import { BLOCKS, PRESETS, makeBlock } from "../src/lib/blocks";
 import { generateItemPage } from "../src/lib/data/blocks";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
 import { DEFAULT_PROJECT, type Project } from "../src/lib/project";
+import { SECTIONS } from "../src/lib/sections";
 import type { Block, Page } from "../src/lib/schema";
 
 const root = (children: Block[]): Block => ({ id: "root", type: "page", span: { desktop: 12 }, props: {}, bindings: [], actions: [], children });
@@ -71,6 +72,7 @@ const home: Page = {
     // Sticky navigation with a shadow and hide-on-scroll.
     mk("section", { rows: 2, pin: "top", pinShadow: true, pinHide: true }, { children: [mk("button", { label: "Sticky", href: "/work/case" }, { place: { desktop: { col: 1, row: 1, w: 3, h: 1 } } })] }),
     ...PRESETS.map((p) => p.build()),
+    ...SECTIONS.map((s) => s.build()),
     mk("stack", {}, { motion: motion("stagger"), children: [mk("heading"), mk("text"), mk("button", {}, { motion: motion("hover-lift") })] }),
     mk("grid", {}, { children: [mk("card", { hover: { lift: 6, shadow: "md" } }), mk("image", { src: "https://example.com/b.jpg", hover: { scale: 104 } })] }),
     mk("button", { label: "Cookie settings", href: "#cookie-settings", variant: "secondary" }),

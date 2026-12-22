@@ -61,6 +61,7 @@ export const BLOCKS: Record<string, BlockDef> = {
     defaultProps: { cellGrid: 18, rows: 6, style: {} },
     fields: [
       { key: "rows", label: "Height in squares", kind: "number", min: 1, max: 150, step: 1, unit: "rows" },
+      { key: "mobileRows", label: "Least height on phones", kind: "number", min: 0, max: 150, step: 1, unit: "rows" },
       { key: "fullBleed", label: "Full bleed", kind: "toggle", hint: "Background runs to the page edges" },
       { key: "pin", label: "When the page scrolls", kind: "select", options: ["none", "top", "bottom"], labels: ["Scrolls", "Stick top", "Stick bottom"] },
       { key: "pinShadow", label: "Shadow once the page scrolls", kind: "toggle" },

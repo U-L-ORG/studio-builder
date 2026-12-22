@@ -298,7 +298,9 @@ export function shownCells(section: Block, cells: Map<string, Cell>, bp: Breakpo
 /** Rows a section shows: its own height setting, or more if a child shown on this device reaches further down. */
 export function sectionRows(section: Block, cells: Map<string, Cell>, bp: Breakpoint = "desktop"): number {
   // On mobile the blocks restack, so the desktop height setting doesn't apply (unless it is empty).
-  const own = bp === "mobile" && cells.size ? 0 : ownRows(section);
+  // `mobileRows` sets a least height there, for room under the last block.
+  const phone = section.props.mobileRows;
+  const own = bp === "mobile" && cells.size ? (typeof phone === "number" && Number.isFinite(phone) ? Math.min(300, Math.round(phone)) : 0) : ownRows(section);
   let bottom = 0;
   for (const c of shownCells(section, cells, bp).values()) bottom = Math.max(bottom, c.row + c.h - 1);
   return Math.max(MIN_ROWS, own, bottom);
