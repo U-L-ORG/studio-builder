@@ -3,9 +3,10 @@
 import type { Page } from "../schema";
 import type { Project } from "../project";
 import { slugify } from "../project";
-import { allAssets, getAsset } from "../assets";
+import { allAssets, getAsset, imageSize } from "../assets";
 import { PROJECT_FOLDER, assetIds, projectFile } from "../project-file";
 import { compileSite } from "./compile";
+import { isRaster, type PictureSize } from "./pictures";
 import { zip } from "./zip";
 
 const EXT: Record<string, string> = {
@@ -22,8 +23,10 @@ const EXT: Record<string, string> = {
 
 const extOf = (a: { type: string; name: string }) => EXT[a.type] ?? (a.name.includes(".") ? a.name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "") : "bin");
 
+type Found = Map<string, { path: string; id: string; blob: Blob; picture: PictureSize | null }>;
+
 /** Every uploaded file the site uses that is in this browser, with the public path the export gives it. */
-async function findAssets(pages: Page[], project: Project): Promise<Map<string, { path: string; id: string; blob: Blob }>> {
+async function findAssets(pages: Page[], project: Project): Promise<Found> {
   const refs = new Set<string>();
   const walk = (v: unknown) => {
     if (typeof v === "string" && v.startsWith("asset:")) refs.add(v);
@@ -35,26 +38,32 @@ async function findAssets(pages: Page[], project: Project): Promise<Map<string, 
   walk(project.theme);
   walk(project.collections);
 
-  const found = new Map<string, { path: string; id: string; blob: Blob }>();
+  const found: Found = new Map();
   for (const ref of refs) {
     const a = await getAsset(ref.slice(6));
     if (!a) continue;
-    found.set(ref, { path: `/assets/${a.id}.${extOf(a)}`, id: a.id, blob: a.blob });
+    // Files uploaded before sizes were kept are measured now.
+    const { width, height } = !isRaster(a.type) || (a.width && a.height) ? a : await imageSize(a.blob);
+    const picture = isRaster(a.type) && width && height ? { width, height } : null;
+    found.set(ref, { path: `/assets/${a.id}.${extOf(a)}`, id: a.id, blob: a.blob, picture });
   }
   return found;
 }
 
+const compileWith = (found: Found, pages: Page[], project: Project) =>
+  compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null, pictureSize: (ref) => found.get(ref)?.picture ?? null });
+
 /** The export's warnings (missing uploads, unknown variables...), without building the zip. For the Site check. */
 export async function exportWarnings(pages: Page[], project: Project): Promise<string[]> {
   const found = await findAssets(pages, project);
-  return compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null }).warnings;
+  return compileWith(found, pages, project).warnings;
 }
 
 export type BuiltSite = { files: { path: string; data: string }[]; assets: { path: string; id: string; blob: Blob }[]; warnings: string[] };
 /** The site's files, for publishing and Export. Everything here goes online. */
 export async function buildSite(pages: Page[], project: Project): Promise<BuiltSite> {
   const found = await findAssets(pages, project);
-  const out = compileSite({ pages, project, assetPath: (ref) => found.get(ref)?.path ?? null });
+  const out = compileWith(found, pages, project);
   return {
     files: Object.entries(out.files).map(([path, data]) => ({ path, data })),
     assets: [...out.usedAssets].map((ref) => { const f = found.get(ref)!; return { path: `public${f.path}`, id: f.id, blob: f.blob }; }),
