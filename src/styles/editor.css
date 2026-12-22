@@ -653,6 +653,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-hours-ranges { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .sb-hours-range { display: flex; align-items: center; gap: 4px; width: 100%; }
 .sb-hours-range .sb-input { flex: 1; min-width: 0; padding: 5px 6px; }
+.sb-hours-range .sb-input::-webkit-calendar-picker-indicator { display: none; }
 .sb-hours-closed { line-height: 32px; color: var(--muted); }
 
 /* ─── Starter templates ─── */

@@ -450,7 +450,7 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "week", label: "Hours", kind: "week" },
       { key: "special", label: "Holidays and changes", kind: "specialDays" },
       { key: "timeZone", label: "Time zone", kind: "timeZone" },
-      { key: "show", label: "Show", kind: "select", options: ["both", "status", "table"], labels: ["Both", "Open now", "Hours"] },
+      { key: "show", label: "Show", kind: "select", options: ["both", "status", "table"], labels: ["Both", "Status", "Hours"] },
       { key: "group", label: "Join days with the same hours", kind: "toggle", hint: "Monday – Friday on one line" },
       { key: "clock", label: "Clock", kind: "select", options: ["24", "12"], labels: ["17:00", "5 PM"] },
       { key: "words", label: "Words", kind: "words" },
@@ -511,7 +511,7 @@ export const BLOCKS: Record<string, BlockDef> = {
     fields: [
       { key: "links", label: "Links", kind: "items", item: "Link", fields: [{ key: "href", label: "Link", kind: "text", placeholder: "instagram.com/yourname" }, { key: "name", label: "Name", kind: "text", placeholder: "From the link" }], blank: { href: "", name: "" }, min: 1, max: 20 },
       { key: "look", label: "Look", kind: "select", options: ["plain", "filled", "outline"], labels: ["Icons", "Filled", "Outline"] },
-      { key: "colors", label: "Colours", kind: "select", options: ["text", "networks"], labels: ["Text colour", "Networks' own"] },
+      { key: "colors", label: "Colours", kind: "select", options: ["text", "networks"], labels: ["Text", "Own colours"] },
       { key: "names", label: "Show the names", kind: "toggle" },
       { key: "size", label: "Icon size", kind: "number", min: 12, max: 64, step: 2, unit: "px" },
       { ...gap, max: 80, step: 2 },

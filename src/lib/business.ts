@@ -432,7 +432,7 @@ export const MAP_CSS = `[data-map] {
   position: relative;
   width: 100%;
   overflow: hidden;
-  background: var(--site-surface);
+  background: color-mix(in srgb, var(--site-text) 7%, var(--site-surface));
   color: var(--site-text);
 }
 [data-map] > iframe {

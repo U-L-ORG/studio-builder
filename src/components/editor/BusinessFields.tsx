@@ -5,6 +5,7 @@ import type { Block } from "@/lib/schema";
 import type { Range } from "@/site/hours";
 import { DAY_NAMES, hoursOf, wordFields } from "@/lib/business";
 import { useProject } from "@/store/project";
+import { Toggle } from "./controls";
 import { Icon } from "./icons";
 import { DraftText } from "./Inspector";
 
@@ -99,10 +100,7 @@ export function SpecialDaysField({ b, disabled, onChange }: { b: Block; disabled
                 <input type="date" value={s.until ?? ""} min={s.date || undefined} disabled={disabled} onChange={(e) => put(i, { until: e.target.value || undefined })} />
               </label>
               <Ranges name={s.label || `Day ${i + 1}`} value={Array.isArray(s.ranges) ? s.ranges : []} disabled={disabled} onChange={(v) => put(i, { ranges: v })} />
-              <label className="sb-check">
-                <input type="checkbox" checked={!!s.yearly} disabled={disabled} onChange={(e) => put(i, { yearly: e.target.checked })} />
-                Every year
-              </label>
+              <Toggle label="Every year" checked={!!s.yearly} disabled={disabled} onChange={(v) => put(i, { yearly: v })} />
             </div>
           ))}
         </div>
