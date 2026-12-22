@@ -7,6 +7,7 @@ import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
 import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { contrastRatio } from "./theme";
+import { dropdownOptions, isDropdown } from "./dropdown";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
 import { compareOf, storyOf } from "./effects/blocks";
@@ -180,9 +181,22 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           }
           break;
         }
+        case "dropdown":
         case "button": {
           if (!str(b.props.label)) add({ level: "fix", area: "Accessibility", message: `A button on “${name}” has no label.`, fix: "Give it a label that says what it does.", ...here });
           else if (starter("label")) add({ level: "fix", area: "Content", message: `A button on “${name}” still says “${str(b.props.label)}”.`, fix: "Give it a label that says what it does.", ...here });
+          if (isDropdown(b)) {
+            const options = dropdownOptions(b);
+            if (!options.length) add({ level: "fix", area: "Content", message: `${label(b)} on “${name}” has no options to open.`, fix: "Add an option with a label, or delete the block.", ...here });
+            for (const o of options) {
+              const pr = linkProblem(o.href, routes);
+              const what = `“${o.label}” in ${label(b)} on “${name}”`;
+              if (pr === "empty") add({ level: "fix", area: "Links", message: `${what} doesn't go anywhere.`, fix: "Set the option's link.", ...here });
+              if (pr === "missing") add({ level: "fix", area: "Links", message: `${what} goes to ${o.href}, which isn't a page.`, fix: "Point it at an existing page.", ...here });
+              if (pr === "insecure") add({ level: "tip", area: "Links", message: `${what} links with http://.`, fix: "Use https:// if the site supports it.", ...here });
+            }
+            break;
+          }
           const action = clickAction(b);
           if (action.kind === "link") {
             const pr = linkProblem(str(b.props.href), routes);
@@ -262,7 +276,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
   }
   // Cookie consent: a way back to the choice, and tracking code that would skip the banner.
   const all = pages.flatMap((p) => [...walk(p.root)].map((b) => ({ p, b })));
-  const reopen = all.some(({ b }) => str(b.props.href) === CONSENT_SETTINGS_HREF || str(b.props.text).includes(`(${CONSENT_SETTINGS_HREF})`));
+  const reopen = all.some(({ b }) => linksIn(b).includes(CONSENT_SETTINGS_HREF) || str(b.props.text).includes(`(${CONSENT_SETTINGS_HREF})`));
   if (project.consent.enabled && !reopen) add({ level: "review", area: "Launch", message: "Visitors can't change their cookie choice later.", fix: `Add a link to ${CONSENT_SETTINGS_HREF} in the footer (a button or [Cookie settings](${CONSENT_SETTINGS_HREF}) in text).` });
   for (const { p, b } of all) {
     if (b.type === "embed" && b.props.mode === "html" && /gtag\(|googletagmanager|fbq\(|connect\.facebook\.net|hotjar|clarity\.ms/i.test(str(b.props.code))) {

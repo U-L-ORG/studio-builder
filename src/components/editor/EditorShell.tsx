@@ -485,7 +485,7 @@ function useKeyboardShortcuts() {
       if (e.key === "Delete" || e.key === "Backspace") return s.selection.length ? run(s.removeSelected) : undefined;
       if (e.key === "Escape") return run(() => s.select(null));
       // Enter edits the selected block's text in place, like a double-click.
-      if (e.key === "Enter" && !mod && s.selection.length === 1 && ["heading", "text", "button"].includes(findBlock(s.page.root, s.selection[0])?.type ?? "")) {
+      if (e.key === "Enter" && !mod && s.selection.length === 1 && ["heading", "text", "button", "dropdown"].includes(findBlock(s.page.root, s.selection[0])?.type ?? "")) {
         const el = document.querySelector(`.sb-canvas [data-block-id="${CSS.escape(s.selection[0])}"] [data-inline-edit]`);
         // After this key press finishes, so the Enter doesn't land in the text it opens.
         if (el) return run(() => requestAnimationFrame(() => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))));
