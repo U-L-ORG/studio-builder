@@ -37,16 +37,16 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
 1. ✅ App workspace (Site/App switch): connect the site's own Supabase project for Dev and Prod with its publishable key; pick tables and columns
 2. ✅ Table block (columns, search, sort, filter, paging) and Form block (saves a row); "New page from table" for lists and forms; both export as small components reading `.env.local`
 3. ✅ Detail pages (`/clients/:id`: the param names the column matched) and bindings of heading, text, button and image to the page's row (src/lib/data/app.ts); site variables (see 4)
-4. ✅ Actions: buttons go to a page or delete the page's row (asks twice); forms save a new row or changes to the page's row, then go to a page. Buttons can also show a message and change site variables first, or only do that ("Stay on this page"). Form fields have rules (min/max characters, number range, allowed characters or a pattern, own message), shown under the field in Preview and the exported site
+4. ✅ Actions: buttons go to a page or delete the page's row (asks twice); forms save a new row or changes to the page's row, then go to a page. A button can also add a row to a table or change the page's row. Buttons can also show a message and change site variables first, or only do that ("Stay on this page"). Form fields have rules (min/max characters, number range, allowed characters or a pattern, own message), shown under the field in Preview and the exported site
    Site variables (click the empty canvas → Site variables): starting values in the project; show one in text with `{{name}}`; "Show only when" on any block. In the export they live in `components/Site.tsx` and last for the visitor's tab, across pages
 5. Auth, protected pages, preview as a role
-6. CMS collections and list blocks (done); detail pages per item (to do)
+6. ✅ CMS collections, list blocks, and a page per item with its own address (CMS → Create item page; `src/lib/cms-pages.ts`). Built ahead in the export, published items only
 
 ## Phase 5: motion and integrations
 1. ✅ Motion workspace: presets (built in and your own), timeline with draggable clips and keyframes, easing curve, five triggers; plays in Preview and in the exported site
    Text effects on headings and text (Motion tab: typewriter, words fading in; on open or on scroll) and page transitions (click the empty canvas: fade, slide up, zoom). Plain CSS in the export (`src/lib/motion/textfx.ts`), off with reduced motion
    Still to do: video options
-2. GitHub, Vercel, Supabase integrations with vault; staging and publish approvals
+2. 🟡 Publishing to Vercel: staging, approval, go live, go back to an earlier version (done; setup in docs/PUBLISHING.md). Still to do: GitHub code sync, integrations with vault
 3. SEO, redirects, accessibility checker, performance report
    ✅ SEO: per-page title, description, share image and "hide from search engines" (click the empty canvas); site address, default share image, favicon and "hide the whole site" in Settings. The export writes page metadata (Open Graph, Twitter card, canonical), robots.txt and sitemap.xml (`src/lib/seo.ts`)
    ✅ Embed block (Media): a link in a frame (maps, booking, forms; pasted <iframe> codes work) or your own HTML. Code runs in a sandboxed frame by default, and always in the editor; it can be set to run on the published page instead (`src/lib/embed.ts`). Double-click an embed in the editor to use it (play, move a map)

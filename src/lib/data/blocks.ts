@@ -3,7 +3,8 @@ import { makeBlock } from "../blocks";
 import { humanize, inputFor, isAutoColumn, type FormField, type TableDef } from "./types";
 import type { RowQuery } from "./client";
 import { withBinding, withClickAction, withSubmitAction } from "./app";
-import { slugify } from "../project";
+import { slugify, type CmsCollection } from "../project";
+import { titleField } from "../cms-pages";
 
 /** How Table and Form blocks read their settings, shared by the canvas and the export. */
 
@@ -87,6 +88,30 @@ export function generateDetail(def: TableDef, listPage: string | null): { rowTab
       }),
     ],
   };
+}
+
+/** A page for one CMS item: its title, pictures and the rest of its fields in order, each bound to the item. */
+export function generateItemPage(col: CmsCollection): { rowCollection: string; children: Block[] } {
+  const title = titleField(col);
+  const blocks: Block[] = [];
+  let row = 1;
+  const heading = place("heading", { text: col.name, level: "h1" }, row++, 18, 1);
+  blocks.push(title ? { ...heading, bindings: withBinding(heading, "text", title.id, "cms") } : heading);
+  for (const f of col.fields) {
+    if (f.id === title?.id || f.type === "toggle") continue;
+    if (f.type === "image") {
+      const image = place("image", { alt: "" }, row, 18, 7);
+      const bound = { ...image, bindings: withBinding(image, "src", f.id, "cms") };
+      blocks.push(title ? { ...bound, bindings: withBinding(bound, "alt", title.id, "cms") } : bound);
+      row += 7;
+    } else {
+      const h = f.type === "textarea" ? 3 : 1;
+      const text = place("text", { text: "" }, row, 18, h);
+      blocks.push({ ...text, bindings: withBinding(text, "text", f.id, "cms") });
+      row += h;
+    }
+  }
+  return { rowCollection: col.id, children: [makeBlock("section", { children: blocks })] };
 }
 
 /** A page's blocks generated from a table: a heading with a live list, or a form. `detailPage`: rows of the list open it. */

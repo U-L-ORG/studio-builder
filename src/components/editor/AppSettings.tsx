@@ -7,7 +7,9 @@ import {
   clickAction,
   conditionOf,
   isVarName,
+  pageCollection,
   pageRecord,
+  planSave,
   routeParam,
   submitAction,
   varName,
@@ -17,10 +19,12 @@ import {
   withSubmitAction,
   type ClickAction,
   type Effect,
+  type SaveAction,
+  type SetValue,
   type Variable,
 } from "@/lib/data/app";
 import { Icon } from "./icons";
-import { humanize } from "@/lib/data/types";
+import { humanize, isAutoColumn, type TableDef } from "@/lib/data/types";
 import { pageName, type PageMeta } from "@/lib/pages";
 import { useEditor } from "@/store/editor";
 import { usePages } from "@/store/pages";
@@ -46,36 +50,61 @@ function PageSelect({ label, value, pages, none, onChange, disabled, hint }: { l
   );
 }
 
-/** Shown with nothing selected: make the open page a detail page of a table. */
+/** Shown with nothing selected: make the open page show one row of a table, or one CMS item. */
 export function PageRowSettings() {
   const route = useEditor((s) => s.page.route);
   const root = useEditor((s) => s.page.root);
   const readOnly = useEditor((s) => s.readOnly);
   const tables = useProject((s) => s.project.data.tables);
-  if (!tables.length) return null;
+  const collections = useProject((s) => s.project.collections);
+  if (!tables.length && !collections.length) return null;
   const param = routeParam(route);
+  const col = collections.find((c) => c.id === root.props.rowCollection);
   const table = typeof root.props.rowTable === "string" ? root.props.rowTable : "";
   const def = tables.find((t) => t.name === table);
   return (
     <section className="sb-section" style={{ marginTop: 20 }}>
       <h3 className="sb-section-title">This page</h3>
       {!param ? (
-        <p className="sb-hint">To show one row of a table on this page, give it an address with a part filled from the row, like /clients/:id (Pages → Name and address).</p>
+        <p className="sb-hint">To show one CMS item or one row of a table on this page, give it an address with a part that changes, like /blog/:slug or /clients/:id (Pages → Name and address).</p>
       ) : (
         <>
           <label className="sb-field">
-            <span>Shows a row of</span>
-            <select value={table} disabled={readOnly} onChange={(e) => useEditor.getState().updateProps(root.id, { rowTable: e.target.value })}>
-              <option value="">Choose a table</option>
-              {tables.map((t) => (
-                <option key={t.name} value={t.name}>
-                  {humanize(t.name)}
-                </option>
-              ))}
+            <span>Shows one of</span>
+            <select
+              value={col ? `cms:${col.id}` : def ? `table:${table}` : ""}
+              disabled={readOnly}
+              onChange={(e) => {
+                const [kind, ...rest] = e.target.value.split(":");
+                const id = rest.join(":");
+                useEditor.getState().updateProps(root.id, { rowTable: kind === "table" ? id : "", rowCollection: kind === "cms" ? id : "" });
+              }}
+            >
+              <option value="">Choose a collection or table</option>
+              {collections.length > 0 && (
+                <optgroup label="CMS">
+                  {collections.map((c) => (
+                    <option key={c.id} value={`cms:${c.id}`}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {tables.length > 0 && (
+                <optgroup label="Database tables">
+                  {tables.map((t) => (
+                    <option key={t.name} value={`table:${t.name}`}>
+                      {humanize(t.name)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
           <p className="sb-hint">
-            {def && !def.columns.some((c) => c.name === param)
+            {col
+              ? "Each published item gets its own page here. Select a heading, text, button or image to show its fields."
+              : def && !def.columns.some((c) => c.name === param)
               ? `“${def.name}” has no “${param}” column. The address part :${param} must name the column it matches, like :id.`
               : `The row whose “${param}” matches the address. Select a heading, text, button or image to show its values.`}
           </p>
@@ -94,9 +123,14 @@ export function AppSection({ b }: { b: Block }) {
   const pages = usePages((s) => s.list);
   const { patch } = useEditor.getState();
   const disabled = !!b.locked;
-  const record = pageRecord(route, rowTable);
+  const rowCollection = useEditor((s) => s.page.root.props.rowCollection);
+  const collections = useProject((s) => s.project.collections);
+  const col = collections.find((c) => c.id === pageCollection(route, rowCollection));
+  const record = col ? null : pageRecord(route, rowTable);
   const def = record ? tables.find((t) => t.name === record.table) : undefined;
-  const bindable = record && def ? (BINDABLE[b.type] ?? []) : [];
+  /** What the page's row or item offers to its blocks. */
+  const fields: RowField[] = col ? col.fields.map((f) => ({ key: f.id, label: f.name, image: f.type === "image" })) : (def?.columns ?? []).map((c) => ({ key: c.name, label: humanize(c.name) }));
+  const bindable = fields.length ? (BINDABLE[b.type] ?? []) : [];
   const detailPages = pages.filter((p) => routeParam(p.route));
   const others = pages.filter((p) => p.id !== pageId);
   const parts: React.ReactNode[] = [];
@@ -104,17 +138,19 @@ export function AppSection({ b }: { b: Block }) {
   if (bindable.length) {
     parts.push(
       <section key="bind" className="sb-section">
-        <h3 className="sb-section-title">From this page&apos;s row</h3>
+        <h3 className="sb-section-title">From this page&apos;s {col ? "item" : "row"}</h3>
         {bindable.map(({ prop, label }) => (
           <label key={prop} className="sb-field">
             <span>{label}</span>
-            <select value={boundColumn(b, prop) ?? ""} disabled={disabled} onChange={(e) => patch(b.id, { bindings: withBinding(b, prop, e.target.value || null) })}>
-              <option value="">Typed in (not from the row)</option>
-              {def!.columns.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {humanize(c.name)}
-                </option>
-              ))}
+            <select value={boundColumn(b, prop) ?? ""} disabled={disabled} onChange={(e) => patch(b.id, { bindings: withBinding(b, prop, e.target.value || null, col ? "cms" : "table") })}>
+              <option value="">{prop === "src" ? "Chosen above" : "Typed in"}</option>
+              {fields
+                .filter((f) => !col || !!f.image === (prop === "src"))
+                .map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
             </select>
           </label>
         ))}
@@ -132,21 +168,30 @@ export function AppSection({ b }: { b: Block }) {
         <label className="sb-field">
           <span>Action</span>
           <select
-            value={a.kind}
+            value={a.kind === "save" ? a.mode : a.kind}
             disabled={disabled}
             onChange={(e) => {
               const v = e.target.value;
               const fx = v !== "delete" && a.effects?.length ? { effects: a.effects } : {};
+              if (v === "insert" || v === "update") return set({ kind: "save", mode: v, table: v === "update" ? (record?.table ?? "") : (tables[0]?.name ?? ""), values: [], then: "", ...fx });
               set(v === "navigate" ? { kind: "navigate", page: others[0]?.id ?? "", ...fx } : v === "delete" ? { kind: "delete", then: "" } : v === "none" ? { kind: "none", effects: a.effects ?? [] } : { kind: "link", ...fx });
             }}
           >
             <option value="link">Open the link</option>
             <option value="navigate">Go to a page</option>
             <option value="none">Stay on this page</option>
+            <option value="insert">Add a row to a table</option>
+            <option value="update">Change this page&apos;s row</option>
             <option value="delete">Delete this page&apos;s row</option>
           </select>
         </label>
         {a.kind !== "delete" && <EffectsEditor effects={a.effects ?? []} disabled={disabled} onChange={(effects) => set({ ...a, effects } as ClickAction)} />}
+        {a.kind === "save" && (
+          <>
+            <SaveSettings a={a} tables={tables} def={a.mode === "update" ? def : tables.find((t) => t.name === a.table)} fields={fields} onDetailPage={!!record} disabled={disabled} onChange={(next) => set({ ...next, ...(a.effects ? { effects: a.effects } : {}) })} />
+            <PageSelect label="Then go to" value={a.then} pages={others.filter((p) => !routeParam(p.route))} none="Stay on this page" disabled={disabled} onChange={(id) => set({ ...a, then: id })} />
+          </>
+        )}
         {a.kind === "navigate" && (
           <PageSelect
             label="Page"
@@ -164,6 +209,23 @@ export function AppSection({ b }: { b: Block }) {
             <p className="sb-hint">{record ? "Visitors click twice: the button asks once more before deleting." : "Only works on a detail page: this page has no row (click the empty canvas to set one up)."}</p>
           </>
         )}
+      </section>,
+    );
+  }
+
+  if (b.type === "collection" && b.props.collectionId) {
+    parts.push(
+      <section key="items" className="sb-section">
+        <h3 className="sb-section-title">Items</h3>
+        <PageSelect
+          label="Clicking a card opens"
+          value={String(b.props.itemPage ?? "")}
+          pages={detailPages}
+          none={detailPages.length ? "Nothing" : "No item page yet"}
+          disabled={disabled}
+          onChange={(id) => useEditor.getState().updateProps(b.id, { itemPage: id })}
+          hint="Choose the page that shows one item of this collection. Make it in CMS → Create item page."
+        />
       </section>,
     );
   }
@@ -209,6 +271,93 @@ export function AppSection({ b }: { b: Block }) {
   parts.push(<ShowWhen key="when" b={b} />);
 
   return parts.length ? <>{parts}</> : null;
+}
+
+type RowField = { key: string; label: string; image?: boolean };
+
+/** The table and values a button saves. */
+function SaveSettings({ a, tables, def, fields, onDetailPage, disabled, onChange }: { a: SaveAction; tables: TableDef[]; def?: TableDef; fields: RowField[]; onDetailPage: boolean; disabled: boolean; onChange: (a: SaveAction) => void }) {
+  const put = (i: number, v: SetValue) => onChange({ ...a, values: a.values.map((x, j) => (j === i ? v : x)) });
+  const free = def?.columns.filter((c) => !a.values.some((v) => v.column === c.name)) ?? [];
+  const missing = a.mode === "insert" ? (def?.columns.filter((c) => c.required && !isAutoColumn(c.name) && !a.values.some((v) => v.column === c.name)) ?? []) : [];
+  const { problems } = planSave(a, def, fields.map((f) => f.key));
+  if (a.mode === "update" && !onDetailPage) return <p className="sb-hint">Only works on a detail page: this page has no database row (click the empty canvas to set one up).</p>;
+  return (
+    <>
+      {a.mode === "insert" && (
+        <label className="sb-field">
+          <span>Table</span>
+          <select value={def ? a.table : ""} disabled={disabled} onChange={(e) => onChange({ ...a, table: e.target.value, values: [] })}>
+            <option value="">{tables.length ? "Choose a table" : "No tables: connect one in App → Data"}</option>
+            {tables.map((t) => (
+              <option key={t.name} value={t.name}>
+                {humanize(t.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {def && (
+        <div className="sb-field sb-items">
+          <span>Values to save</span>
+          {a.values.length > 0 && (
+            <div className="sb-item-list">
+              {a.values.map((v, i) => (
+                <div key={v.column} className="sb-item">
+                  <div className="sb-item-top">
+                    <span>{humanize(v.column)}</span>
+                    <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${humanize(v.column)}`} disabled={disabled} onClick={() => onChange({ ...a, values: a.values.filter((_, j) => j !== i) })}>
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
+                  <label className="sb-field">
+                    <span>Comes from</span>
+                    <select value={v.how} disabled={disabled} onChange={(e) => put(i, { ...v, how: e.target.value as SetValue["how"], value: e.target.value === "field" ? (fields[0]?.key ?? "") : "" })}>
+                      <option value="value">Typed here</option>
+                      <option value="now">Date and time of the click</option>
+                      {(fields.length > 0 || v.how === "field") && <option value="field">This page</option>}
+                    </select>
+                  </label>
+                  {v.how === "value" && (
+                    <label className="sb-field">
+                      <span>Value</span>
+                      <input key={v.value} className="sb-input" defaultValue={v.value} disabled={disabled} placeholder="Empty" onBlur={(e) => e.target.value !== v.value && put(i, { ...v, value: e.target.value })} />
+                    </label>
+                  )}
+                  {v.how === "field" && (
+                    <label className="sb-field">
+                      <span>Field</span>
+                      <select value={fields.some((f) => f.key === v.value) ? v.value : ""} disabled={disabled} onChange={(e) => put(i, { ...v, value: e.target.value })}>
+                        <option value="">Choose</option>
+                        {fields.map((f) => (
+                          <option key={f.key} value={f.key}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {free.length > 0 && (
+            <select aria-label="Add a value" value="" disabled={disabled} onChange={(e) => e.target.value && onChange({ ...a, values: [...a.values, { column: e.target.value, how: "value", value: "" }] })}>
+              <option value="">Add a column…</option>
+              {free.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {humanize(c.name)}
+                </option>
+              ))}
+            </select>
+          )}
+          {a.values.length > 0 && problems.length > 0 && <small className="sb-hint">This won&apos;t save yet: {problems[0]}.</small>}
+          {missing.length > 0 && <small className="sb-hint">The table also needs: {missing.map((c) => humanize(c.name)).join(", ")}.</small>}
+          <small className="sb-hint">Visitors can see and change what a button sends, so your table&apos;s row level security must decide what may be saved.</small>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Messages and variable changes a button runs, in order, before it goes anywhere. */

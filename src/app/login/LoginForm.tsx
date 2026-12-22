@@ -14,13 +14,27 @@ import { supabase } from "@/lib/cloud/browser";
  */
 const sender = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false } });
 
-export function LoginForm({ next, linkError }: { next: string; linkError: boolean }) {
+export function LoginForm({ next, linkError, google }: { next: string; linkError: boolean; google: boolean }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "admin">("idle");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(linkError ? "That sign-in link didn't work. It may have expired or been used already. Ask for a new one here." : null);
+
+  const [leaving, setLeaving] = useState(false);
+  const withGoogle = async () => {
+    setLeaving(true);
+    setError(null);
+    const redirect = new URL("/auth/confirm", location.origin);
+    redirect.searchParams.set("next", safeNext(next));
+    // Always ask which account: people often have a personal one and a work one.
+    const { error } = await supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirect.toString(), queryParams: { prompt: "select_account" } } });
+    if (error) {
+      setError(error.message);
+      setLeaving(false);
+    }
+  };
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,16 +156,24 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
   }
   return (
     <form onSubmit={send} className="sb-stack" style={{ gap: 12 }}>
+      {google && (
+        <>
+          <button className="sb-btn sb-btn--primary" type="button" disabled={leaving} onClick={withGoogle}>
+            {leaving ? "Opening Google…" : "Continue with Google"}
+          </button>
+          <p className="sb-auth-or">or</p>
+        </>
+      )}
       <label className="sb-field">
         <span>Work email</span>
-        <input type="email" required autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="email" required autoComplete="email" autoFocus={!google} value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       {error && (
         <p className="sb-error" role="alert">
           {error}
         </p>
       )}
-      <button className="sb-btn sb-btn--primary" type="submit" disabled={state === "sending"}>
+      <button className={google ? "sb-btn" : "sb-btn sb-btn--primary"} type="submit" disabled={state === "sending"}>
         {state === "sending" ? "Sending…" : "Email me a link"}
       </button>
       {/* TEMPORARY, remove before the live version: local Admin Login, dev mode only. */}

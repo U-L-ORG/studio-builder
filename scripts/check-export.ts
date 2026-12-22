@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { compileSite } from "../src/lib/export/compile";
 import { BLOCKS, PRESETS, makeBlock } from "../src/lib/blocks";
+import { generateItemPage } from "../src/lib/data/blocks";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
 import { DEFAULT_PROJECT, type Project } from "../src/lib/project";
 import type { Block, Page } from "../src/lib/schema";
@@ -125,7 +126,29 @@ const nested: Page = { ...home, id: "nested", name: "Case", route: "/work/case",
 // A password-protected page: adds the middleware, the password page and its route handler.
 const members: Page = { ...home, id: "members", name: "Members", route: "/members", root: { ...root([mk("heading", { text: "Members only" })]), props: { access: "password" } } };
 
-const { files, warnings } = compileSite({ pages: [home, nested, members], project, assetPath: () => null });
+// One page per CMS item, cards that open it, and buttons that save rows.
+const saves = (type: "insert" | "update", values: unknown[], more: unknown[] = []) => ({ actions: [{ trigger: "click", steps: [...more, { type, args: { table: "leads", values } }] }] }) as Partial<Block>;
+const itemPage = generateItemPage(project.collections[0]);
+const post: Page = {
+  ...home,
+  id: "post",
+  name: "Post",
+  route: "/posts/:slug",
+  root: { ...root([...itemPage.children, mk("button", { label: "Interested" }, saves("insert", [{ column: "email", how: "value", value: "a@b.co" }, { column: "note", how: "field", value: "f1" }]))]), props: { rowCollection: itemPage.rowCollection } },
+};
+const lists: Page = {
+  ...home,
+  id: "lists",
+  name: "Lists",
+  route: "/posts",
+  root: root([
+    mk("collection", { collectionId: "c1", titleField: "f1", itemPage: "post" }),
+    mk("button", { label: "Sign up" }, saves("insert", [{ column: "email", how: "value", value: "a@b.co" }], [{ type: "toast", args: { text: "Thanks" } }])),
+  ]),
+};
+const lead: Page = { ...home, id: "lead", name: "Lead", route: "/leads/:id", root: { ...root([mk("button", { label: "Done" }, saves("update", [{ column: "note", how: "value", value: "done" }, { column: "email", how: "field", value: "email" }]))]), props: { rowTable: "leads" } } };
+
+const { files, warnings } = compileSite({ pages: [home, nested, members, post, lists, lead], project, assetPath: () => null });
 
 const out = join(process.cwd(), ".export-check");
 rmSync(out, { recursive: true, force: true });

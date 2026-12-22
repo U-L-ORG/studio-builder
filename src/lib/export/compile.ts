@@ -8,12 +8,15 @@ import { parseRich, safeLink } from "../richtext";
 import { canStagger, clipOf } from "../motion/model";
 import { PLAYER_SOURCE, loadCss, waitCss } from "./motion";
 import { DATA_LIB, FORM_COMPONENT, ROW_COMPONENT, TABLE_COMPONENT } from "./data-components";
-import { boundColumn, clickAction, conditionOf, matchRoute, pageRecord, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
+import { itemHead, itemLib } from "./item-page";
+import { saveButtonComponent } from "./save-button";
+import { boundColumn, clickAction, conditionOf, fillRoute, matchRoute, pageCollection, pageRecord, planSave, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
 import { siteComponent } from "./site";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS, fxDelay, fxPieces, pageTransitionOf, textFxOf, type TextFx } from "../motion/textfx";
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
-import { inSitemap, pageSeo, siteName, siteOrigin } from "../seo";
+import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
+import { inSitemap, pageSeo, pageSeoFields, siteName, siteOrigin } from "../seo";
 import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
 import { hoverCss, hoverOf } from "../hover";
 import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
@@ -221,6 +224,15 @@ type Ctx = {
   rowParts: Set<string>;
   /** The open page's row, when it is a detail page. */
   record: PageRecord | null;
+  /** The open page's collection, when it shows one CMS item: the page's code has it as "entry". */
+  item: CmsCollection | null;
+  /** This page writes a value of its item as text (lib/item). */
+  needsShow: boolean;
+  /** This page has a button that saves a row; "saveEffects": some save button also runs messages or variable changes. */
+  needsSave: boolean;
+  saveEffects: boolean;
+  /** Item pages by id: their address and collection. */
+  itemPages: Map<string, { route: string; collection: string }>;
   routes: Set<string>;
   /** Page id → address, for actions. */
   pageRoutes: Map<string, string>;
@@ -266,10 +278,22 @@ function animate(b: Block, ctx: Ctx, c: string) {
   }
 }
 
+/** The page's item's value for a field, as code; null with a warning when the field was removed. */
+function itemValue(fieldId: string, ctx: Ctx): string | null {
+  if (ctx.item!.fields.some((f) => f.id === fieldId)) return `entry[${js(fieldKey(ctx.item!, fieldId))}]`;
+  ctx.warnings.push(`A block on “${ctx.page}” shows a field that “${ctx.item!.name}” doesn't have, so it shows its typed content.`);
+  return null;
+}
+
 /** A prop's row column, if it is bound and the page has a row; warns when the page has none. */
 function bound(b: Block, prop: string, ctx: Ctx): string | null {
   const col = boundColumn(b, prop);
   if (!col) return null;
+  if (ctx.item) {
+    const value = itemValue(col, ctx);
+    if (value) ctx.needsShow = true;
+    return value && `{show(${value})}`;
+  }
   if (!ctx.record) {
     ctx.warnings.push(`A block on “${ctx.page}” shows a value from a row, but the page isn't a detail page, so it shows its typed text.`);
     return null;
@@ -375,6 +399,28 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
         ctx.rowParts.add("DeleteButton");
         return wrap(`<DeleteButton className="${c}__e"${then ? ` then={${js(then)}}` : ""}>${label}</DeleteButton>`);
       }
+      if (action.kind === "save") {
+        ctx.sheet.add(`.${c}__e`, () => ({ border: 0, background: "transparent", cursor: "pointer", ...buttonStyle(b, theme) }));
+        const update = action.mode === "update";
+        if (update && !ctx.record) {
+          ctx.warnings.push(`A button on “${ctx.page}” changes the page's row, but the page isn't a detail page, so it was left out.`);
+          return "";
+        }
+        const { tables } = ctx.project.data;
+        const own = tables.find((t) => t.name === ctx.record?.table);
+        const fields = ctx.item ? ctx.item.fields.map((f) => f.id) : (own?.columns.map((x) => x.name) ?? []);
+        const { cells, problems } = planSave(action, update ? own : tables.find((t) => t.name === action.table), fields);
+        if (problems.length) {
+          ctx.warnings.push(`A button on “${ctx.page}” can't save, so it was left out: ${problems[0]}.`);
+          return "";
+        }
+        ctx.needsSave = true;
+        if (fx) ctx.saveEffects = true;
+        // An item's values are known when the site is built; a row's are read in the browser.
+        const values = cells.map((x) => ("field" in x && ctx.item ? `{ column: ${js(x.column)}, is: ${itemValue(x.field, ctx)} }` : JSON.stringify(x)));
+        const then = action.then ? actionRoute(action.then, ctx) : null;
+        return wrap(`<SaveButton className="${c}__e"${update ? "" : ` table={${js(action.table)}}`} values={[${values.join(", ")}]}${then ? ` then={${js(then)}}` : ""}${fx ? ` effects={${fx}}` : ""}>${label}</SaveButton>`);
+      }
       if (action.kind === "navigate") {
         const to = actionRoute(action.page, ctx) ?? "#";
         if (routeParam(to)) {
@@ -421,6 +467,13 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
         ctx.rowParts.add("RowImage");
         const altCol = boundColumn(b, "alt");
         return wrap(`<div className="${c}__e">\n  <RowImage className="${c}__i" column={${js(srcCol)}} alt={${js(alt)}}${altCol ? ` altColumn={${js(altCol)}}` : ""} />\n</div>`);
+      }
+      const itemSrc = srcCol && ctx.item ? itemValue(srcCol, ctx) : null;
+      if (itemSrc) {
+        // The item's picture, or the placeholder when it has none.
+        ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp)) }));
+        const text = bound(b, "alt", ctx)?.slice(1, -1) ?? js(alt);
+        return wrap(`<div className="${c}__e">\n  {${itemSrc} ? (\n    // eslint-disable-next-line @next/next/no-img-element\n    <img className="${c}__i" src={String(${itemSrc})} alt={${text}} />\n  ) : (\n    <div className="${c}__i" role="img" aria-label={${text} || "Image"} />\n  )}\n</div>`);
       }
       const src = media(ctx, b.props.src);
       if (!src) {
@@ -643,6 +696,14 @@ function collection(b: Block, ctx: Ctx, c: string): string {
     parts.push(`<p className="${c}__p">{String(item[${js(text)}] ?? "")}</p>`);
   }
   const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
+  const target = b.props.itemPage ? ctx.itemPages.get(str(b.props.itemPage)) : undefined;
+  if (target?.collection === col.id) {
+    ctx.sheet.add(`.${c}__card`, () => ({ ...collectionStyles.card, ...collectionStyles.linked }));
+    const [before, after] = target.route.split(`:${routeParam(target.route)}`);
+    const href = `${js(before)} + String(item.${ADDRESS})${after ? ` + ${js(after)}` : ""}`;
+    return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {(${varName} as Record<string, unknown>[]).slice(0, ${limit}).map((item) => (\n      <a key={String(item.id)} className="${c}__card" href={${href}}>\n${indent(parts.join("\n"), 8)}\n      </a>\n    ))}\n  </div>\n</div>`;
+  }
+  if (b.props.itemPage) ctx.warnings.push(`The cards on “${ctx.page}” open a page that doesn't show an item of “${col.name}”, so they don't link anywhere.`);
   return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${varName}.slice(0, ${limit}).map((item: Record<string, unknown>) => (\n      <article key={String(item.id)} className="${c}__card">\n${indent(parts.join("\n"), 8)}\n      </article>\n    ))}\n  </div>\n</div>`;
 }
 
@@ -733,10 +794,12 @@ function fieldKey(col: CmsCollection, fieldId: string): string {
 }
 
 function collectionJson(col: CmsCollection, ctx: Ctx): string {
+  // Only collections with an item page need addresses.
+  const addresses = [...ctx.itemPages.values()].some((p) => p.collection === col.id) ? cmsAddresses(col) : null;
   const items = col.items
     .filter((i) => i.status === "published")
     .map((i) => {
-      const row: Record<string, unknown> = { id: i.id };
+      const row: Record<string, unknown> = { id: i.id, ...(addresses ? { [ADDRESS]: addresses.get(i.id) } : {}) };
       for (const f of col.fields) {
         const v = i.data[f.id];
         row[fieldKey(col, f.id)] = f.type === "image" ? media(ctx, v) : (v ?? null);
@@ -746,6 +809,7 @@ function collectionJson(col: CmsCollection, ctx: Ctx): string {
   return JSON.stringify(items, null, 2) + "\n";
 }
 
+export const DATA_WARNING = "The site reads your database: copy .env.example to .env.local and add your publishable key before running it.";
 const DATA_NOTE = "- `lib/data.ts`: reads and writes your Supabase tables. Copy `.env.example` to `.env.local` and add the publishable key\n";
 
 const VIDEO_COMPONENT = `"use client";
@@ -787,6 +851,26 @@ export default function Video({ className, src, poster, embed, query = "", autop
   return <video key={String(play)} className={className} src={src} poster={poster} autoPlay={play} muted={muted || play} loop={loop} controls={controls} playsInline />;
 }
 `;
+
+/** An item page's data and per-item metadata. The page's own description and share image, if set, win over the item's. */
+function itemPageHead(p: Page, col: CmsCollection, items: string, param: string, ctx: Ctx): string {
+  const { settings } = ctx.project;
+  const own = pageSeoFields(p.root);
+  const seo = pageSeo(p, pageName(p), settings);
+  const image = media(ctx, seo.image);
+  const key = (f: { id: string } | undefined) => (f ? fieldKey(col, f.id) : null);
+  return itemHead({
+    items,
+    param,
+    route: p.route,
+    origin: siteOrigin(settings.siteUrl),
+    siteName: siteName(settings),
+    title: key(titleField(col)),
+    description: own.description ? null : key(col.fields.find((f) => f.type === "textarea")),
+    image: own.image ? null : key(col.fields.find((f) => f.type === "image")),
+    page: { title: seo.title, description: seo.description || undefined, images: image ? [image] : undefined },
+  });
+}
 
 /** A page's title, description and link preview, falling back to the site's settings. */
 function pageMetadata(p: Page, ctx: Ctx): string {
@@ -869,21 +953,33 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     warnedOrigin: false,
     rowParts: new Set(),
     record: null,
+    item: null,
+    needsShow: false,
+    needsSave: false,
+    saveEffects: false,
+    itemPages: new Map(pages.flatMap((p) => ((id) => (id && project.collections.some((c) => c.id === id) ? [[p.id, { route: p.route, collection: id }] as const] : []))(pageCollection(p.route, p.root.props.rowCollection)))),
     motionCss: new Map(),
     motion: [],
     routes: new Set(pages.map((p) => p.route)),
     pageRoutes: new Map(pages.map((p) => [p.id, p.route])),
     page: "",
   };
-  const used = { video: false, table: false, form: false, row: false, motion: false, site: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const used = { show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
     const up = "../".repeat(depth + 1);
-    const record = pageRecord(p.route, p.root.props.rowTable);
-    if (routeParam(p.route) && !record) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, motion: [], page: pageName(p) });
+    const itemPage = ctx.itemPages.get(p.id);
+    const item = itemPage ? project.collections.find((c) => c.id === itemPage.collection)! : null;
+    const record = item ? null : pageRecord(p.route, p.root.props.rowTable);
+    if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
+    if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
+    else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsShow: false, needsSave: false, motion: [], page: pageName(p) });
     const body = p.root.children.map((b) => emitBlock(b, p.root, ctx)).filter(Boolean).join("\n\n");
+    // The item page's own data, from the same content file as the collection's lists.
+    const itemsVar = item ? `items_${slugify(item.slug).replace(/-/g, "_")}` : "";
+    if (item) ctx.imports.set(itemsVar, `content/${item.slug}.json`);
     const rowImports = [...(record ? ["RowPage"] : []), ...ctx.rowParts];
     const imports = [
       `import type { Metadata } from "next";`,
@@ -891,6 +987,9 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
       ...(ctx.needsVideo ? [`import Video from "${up}components/Video";`] : []),
       ...(ctx.needsTable ? [`import DataTable from "${up}components/DataTable";`] : []),
       ...(ctx.needsForm ? [`import DataForm from "${up}components/DataForm";`] : []),
+      ...(ctx.needsSave ? [`import SaveButton from "${up}components/SaveButton";`] : []),
+      ...(ctx.needsShow ? [`import { show } from "${up}lib/item";`] : []),
+      ...(item ? [`import { notFound } from "next/navigation";`] : []),
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
       ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
       ...(ctx.textFxObserver ? [`import TextFx from "${up}components/TextFx";`] : []),
@@ -903,6 +1002,8 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     used.video ||= ctx.needsVideo;
     used.table ||= ctx.needsTable;
     used.form ||= ctx.needsForm;
+    used.save ||= ctx.needsSave;
+    used.show ||= ctx.needsShow;
     used.row ||= rowImports.length > 0;
     used.motion ||= ctx.motion.length > 0;
     for (const w of ctx.widgets) used.widgets.add(w);
@@ -922,7 +1023,18 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     const param = routeParam(p.route);
     // A detail page reads its row in the browser, like the Table block, using the address part as the key.
     pageFiles[`app${folder ? `/${folder}` : ""}/page.tsx`] =
-      record && param
+      item && param
+        ? `${imports.join("\n")}\n\n${meta.replace("export const metadata", "const metadata")}${itemPageHead(p, item, itemsVar, param, ctx)}${motion}export default async function Page({ params }: { params: Promise<{ ${param}: string }> }) {
+  const entry = find((await params)[${js(param)}]);
+  if (!entry) notFound();
+  return (
+    ${mainTag}
+${indent(content, 6)}
+    </main>
+  );
+}
+`
+        : record && param
         ? `${imports.join("\n")}\n\n${meta}${motion}export default async function Page({ params }: { params: Promise<{ ${param}: string }> }) {
   const value = (await params)[${js(param)}];
   return (
@@ -1111,21 +1223,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       ) + "\n",
     "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nexport default nextConfig;\n`,
     ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n",
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${used.table || used.form || used.row ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${used.table || used.form || used.row || used.save ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
     "app/robots.ts": robotsSource(settings.noindex, origin),
   };
-  if (origin) files["app/sitemap.ts"] = sitemapSource(origin, pages.filter((p) => inSitemap(p, settings)).map((p) => p.route));
+  // Item pages are listed once per published item.
+  const listed = pages.flatMap((p) => {
+    const itemPage = ctx.itemPages.get(p.id);
+    if (!itemPage) return inSitemap(p, settings) ? [p.route] : [];
+    if (isLocked(p) || pageSeo(p, "", settings).noindex) return [];
+    const col = project.collections.find((c) => c.id === itemPage.collection)!;
+    const at = cmsAddresses(col);
+    return col.items.filter((i) => i.status === "published").map((i) => fillRoute(p.route, at.get(i.id)));
+  });
+  if (origin) files["app/sitemap.ts"] = sitemapSource(origin, listed);
   if (used.table) files["components/DataTable.tsx"] = TABLE_COMPONENT;
   if (used.form) files["components/DataForm.tsx"] = FORM_COMPONENT;
-  if (used.table || used.form || used.row) {
+  if (used.show) files["lib/item.ts"] = itemLib(settings.language || "en");
+  if (used.save) files["components/SaveButton.tsx"] = saveButtonComponent(ctx.saveEffects);
+  if (used.table || used.form || used.row || used.save) {
     files["components/Row.tsx"] = ROW_COMPONENT;
     files["lib/data.ts"] = DATA_LIB;
     // The address only: each copy of the site gets its key from its own environment.
     files[".env.example"] = `# Copy to .env.local and fill in the key\nNEXT_PUBLIC_SUPABASE_URL=${project.data.prod?.url ?? project.data.dev?.url ?? ""}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\n`;
-    ctx.warnings.push("The site reads your database: copy .env.example to .env.local and add your publishable key before running it.");
+    ctx.warnings.push(DATA_WARNING);
   }
   if (locked.length) {
     files["middleware.ts"] = middlewareSource(locked.map((p) => p.route));
@@ -1138,7 +1261,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.motion) files["components/Motion.tsx"] = PLAYER_SOURCE;
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
-  if (used.site || ctx.toasts) files["components/Site.tsx"] = siteComponent(project.variables);
+  if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;

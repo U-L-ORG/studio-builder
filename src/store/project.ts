@@ -38,7 +38,7 @@ type ProjectState = {
   updateField: (collectionId: string, fieldId: string, patch: Partial<Omit<CmsField, "id">>) => void;
   removeField: (collectionId: string, fieldId: string) => void;
   addItem: (collectionId: string) => void;
-  updateItem: (collectionId: string, itemId: string, patch: Partial<Pick<CmsItem, "status">> & { data?: Record<string, unknown> }) => void;
+  updateItem: (collectionId: string, itemId: string, patch: Partial<Pick<CmsItem, "status" | "slug">> & { data?: Record<string, unknown> }) => void;
   removeItem: (collectionId: string, itemId: string) => void;
   /** Saved blocks: "presets" are starting points; "components" are reusable blocks whose copies stay linked. */
   saveBlock: (kind: "presets" | "components", name: string, block: Block) => string;
@@ -209,7 +209,7 @@ export const useProject = create<ProjectState>((set, get) => {
         ...c,
         items: c.items.map((it) =>
           it.id === iid
-            ? { ...it, status: patch.status ?? it.status, data: patch.data ? { ...it.data, ...patch.data } : it.data, updatedAt: Date.now() }
+            ? { ...it, status: patch.status ?? it.status, slug: patch.slug === undefined ? it.slug : patch.slug || undefined, data: patch.data ? { ...it.data, ...patch.data } : it.data, updatedAt: Date.now() }
             : it,
         ),
       })),

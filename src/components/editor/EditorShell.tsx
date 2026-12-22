@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ImportFromLink } from "./ImportSite";
 import {
   DndContext,
   DragOverlay,
@@ -342,7 +341,6 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     >
       <div className="sb-app" data-preview={preview || undefined}>
         <TopBar panels={panels} panel={panel} />
-        {editable && <ImportFromLink />}
         {notice && (
           <div className="sb-banner" role="alert">
             <span>{notice}</span>
@@ -461,6 +459,8 @@ function useKeyboardShortcuts() {
         if (e.key === "Escape") s.setPreview(false);
         return;
       }
+      // An open dialog has the keyboard: Escape closes it, and Delete must not reach the blocks behind it.
+      if (document.querySelector(".sb-dialog:modal")) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const run = (fn: () => void) => {

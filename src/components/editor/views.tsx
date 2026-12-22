@@ -5,6 +5,11 @@ import { uploadAsset, useMediaSrc } from "@/lib/assets";
 import { FIELD_TYPES, FIELD_TYPE_LABELS, slugify, type CmsCollection, type CmsField, type CmsItem, type FieldType } from "@/lib/project";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
+import { usePages } from "@/store/pages";
+import { useUi } from "@/store/ui";
+import { emptyRoot } from "@/lib/blocks";
+import { addressPart, cmsAddresses, itemRoute } from "@/lib/cms-pages";
+import { generateItemPage } from "@/lib/data/blocks";
 import { MediaField } from "./controls";
 import { Icon } from "./icons";
 import { SiteSeoSettings } from "./SeoSettings";
@@ -72,6 +77,17 @@ function CollectionEditor({ col }: { col: CmsCollection }) {
   const { updateCollection, removeCollection, addField, updateField, removeField, addItem, updateItem, removeItem } = useProject.getState();
   const [fieldName, setFieldName] = useState("");
   const [fieldType, setFieldType] = useState<FieldType>("text");
+  const addresses = cmsAddresses(col);
+  const readOnly = useProject((s) => s.readOnly);
+  const { list, busy, error } = usePages();
+  const itemPage = list.find((p) => p.route === itemRoute(col));
+  /** Open the collection's item page, making it first if there is none. */
+  const openItemPage = async () => {
+    const { rowCollection, children } = generateItemPage(col);
+    const root = emptyRoot();
+    const ok = itemPage ? await usePages.getState().open(itemPage.id) : await usePages.getState().add(`${col.name} item`, { ...root, props: { ...root.props, rowCollection }, children }, itemRoute(col));
+    if (ok) useUi.getState().setPanel("layers");
+  };
 
   return (
     <div className="sb-stack" style={{ gap: 24 }}>
@@ -88,6 +104,9 @@ function CollectionEditor({ col }: { col: CmsCollection }) {
             Slug <code>{col.slug}</code> · {col.items.filter((i) => i.status === "published").length} published, {col.items.filter((i) => i.status === "draft").length} drafts
           </span>
         </div>
+        <button className="sb-btn" disabled={busy || (readOnly && !itemPage)} title="One design that shows a page for every item" onClick={openItemPage}>
+          <Icon name="page" size={14} /> {itemPage ? "Open item page" : "Create item page"}
+        </button>
         <button
           className="sb-btn sb-btn--danger"
           onClick={() => {
@@ -97,6 +116,10 @@ function CollectionEditor({ col }: { col: CmsCollection }) {
           Delete collection
         </button>
       </header>
+      {error && <p className="sb-error" role="alert">{error}</p>}
+      <p className="sb-hint">
+        {itemPage ? `Every published item has its own page at /${col.slug}/ and its address. To link cards to it, select the Collection list and choose it under “Clicking a card opens”.` : "An item page gives every published item its own address, like a blog post."}
+      </p>
 
       <section className="sb-section">
         <h3 className="sb-section-title">Fields</h3>
@@ -147,6 +170,7 @@ function CollectionEditor({ col }: { col: CmsCollection }) {
                       {f.name}
                     </th>
                   ))}
+                  {itemPage && <th scope="col">Address</th>}
                   <th scope="col">Status</th>
                   <th scope="col">
                     <span className="sb-visually-hidden">Actions</span>
@@ -161,6 +185,23 @@ function CollectionEditor({ col }: { col: CmsCollection }) {
                         <Cell field={f} item={it} onChange={(v) => updateItem(col.id, it.id, { data: { [f.id]: v } })} />
                       </td>
                     ))}
+                    {itemPage && (
+                      <td>
+                        <input
+                          key={it.slug ?? ""}
+                          className="sb-input"
+                          aria-label="Address"
+                          defaultValue={it.slug ?? ""}
+                          placeholder={addresses.get(it.id)}
+                          title="Leave empty to follow the title. Type one to keep it the same when the title changes."
+                          onBlur={(e) => {
+                            const slug = addressPart(e.target.value);
+                            e.target.value = slug;
+                            if (slug !== (it.slug ?? "")) updateItem(col.id, it.id, { slug });
+                          }}
+                        />
+                      </td>
+                    )}
                     <td>
                       <select
                         className="sb-input"

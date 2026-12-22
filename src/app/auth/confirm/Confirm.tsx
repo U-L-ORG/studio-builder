@@ -27,7 +27,7 @@ export function Confirm() {
         .then(({ error }) => (error ? setError(error.message) : location.replace(next)));
       return;
     }
-    // A code link (older emails): the server route swaps it for a session.
+    // Google, or a code link (older emails): the server route swaps it for a session.
     const code = query.get("code");
     if (code) return location.replace(`/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`);
     setError("This sign-in link is incomplete.");
@@ -41,12 +41,12 @@ export function Confirm() {
     );
   return (
     <>
-      <h1>That link didn't work</h1>
+      <h1>Sign-in didn't work</h1>
       <p className="sb-error" role="alert">
-        {error} It may have expired or been used already.
+        {error} If you used an emailed link, it may have expired or been used already.
       </p>
       <Link className="sb-btn sb-btn--primary" href="/login">
-        Send a new link
+        Try again
       </Link>
     </>
   );

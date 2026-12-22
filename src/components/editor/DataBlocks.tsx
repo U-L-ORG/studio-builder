@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import { deleteRow, fetchRows, insertRow, showValue, updateRow, type RowQuery } from "@/lib/data/client";
 import { fieldError, humanize, ruleAttrs, type FormField } from "@/lib/data/types";
 import { formFields, tableColumns, tableQuery } from "@/lib/data/blocks";
-import { clickAction, hrefTo, routeParam, submitAction } from "@/lib/data/app";
+import { clickAction, hrefTo, planSave, routeParam, saveRow, submitAction } from "@/lib/data/app";
 import { formStyles, tableStyles } from "@/lib/styles";
 import { useSite } from "@/store/project";
 import { usePages } from "@/store/pages";
@@ -331,6 +331,68 @@ export function DeleteButton({ b, label, style, editable }: { b: Block; label: s
         style={{ border: 0, background: "transparent", cursor: "pointer", ...style }}
       >
         {state === "confirm" ? "Click again to delete" : state === "deleting" ? "Deleting…" : label}
+      </button>
+      {typeof state === "object" && (
+        <span role="alert" style={{ display: "block", marginTop: 6, fontSize: 13, color: "var(--site-text)", fontFamily: "var(--site-font-body)" }}>
+          {state.error}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * Button whose click adds a row to a table, or changes the page's row, then runs its messages and goes to
+ * the chosen page. Preview never writes to the Prod database.
+ */
+export function SaveButton({ b, label, style, editable, onSaved }: { b: Block; label: string; style: CSSProperties; editable: boolean; onSaved: () => void }) {
+  const data = useSite((p) => p.data);
+  const current = useRow();
+  const [state, setState] = useState<"idle" | "saving" | "saved" | { error: string }>("idle");
+  useEffect(() => {
+    if (state !== "saved") return;
+    const t = setTimeout(() => setState("idle"), 2500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const action = clickAction(b);
+
+  const click = async () => {
+    if (editable || action.kind !== "save") return;
+    const conn = data[data.env];
+    const rec = current.record;
+    const updating = action.mode === "update";
+    if (updating && !rec) return setState({ error: "This button changes the page's row, but this isn't a detail page." });
+    const def = data.tables.find((t) => t.name === (updating ? rec!.table : action.table));
+    const fields = current.collection ? current.collection.fields.map((f) => f.id) : (data.tables.find((t) => t.name === rec?.table)?.columns.map((c) => c.name) ?? []);
+    const { cells, problems } = planSave(action, def, fields);
+    if (problems.length) return setState({ error: `This button can't save: ${problems[0]}.` });
+    if ((updating || cells.some((c) => "field" in c)) && (!current.row || current.status !== "ready")) return setState({ error: "The row hasn't loaded." });
+    if (!conn) return setState({ error: "No database is connected." });
+    if (data.env === "prod") return setState({ error: "Preview doesn't save to the Prod database. Switch to Dev to test." });
+    setState("saving");
+    try {
+      const row = saveRow(cells, current.row);
+      if (updating) await updateRow(conn, rec!.table, rec!.key, current.row![rec!.key], row);
+      else await insertRow(conn, def!.name, row);
+      setState("saved");
+      onSaved();
+      if (action.then) goTo(action.then, current.row);
+      else if (updating) current.reload();
+    } catch (x) {
+      setState({ error: (x as Error).message });
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="sb-site-button"
+        disabled={state === "saving"}
+        tabIndex={editable ? -1 : undefined}
+        onClick={click}
+        style={{ border: 0, background: "transparent", cursor: "pointer", ...style }}
+      >
+        {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : label}
       </button>
       {typeof state === "object" && (
         <span role="alert" style={{ display: "block", marginTop: 6, fontSize: 13, color: "var(--site-text)", fontFamily: "var(--site-font-body)" }}>

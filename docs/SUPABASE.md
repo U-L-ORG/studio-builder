@@ -24,6 +24,8 @@ Run all the migrations, in order, either with the Supabase CLI (`supabase link`,
 3. `supabase/migrations/0003_table_grants.sql` (without it, signed-in users get "permission denied for table")
 4. `supabase/migrations/0004_team_workspaces.sql` (team workspaces, folders, archive; gives everyone a workspace and moves their projects into it)
 
+5. `supabase/migrations/0005_publishing.sql` (publishing to Vercel; the shared team database already has it, see docs/PUBLISHING.md)
+
 The second one also creates the private `assets` storage bucket and the access rules.
 
 ## 4. Sign-in emails
@@ -34,6 +36,8 @@ In **Authentication → URL Configuration**:
 The emailed link works in whichever browser opens it (Gmail often opens links in a different browser).
 
 Keep it internal: once everyone has an account, turn off **Authentication → Providers → Email → Allow new users to sign up**, and invite new staff from **Authentication → Users**. Supabase's built-in email sender allows only about 2 emails an hour for the whole project. For a team, set up SMTP under **Authentication → Emails** (e.g. Resend or your mail provider); that also lets you edit the email text.
+
+**Sign in with Google** (no email sender or domain needed): create an OAuth client of type "Web application" at https://console.cloud.google.com/auth/clients with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, then paste its ID and secret into **Authentication → Sign In / Providers → Google**. The button shows on the sign-in page once Google is on. While the Google app is in "Testing", add each person under **Audience → Test users**.
 
 ## Temporary: local Admin Login (remove before the live version)
 For `npm run dev` on localhost only, the sign-in page shows an **Admin Login** button (email + password). The server checks them against `.env.local` and opens the local editor at `/local`, which saves to this browser, not to Supabase (no shared projects, live editing or comments there):
