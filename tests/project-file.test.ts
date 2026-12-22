@@ -18,7 +18,7 @@ const FILES: Record<string, { type: string; bytes: number[] }> = {
 };
 
 function useFiles(files = FILES) {
-  const meta = (id: string): AssetMeta => ({ id, name: `${id} ü.x`, type: files[id].type, size: files[id].bytes.length, createdAt: 5, width: 10 });
+  const meta = (id: string): AssetMeta => ({ id, name: `${id} ü.x`, type: files[id].type, size: files[id].bytes.length, createdAt: 5, width: 10, height: 10 });
   setAssetBackend({
     upload: async () => {},
     remove: async () => {},

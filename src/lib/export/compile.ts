@@ -19,11 +19,13 @@ import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
 import { inSitemap, pageSeo, pageSeoFields, siteName, siteOrigin } from "../seo";
 import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
 import { hoverCss, hoverOf } from "../hover";
+import { PICTURES_LIB, PICTURES_SCRIPT, Pictures, type PictureSize } from "./pictures";
 import { linkedSection, linksIn, sectionAnchors, siteLink, type Anchor } from "../anchors";
-import { hiddenAt } from "../tree";
+import { gridCols, usesCells } from "../blocks";
+import { hiddenAt, spanAt } from "../tree";
 import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
 import { CONSENT_CSS, consentWords, usedCategories } from "../consent";
-import { isCellParent, layoutCells, sectionFrame, sectionRows, stackZ } from "../cells";
+import { CELL_COLS, colsOf, isCellParent, layoutCells, sectionFrame, sectionRows, stackZ } from "../cells";
 import {
   PAGE_MARGIN,
   boxStyle,
@@ -80,6 +82,8 @@ export type ExportInput = {
   project: Project;
   /** Public path for an uploaded file ("asset:<id>" → "/assets/<id>.png"), or null if it can't be exported. */
   assetPath: (ref: string) => string | null;
+  /** Size of an uploaded photo, to serve it in several widths; null for files served as they are. */
+  pictureSize?: (ref: string) => PictureSize | null;
 };
 
 export type ExportResult = {
@@ -219,6 +223,14 @@ type Ctx = {
   sheet: Sheet;
   project: Project;
   assetPath: ExportInput["assetPath"];
+  pictureSize: NonNullable<ExportInput["pictureSize"]>;
+  pictures: Pictures;
+  /** This page reads picture sizes from CMS content (lib/pictures). */
+  needsSrcSet: boolean;
+  /** Share of the page's width each block has, by id; the page itself is 1. */
+  room: Map<string, Record<Breakpoint, number>>;
+  /** Pictures from here on are below the first screen, so they load when scrolled to. */
+  lazy: boolean;
   used: Set<string>;
   warnings: string[];
   imports: Map<string, string>;
@@ -270,7 +282,8 @@ type Ctx = {
   sectionIds: Map<string, string>;
 };
 
-function media(ctx: Ctx, src: unknown): string | null {
+/** An upload's or link's own address. Pictures shown on a page go through `media` or `picture` instead. */
+function original(ctx: Ctx, src: unknown): string | null {
   const s = str(src).trim();
   if (!s) return null;
   if (s.startsWith("asset:")) {
@@ -280,6 +293,90 @@ function media(ctx: Ctx, src: unknown): string | null {
     return p;
   }
   return /^(https?:)?\/\//i.test(s) || s.startsWith("/") ? s : null;
+}
+
+/** An uploaded photo: the original's address and size. */
+function photo(ctx: Ctx, src: unknown): { from: string; size: PictureSize } | null {
+  const ref = str(src).trim();
+  const size = ref.startsWith("asset:") ? ctx.pictureSize(ref) : null;
+  const from = size && original(ctx, ref);
+  return size && from ? { from, size } : null;
+}
+
+/** The address a picture or video loads from. Uploaded photos get one good-sized copy, up to `max` wide. */
+function media(ctx: Ctx, src: unknown, max?: number): string | null {
+  const p = photo(ctx, src);
+  return p ? ctx.pictures.one(p.from, p.size, max) : original(ctx, src);
+}
+
+/** A picture in every width. `sizes` says how wide it is shown, given its shape (width / height). */
+function picture(ctx: Ctx, src: unknown, sizes: (ratio: number) => string) {
+  const p = photo(ctx, src);
+  if (!p) return { src: original(ctx, src) };
+  return { ...ctx.pictures.set(p.from, p.size), sizes: sizes(p.size.width / p.size.height), width: p.size.width, height: p.size.height };
+}
+
+/** Extra <img> attributes from `picture`; `box` adds the size, which keeps its place free while it loads. */
+function imgAttrs(ctx: Ctx, p: ReturnType<typeof picture>, box = false): string {
+  const set = "srcSet" in p ? ` srcSet=${js(p.srcSet)} sizes=${js(p.sizes)}${box ? ` width={${p.width}} height={${p.height}}` : ""}` : "";
+  return `${set}${ctx.lazy ? ` loading="lazy" decoding="async"` : ""}`;
+}
+
+/** Notes how much of the page's width a block has at each size. */
+function measure(b: Block, parent: Block, ctx: Ctx) {
+  const share = (bp: Breakpoint) => {
+    if (b.type === "section") return 1;
+    if (isCellParent(parent)) return (layoutCells(parent, bp).get(b.id)?.w ?? colsOf(bp)) / colsOf(bp);
+    const span = usesCells(parent) ? 1 / gridCols(parent, bp) : Math.min(1, spanAt(b, bp) / 12);
+    return (ctx.room.get(parent.id)?.[bp] ?? 1) * span;
+  };
+  ctx.room.set(b.id, { desktop: share("desktop"), tablet: share("tablet"), mobile: share("mobile") });
+}
+
+/**
+ * The `sizes` of a picture. A picture cropped to fill a tall box is drawn wider than the box, and one
+ * shown whole in a wide box narrower. `height` is the box's in px, or in squares when it sits on them.
+ */
+function shownWidth(b: Block, parent: Block, ctx: Ctx, cover: boolean, height?: number, split: (bp: Breakpoint) => number = () => 1) {
+  return (ratio: number) => {
+    const at = (bp: Breakpoint, unit: "vw" | "px") => {
+      const page = unit === "vw" ? 100 : 1440;
+      const w = (ctx.room.get(b.id)?.[bp] ?? 1) / split(bp);
+      const len = (share: number) => `${Math.ceil(share * page)}${unit}`;
+      if (height === undefined && isCellParent(parent)) {
+        const tall = ((layoutCells(parent, bp).get(b.id)?.h ?? 0) / colsOf(bp)) * ratio;
+        return len(tall ? (cover ? Math.max(w, tall) : Math.min(w, tall)) : w);
+      }
+      return cover && height ? `max(${len(w)}, ${Math.ceil(height * ratio)}px)` : len(w);
+    };
+    return `(max-width: 640px) ${at("mobile", "vw")}, (max-width: 1100px) ${at("tablet", "vw")}, (max-width: 1440px) ${at("desktop", "vw")}, ${at("desktop", "px")}`;
+  };
+}
+
+/** A section's background picture: a CSS value per screen size, wide enough for the section's shape. */
+function sectionPicture(b: Block, ctx: Ctx): (bp: Breakpoint, box: CSSProperties) => CSSProperties {
+  const src = styleOf(b).bgImage;
+  const dim = num(styleOf(b).bgDim, 0);
+  const p = photo(ctx, src);
+  if (!p) {
+    const url = original(ctx, src);
+    return (_bp, box) => bgImageStyle(url, box, dim);
+  }
+  return (bp, box) => {
+    const rows = sectionRows(b, layoutCells(b, bp), bp);
+    const wider = Math.max(1, (rows / colsOf(bp)) * (p.size.width / p.size.height));
+    const value = bp === "desktop" ? ctx.pictures.background(p.from, p.size, 2200, 3840) : ctx.pictures.background(p.from, p.size, Math.min(2200, (bp === "mobile" ? 860 : 1600) * wider));
+    const style = bgImageStyle(p.from, box, dim);
+    return { background: String(style.background).replace(`url("${p.from}")`, value) };
+  };
+}
+
+/** Extra <img> attributes when the address is in CMS content, whose pictures have different shapes. */
+function contentAttrs(ctx: Ctx, value: string, sizes: (ratio: number) => string): string {
+  const photos = ctx.project.collections.some((c) => c.items.some((i) => Object.values(i.data).some((v) => typeof v === "string" && v.startsWith("asset:") && ctx.pictureSize(v))));
+  if (photos) ctx.needsSrcSet = true;
+  // 3:2, the usual photo.
+  return `${photos ? ` srcSet={srcSet(${value})} sizes=${js(sizes(1.5))}` : ""}${ctx.lazy ? ` loading="lazy" decoding="async"` : ""}`;
 }
 
 /** Wrapper position for a block inside its parent, per breakpoint. */
@@ -371,6 +468,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (off.length === BPS.length) return "";
   if (off.length) ctx.sheet.hide(`.${c}`, off);
   animate(b, ctx, c);
+  measure(b, parent, ctx);
   const hv = hoverOf(b);
   if (hv) ctx.hoverCss.push(hoverCss(b.type === "section" || ["stack", "card", "grid"].includes(b.type) ? `.${c}` : `.${c}__e`, hv));
   const place = placeFn(b, parent);
@@ -378,10 +476,10 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   const kids = (block: Block) => block.children.map((k) => emitBlock(k, block, ctx)).filter(Boolean).join("\n");
 
   if (b.type === "section") {
-    const bgImage = media(ctx, styleOf(b).bgImage);
+    const behind = sectionPicture(b, ctx);
     ctx.sheet.add(`.${c}`, (bp) => {
       const box = containerStyle(b, bp, theme);
-      return { ...place(bp), ...box, ...bgImageStyle(bgImage, box, num(styleOf(b).bgDim, 0)), ...pinStyle(b) };
+      return { ...place(bp), ...box, ...behind(bp, box), ...pinStyle(b) };
     });
     ctx.sheet.add(`.${c}__g`, (bp) => sectionGrid(sectionRows(b, layoutCells(b, bp), bp), bp, sectionFrame(b)));
     const sticky = stickyFxOf(b);
@@ -481,13 +579,15 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       // The brand kit's logo, else its name in the heading font.
       const name = theme.brandName || "Your brand";
       ctx.sheet.add(`.${c}__e`, () => logoBoxStyle(b));
-      const src = media(ctx, logoSrc(b, theme));
+      const tall = num(b.props.height, 36);
+      const logo = picture(ctx, logoSrc(b, theme), (ratio) => `${Math.ceil(tall * ratio)}px`);
+      const { src } = logo;
       const to = safeHref(str(b.props.href, "/") || "/");
       checkLink(to, ctx);
       const href = siteHref(to, ctx);
       if (src) {
         ctx.sheet.add(`.${c}__i`, () => logoImgStyle(b));
-        return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}} alt={${js(name)}} />\n</a>`);
+        return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}}${imgAttrs(ctx, logo)} alt={${js(name)}} />\n</a>`);
       }
       ctx.sheet.add(`.${c}__t`, () => logoTextStyle(b));
       return wrap(`<a className="${c}__e" href={${js(href)}}>\n  <span className="${c}__t">{${js(name)}}</span>\n</a>`);
@@ -507,16 +607,19 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       if (itemSrc) {
         // The item's picture, or the placeholder when it has none.
         ctx.sheet.add(`.${c}__i`, (bp) => ({ ...imagePlaceholderStyle(b, fill(bp)), ...imgStyle(b, fill(bp)) }));
-        const text = bound(b, "alt", ctx)?.slice(1, -1) ?? js(alt);
-        return wrap(`<div className="${c}__e">\n  {${itemSrc} ? (\n    // eslint-disable-next-line @next/next/no-img-element\n    <img className="${c}__i" src={String(${itemSrc})} alt={${text}} />\n  ) : (\n    <div className="${c}__i" role="img" aria-label={${text} || "Image"} />\n  )}\n</div>`);
+        const altField = bound(b, "alt", ctx)?.slice(1, -1);
+        const text = altField ?? js(alt);
+        return wrap(`<div className="${c}__e">\n  {${itemSrc} ? (\n    // eslint-disable-next-line @next/next/no-img-element\n    <img className="${c}__i" src={String(${itemSrc})}${contentAttrs(ctx, itemSrc, shownWidth(b, parent, ctx, b.props.fit === false, onSquares || b.props.fit !== false ? undefined : num(b.props.height, 320)))} alt={${text}} />\n  ) : (\n    <div className="${c}__i" role="img" aria-label={${altField ? `${altField} || "Image"` : js(alt || "Image")}} />\n  )}\n</div>`);
       }
-      const src = media(ctx, b.props.src);
+      const cover = b.props.fit === false;
+      const pic = picture(ctx, b.props.src, shownWidth(b, parent, ctx, cover, onSquares || !cover ? undefined : num(b.props.height, 320)));
+      const { src } = pic;
       if (!src) {
         ctx.sheet.add(`.${c}__i`, (bp) => imagePlaceholderStyle(b, fill(bp)));
         return wrap(`<div className="${c}__e">\n  <div className="${c}__i" role="img" aria-label={${js(alt || "Image")}} />\n</div>`);
       }
       ctx.sheet.add(`.${c}__i`, (bp) => imgStyle(b, fill(bp)));
-      return wrap(`<div className="${c}__e">\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}} alt={${js(alt)}} />\n</div>`);
+      return wrap(`<div className="${c}__e">\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}}${imgAttrs(ctx, pic, true)} alt={${js(alt)}} />\n</div>`);
     }
     case "video": {
       ctx.sheet.add(`.${c}__e`, (bp) => videoShellStyle(b, fill(bp)));
@@ -526,7 +629,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       if (!src) return wrap(`<div className="${c}__e" />`);
       ctx.sheet.add(`.${c}__i`, () => (embed ? iframeStyle : videoStyle));
       ctx.needsVideo = true;
-      const poster = media(ctx, b.props.poster);
+      const poster = media(ctx, b.props.poster, 1600);
       const props = [
         `className="${c}__i"`,
         `src={${js(src)}}`,
@@ -569,7 +672,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "carousel":
     case "popup":
     case "chart":
-      return wrap(widget(b, ctx, c, fill));
+      return wrap(widget(b, parent, ctx, c, fill));
     case "spacer":
       ctx.sheet.add(`.${c}__e`, () => spacerStyle(b));
       return wrap(`<div className="${c}__e" aria-hidden="true" />`);
@@ -591,7 +694,7 @@ function svgShape(sh: Shape): string {
 }
 
 /** Tabs, Accordion, Carousel, Popup and Chart: CSS from lib/widgets, markup or a small client component. */
-function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean): string {
+function widget(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean): string {
   const theme = ctx.project.theme;
   const s = styleOf(b);
   const rules = (base: string, parts: Record<string, CSSProperties | ((bp: Breakpoint) => CSSProperties)>) => {
@@ -649,7 +752,12 @@ function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean
       ".cr-dot[aria-current=true]": one.dotActive,
     });
     ctx.widgets.add("Carousel");
-    const list = slides(b).map((sl) => ({ src: media(ctx, sl.src), alt: sl.alt, caption: sl.caption }));
+    const width = shownWidth(b, parent, ctx, b.props.fit !== "contain", isCellParent(parent) ? undefined : num(b.props.height, 360));
+    const slidePicture = (from: string) => {
+      const { width: _w, height: _h, ...rest } = { width: 0, height: 0, ...picture(ctx, from, width) };
+      return rest;
+    };
+    const list = slides(b).map((sl) => ({ ...slidePicture(sl.src), alt: sl.alt, caption: sl.caption }));
     const props = { slides: list, arrows: b.props.arrows !== false, dots: b.props.dots !== false, autoplay: !!b.props.autoplay, interval: Math.max(2, num(b.props.interval, 5)) };
     return `<Carousel className="${c}__e" {...${JSON.stringify(props)}} />`;
   }
@@ -669,11 +777,12 @@ function widget(b: Block, ctx: Ctx, c: string, fill: (bp: Breakpoint) => boolean
     ctx.widgets.add("Popup");
     const title = str(b.props.title);
     const titleId = `${c}-title`;
-    const img = media(ctx, b.props.image);
+    const pic = picture(ctx, b.props.image, (ratio) => `max(min(100vw, 560px), ${Math.ceil(200 * ratio)}px)`);
+    const img = pic.src;
     const cta = str(b.props.ctaLabel);
     if (cta) checkLink(safeHref(b.props.ctaHref), ctx);
     const parts = [
-      img ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="pp-image" src={${js(img)}} alt="" />` : "",
+      img ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n<img className="pp-image" src={${js(img)}}${imgAttrs(ctx, pic)} alt="" />` : "",
       title ? `<h2 className="pp-title" id=${js(titleId)}>{${js(title)}}</h2>` : "",
       str(b.props.text) ? `<p className="pp-text">${rich(str(b.props.text), ctx)}</p>` : "",
       cta ? `<a className="pp-cta" href={${js(siteHref(safeHref(b.props.ctaHref), ctx))}}>{${js(cta)}}</a>` : "",
@@ -720,7 +829,7 @@ function collection(b: Block, ctx: Ctx, c: string): string {
   const text = key("textField");
   if (img) {
     ctx.sheet.add(`.${c}__img`, () => collectionStyles.image);
-    parts.push(`{item[${js(img)}] ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__img" src={String(item[${js(img)}])} alt="" />\n) : null}`);
+    parts.push(`{item[${js(img)}] ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__img" src={String(item[${js(img)}])}${contentAttrs(ctx, `item[${js(img)}]`, shownWidth(b, b, ctx, true, 180, (bp) => gridCols(b, bp)))} alt="" />\n) : null}`);
   }
   if (title) {
     ctx.sheet.add(`.${c}__t`, () => collectionStyles.title);
@@ -837,7 +946,7 @@ function collectionJson(col: CmsCollection, ctx: Ctx): string {
       const row: Record<string, unknown> = { id: i.id, ...(addresses ? { [ADDRESS]: addresses.get(i.id) } : {}) };
       for (const f of col.fields) {
         const v = i.data[f.id];
-        row[fieldKey(col, f.id)] = f.type === "image" ? media(ctx, v) : (v ?? null);
+        row[fieldKey(col, f.id)] = f.type === "image" ? picture(ctx, v, () => "").src : (v ?? null);
       }
       return row;
     });
@@ -887,14 +996,23 @@ export default function Video({ className, src, poster, embed, query = "", autop
 }
 `;
 
+/** A link preview's picture. */
+function shareImage(ctx: Ctx, src: string): string | null {
+  const p = photo(ctx, src);
+  return p ? ctx.pictures.share(p.from) : original(ctx, src);
+}
+
 /** An item page's data and per-item metadata. The page's own description and share image, if set, win over the item's. */
 function itemPageHead(p: Page, col: CmsCollection, items: string, param: string, ctx: Ctx): string {
   const { settings } = ctx.project;
   const own = pageSeoFields(p.root);
   const seo = pageSeo(p, pageName(p), settings);
-  const image = media(ctx, seo.image);
+  const image = shareImage(ctx, seo.image);
   const key = (f: { id: string } | undefined) => (f ? fieldKey(col, f.id) : null);
+  const imageField = own.image ? undefined : col.fields.find((f) => f.type === "image");
+  const photos = imageField ? col.items.filter((i) => i.status === "published").filter((i) => photo(ctx, i.data[imageField.id]) && shareImage(ctx, str(i.data[imageField.id]))) : [];
   return itemHead({
+    sharePhotos: photos.length > 0,
     items,
     param,
     route: p.route,
@@ -902,7 +1020,7 @@ function itemPageHead(p: Page, col: CmsCollection, items: string, param: string,
     siteName: siteName(settings),
     title: key(titleField(col)),
     description: own.description ? null : key(col.fields.find((f) => f.type === "textarea")),
-    image: own.image ? null : key(col.fields.find((f) => f.type === "image")),
+    image: key(imageField),
     page: { title: seo.title, description: seo.description || undefined, images: image ? [image] : undefined },
   });
 }
@@ -912,7 +1030,7 @@ function pageMetadata(p: Page, ctx: Ctx): string {
   const { settings } = ctx.project;
   const seo = pageSeo(p, pageName(p), settings);
   const origin = siteOrigin(settings.siteUrl);
-  const image = media(ctx, seo.image);
+  const image = shareImage(ctx, seo.image);
   if (seo.image && !image && !seo.image.startsWith("asset:")) ctx.warnings.push(`The share image of “${pageName(p)}” isn't a web address, so it was left out.`);
   if (image && !origin && !/^https?:/i.test(image) && !ctx.warnedShare) {
     ctx.warnedShare = true;
@@ -982,13 +1100,18 @@ function linkedSections(pages: Page[], project: Project, ctx: Ctx): Map<Page, Ma
   return out;
 }
 
-export function compileSite({ pages: raw, project, assetPath }: ExportInput): ExportResult {
+export function compileSite({ pages: raw, project, assetPath, pictureSize }: ExportInput): ExportResult {
   // Blocks linked to a saved style are written with its look.
   const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
   const ctx: Ctx = {
     sheet: new Sheet(),
     project,
     assetPath,
+    pictureSize: pictureSize ?? (() => null),
+    pictures: new Pictures(),
+    needsSrcSet: false,
+    room: new Map(),
+    lazy: false,
     used: new Set(),
     warnings: [],
     imports: new Map(),
@@ -1022,7 +1145,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     sectionIds: new Map(),
   };
   const sectionIds = linkedSections(pages, project, ctx);
-  const used = { show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const used = { srcSet: false, show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   for (const p of pages) {
     const depth = p.route.split("/").filter(Boolean).length;
@@ -1033,14 +1156,19 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
-    const body = p.root.children.map((b) => emitBlock(b, p.root, ctx)).filter(Boolean).join("\n\n");
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    // A menu bar and the first real section are what visitors see before scrolling.
+    let seen = 0;
+    const body = p.root.children.map((b) => ((ctx.lazy = seen >= 2), b.hidden || seen++, emitBlock(b, p.root, ctx))).filter(Boolean).join("\n\n");
     // Room for a sticky bar above a linked section, and sections that appear once the page's row has loaded.
     const sectionLinks = ctx.sectionIds.size > 0 && (!!record || p.root.children.some((b) => b.type === "section" && b.props.pin === "top" && !b.hidden));
     used.sectionLinks ||= sectionLinks;
     // The item page's own data, from the same content file as the collection's lists.
     const itemsVar = item ? `items_${slugify(item.slug).replace(/-/g, "_")}` : "";
     if (item) ctx.imports.set(itemsVar, `content/${item.slug}.json`);
+    const address = routeParam(p.route);
+    const itemCode = item && address ? itemPageHead(p, item, itemsVar, address, ctx) : "";
+    const pictureLib = [itemCode.includes("shareImage(") ? "shareImage" : "", ctx.needsSrcSet ? "srcSet" : ""].filter(Boolean);
     const rowImports = [...(record ? ["RowPage"] : []), ...ctx.rowParts];
     const imports = [
       `import type { Metadata } from "next";`,
@@ -1050,6 +1178,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
       ...(ctx.needsForm ? [`import DataForm from "${up}components/DataForm";`] : []),
       ...(ctx.needsSave ? [`import SaveButton from "${up}components/SaveButton";`] : []),
       ...(ctx.needsShow ? [`import { show } from "${up}lib/item";`] : []),
+      ...(pictureLib.length ? [`import { ${pictureLib.join(", ")} } from "${up}lib/pictures";`] : []),
       ...(item ? [`import { notFound } from "next/navigation";`] : []),
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
       ...(ctx.site.size ? [`import { ${[...ctx.site].sort().join(", ")} } from "${up}components/Site";`] : []),
@@ -1066,6 +1195,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     used.form ||= ctx.needsForm;
     used.save ||= ctx.needsSave;
     used.show ||= ctx.needsShow;
+    used.srcSet ||= pictureLib.length > 0;
     used.row ||= rowImports.length > 0;
     used.motion ||= ctx.motion.length > 0;
     for (const w of ctx.widgets) used.widgets.add(w);
@@ -1086,7 +1216,7 @@ export function compileSite({ pages: raw, project, assetPath }: ExportInput): Ex
     // A detail page reads its row in the browser, like the Table block, using the address part as the key.
     pageFiles[`app${folder ? `/${folder}` : ""}/page.tsx`] =
       item && param
-        ? `${imports.join("\n")}\n\n${meta.replace("export const metadata", "const metadata")}${itemPageHead(p, item, itemsVar, param, ctx)}${motion}export default async function Page({ params }: { params: Promise<{ ${param}: string }> }) {
+        ? `${imports.join("\n")}\n\n${meta.replace("export const metadata", "const metadata")}${itemCode}${motion}export default async function Page({ params }: { params: Promise<{ ${param}: string }> }) {
   const entry = find((await params)[${js(param)}]);
   if (!entry) notFound();
   return (
@@ -1197,7 +1327,8 @@ ${ctx.sheet.toString()}
 ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
-  const favicon = media(ctx, settings.favicon);
+  const tabIcon = photo(ctx, settings.favicon);
+  const favicon = tabIcon ? ctx.pictures.icon(tabIcon.from) : original(ctx, settings.favicon);
   const origin = siteOrigin(settings.siteUrl);
   // Cookie banner: on every page, from the layout, with the scripts that wait for consent.
   const consent = project.consent;
@@ -1244,6 +1375,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const locked = pages.filter(isLocked);
   const unlock = unlockRoute(pages.map((p) => p.route));
 
+  const content: Record<string, string> = {};
+  for (const v of used.content.values()) {
+    const slug = v.replace("content/", "").replace(".json", "");
+    const col = project.collections.find((c) => c.slug === slug);
+    if (col) content[`content/${slug}.json`] = collectionJson(col, ctx);
+  }
+  // Every place that shows a picture has asked for its copies by now.
+  const copies = ctx.pictures.list();
+  const prepare = copies.length ? "node scripts/pictures.mjs && " : "";
+
   const files: Record<string, string> = {
     "package.json":
       JSON.stringify(
@@ -1251,8 +1392,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           name,
           version: "0.1.0",
           private: true,
-          scripts: { dev: "next dev", build: "next build", start: "next start" },
-          dependencies: { next: "^15.0.0", react: "^19.0.0", "react-dom": "^19.0.0" },
+          scripts: { dev: `${prepare}next dev`, build: `${prepare}next build`, start: "next start" },
+          dependencies: { next: "^15.0.0", react: "^19.0.0", "react-dom": "^19.0.0", ...(copies.length ? { sharp: "^0.34.3 || ^0.35.5" } : {}) },
           devDependencies: { typescript: "^5.6.0", "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0" },
         },
         null,
@@ -1283,9 +1424,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         null,
         2,
       ) + "\n",
-    "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nexport default nextConfig;\n`,
-    ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n",
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${used.table || used.form || used.row || used.save ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
+    "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {${copies.length ? `\n  // The copies of a picture never change, so browsers may keep them.\n  headers: async () => [{ source: "/assets/img/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }],\n` : ""}};\n\nexport default nextConfig;\n`,
+    ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n" + (copies.length ? "public/assets/img\n" : ""),
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
@@ -1328,11 +1469,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;
-  for (const v of used.content.values()) {
-    const slug = v.replace("content/", "").replace(".json", "");
-    const col = project.collections.find((c) => c.slug === slug);
-    if (col) files[`content/${slug}.json`] = collectionJson(col, ctx);
+  Object.assign(files, content);
+  if (copies.length) {
+    files["pictures.json"] = JSON.stringify(copies, null, 2) + "\n";
+    files["scripts/pictures.mjs"] = PICTURES_SCRIPT;
   }
+  if (used.srcSet) files["lib/pictures.ts"] = PICTURES_LIB;
   return { files, usedAssets: [...ctx.used], warnings: [...new Set(ctx.warnings)] };
 }
 

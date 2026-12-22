@@ -30,6 +30,8 @@ export type ItemHead = {
   title: string | null;
   description: string | null;
   image: string | null;
+  /** Some items' pictures are uploaded photos, which have a copy for link previews. */
+  sharePhotos: boolean;
   /** The page's own values, for items without one. */
   page: { title: string; description?: string; images?: string[] };
 };
@@ -52,7 +54,7 @@ export async function generateMetadata({ params }: { params: Promise<{ ${h.param
   const entry = find(address);
   const text = (key: string | null) => (key && entry && typeof entry[key] === "string" ? (entry[key] as string).replace(/\\s+/g, " ").trim() : "");
   const name = text(${js(h.title)});
-  const image = text(${js(h.image)});
+  const image = ${h.sharePhotos ? `shareImage(text(${js(h.image)}))` : `text(${js(h.image)})`};
   const title = name ? name + ${js(suffix)} : ${js(h.page.title)};
   const description: string | undefined = text(${js(h.description)}).slice(0, 160) || ${h.page.description ? js(h.page.description) : "undefined"};
   const images: string[] | undefined = image ? [image] : ${h.page.images ? js(h.page.images) : "undefined"};${h.origin ? `\n  const url = ${js(before)} + address${after ? ` + ${js(after)}` : ""};` : ""}
