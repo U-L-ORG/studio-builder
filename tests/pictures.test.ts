@@ -35,6 +35,18 @@ describe("pictures in the exported site", () => {
     expect(src).toContain("(max-width: 1440px) 100vw, 1440px");
   });
 
+  it("offers gallery photos in the width of a column, wider where the sides are cut off", () => {
+    const gallery = (shape: string) => blk("g", "photoGallery", { props: { photos: [{ src: "asset:big", alt: "A" }], columns: 3, shape }, place: { desktop: { col: 1, row: 1, w: 9, h: 6 } } });
+    const out = compile([section("s", {}, [gallery("3 / 2")])]);
+    const src = out.files["app/page.tsx"];
+    expect(src).toContain('"srcSet":"/assets/img/big-240.webp 240w');
+    // Half the page, in three columns.
+    expect(src).toContain("(max-width: 1440px) 17vw, 240px");
+    const names = listed(out);
+    for (const m of src.matchAll(/\/assets\/img\/[\w-]+\.\w+/g)) expect(names).toContain(m[0]);
+    expect(compile([section("s", {}, [gallery("3 / 4")])]).files["app/page.tsx"]).toContain("(max-width: 1440px) 34vw, 480px");
+  });
+
   it("gives section backgrounds a size per screen, up to 4K", () => {
     const out = compile([section("s", { rows: 6, style: { bgImage: "asset:big", bgDim: 40 } })]);
     const css = out.files["app/globals.css"];

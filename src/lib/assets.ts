@@ -176,6 +176,26 @@ export function useMediaSrc(src: unknown): { url: string | null; missing: boolea
   return state;
 }
 
+/** The same for a list, keyed by reference. Ones that can't be found are left out. */
+export function useMediaSrcs(srcs: string[]): Map<string, string> {
+  const [found, setFound] = useState<Map<string, string>>(() => new Map());
+  const key = [...new Set(srcs)].join("\n");
+  useEffect(() => {
+    let live = true;
+    const find = () =>
+      void Promise.all(key.split("\n").map(async (s): Promise<[string, string | null]> => [s, isAssetRef(s) ? await assetUrl(s.slice(6)) : s || null])).then(
+        (all) => live && setFound(new Map(all.filter((x): x is [string, string] => !!x[1]))),
+      );
+    find();
+    const stop = onAssetsChange(find);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [key]);
+  return found;
+}
+
 export function useAssets(): AssetMeta[] | null {
   const [list, setList] = useState<AssetMeta[] | null>(null);
   useEffect(() => {

@@ -6,7 +6,7 @@ import { autoLabels, newId } from "./tree";
  * Presets in the library are just trees built from these types.
  */
 
-export type BlockCategory = "Layout" | "Content" | "Media" | "Interactive" | "Data";
+export type BlockCategory = "Layout" | "Content" | "Media" | "Interactive" | "Business" | "Data";
 
 /** A sub-field of each entry in an "items" list (tabs, slides, chart rows...). */
 export type ItemField = { key: string; label: string; kind: "text" | "textarea" | "media" | "number"; placeholder?: string };
@@ -23,6 +23,8 @@ export type PropField =
   | { key: string; label: string; kind: "tableColumn"; none: string }
   | { key: string; label: string; kind: "tableColumns" }
   | { key: string; label: string; kind: "formFields" }
+  /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx). */
+  | { key: string; label: string; kind: "photos" | "week" | "specialDays" | "timeZone" | "words" }
   /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
   | { key: string; label: string; kind: "items"; item: string; fields: readonly ItemField[]; blank: Record<string, unknown>; min?: number; max?: number };
 
@@ -405,6 +407,119 @@ export const BLOCKS: Record<string, BlockDef> = {
     ],
     style: ["box"],
   },
+  photoGallery: {
+    type: "photoGallery",
+    label: "Photo gallery",
+    category: "Media",
+    hint: "Many photos at once; visitors open them full screen and swipe",
+    container: false,
+    defaultSpan: 12,
+    defaultProps: { photos: [], layout: "grid", shape: "4 / 3", colsDesktop: 3, colsTablet: 3, colsMobile: 2, gap: 12, limit: 0, captions: false, opens: true, zoom: true, style: {} },
+    fields: [
+      { key: "photos", label: "Photos", kind: "photos" },
+      { key: "layout", label: "Layout", kind: "select", options: ["grid", "masonry"], labels: ["Even grid", "Own shapes"] },
+      { key: "shape", label: "Photo shape", kind: "select", options: ["1 / 1", "4 / 3", "3 / 2", "3 / 4", "16 / 9"], labels: ["Square", "4:3", "3:2", "Portrait 3:4", "Wide 16:9"] },
+      { key: "colsDesktop", label: "Columns on desktop", kind: "number", min: 1, max: 8, step: 1 },
+      { key: "colsTablet", label: "Columns on tablet", kind: "number", min: 1, max: 6, step: 1 },
+      { key: "colsMobile", label: "Columns on mobile", kind: "number", min: 1, max: 4, step: 1 },
+      { ...gap, max: 80, step: 2 },
+      { key: "opens", label: "Open full screen", kind: "toggle", hint: "Swipe, arrows or keyboard to see the rest" },
+      { key: "limit", label: "Photos on the page", kind: "number", min: 0, max: 200, step: 1, unit: "0 = all" },
+      { key: "captions", label: "Captions under the photos", kind: "toggle", hint: "Full screen always shows them" },
+      { key: "zoom", label: "Grow a little on hover", kind: "toggle" },
+    ],
+    style: ["box"],
+  },
+  openingHours: {
+    type: "openingHours",
+    label: "Opening hours",
+    category: "Business",
+    hint: "The week's hours, with “Open now” that follows the business's clock",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: {
+      week: [...Array.from({ length: 5 }, () => [{ from: "09:00", to: "17:00" }]), [{ from: "10:00", to: "14:00" }], []],
+      special: [],
+      timeZone: "Europe/Belgrade",
+      show: "both",
+      group: true,
+      clock: "24",
+      words: {},
+      style: {},
+    },
+    fields: [
+      { key: "week", label: "Hours", kind: "week" },
+      { key: "special", label: "Holidays and changes", kind: "specialDays" },
+      { key: "timeZone", label: "Time zone", kind: "timeZone" },
+      { key: "show", label: "Show", kind: "select", options: ["both", "status", "table"], labels: ["Both", "Status", "Hours"] },
+      { key: "group", label: "Join days with the same hours", kind: "toggle", hint: "Monday – Friday on one line" },
+      { key: "clock", label: "Clock", kind: "select", options: ["24", "12"], labels: ["17:00", "5 PM"] },
+      { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["text", "box"],
+  },
+  mapEmbed: {
+    type: "mapEmbed",
+    label: "Map",
+    category: "Business",
+    hint: "Google map for an address, no key needed",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: { address: "", zoom: 15, view: "map", load: "auto", code: "", height: 360, words: {}, style: {} },
+    fields: [
+      { key: "address", label: "Address", kind: "textarea", placeholder: "Business name, street, city", hint: "With the business's name, Google shows its own card on the map." },
+      { key: "zoom", label: "Zoom", kind: "number", min: 3, max: 20, step: 1 },
+      { key: "view", label: "Look", kind: "select", options: ["map", "satellite"], labels: ["Map", "Satellite"] },
+      { key: "load", label: "Load the map", kind: "select", options: ["auto", "click"], labels: ["By itself", "After a click"] },
+      { key: "height", label: "Height", kind: "number", min: 120, max: 1200, step: 10, unit: "px" },
+      { key: "code", label: "Or Google's own code", kind: "textarea", placeholder: '<iframe src="https://www.google.com/maps/embed?…', hint: "On Google Maps: Share › Embed a map › Copy HTML. Used instead of the address for the map." },
+      { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["box"],
+  },
+  contactButton: {
+    type: "contactButton",
+    label: "Contact button",
+    category: "Business",
+    hint: "WhatsApp, Viber, call or email; can float in the corner",
+    container: false,
+    defaultSpan: 3,
+    defaultProps: { channel: "whatsapp", phone: "", message: "", email: "", subject: "", label: "", position: "inline", iconOnly: true, variant: "primary", colors: "theme", icon: true, fullWidth: false, style: {} },
+    fields: [
+      { key: "channel", label: "Opens", kind: "select", options: ["whatsapp", "viber", "call", "email"], labels: ["WhatsApp", "Viber", "Call", "Email"] },
+      { key: "phone", label: "Phone number", kind: "text", placeholder: "+381 64 123 4567", hint: "With the country code, so it works from every phone." },
+      { key: "message", label: "First message", kind: "textarea", placeholder: "Filled in for the visitor; they can change it" },
+      { key: "email", label: "Email address", kind: "text", placeholder: "info@example.com" },
+      { key: "subject", label: "Subject", kind: "text", placeholder: "Optional" },
+      { key: "label", label: "Label", kind: "text", placeholder: "In the site's language" },
+      { key: "position", label: "Place", kind: "select", options: ["inline", "left", "right"], labels: ["Here", "Left corner", "Right corner"] },
+      { key: "iconOnly", label: "Only the icon", kind: "toggle", hint: "A round button in the corner" },
+      { key: "variant", label: "Style", kind: "select", options: ["primary", "secondary", "text"], labels: ["Filled", "Outline", "Text link"] },
+      { key: "colors", label: "Colours", kind: "select", options: ["theme", "app"], labels: ["The site's", "The app's"] },
+      { key: "icon", label: "Icon", kind: "toggle" },
+      { key: "fullWidth", label: "Fill the column", kind: "toggle" },
+    ],
+    style: ["text", "box"],
+  },
+  socialLinks: {
+    type: "socialLinks",
+    label: "Social links",
+    category: "Business",
+    hint: "Paste profile links; each gets its own icon",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: { links: [{ href: "https://www.instagram.com/", name: "" }, { href: "https://www.facebook.com/", name: "" }], look: "plain", colors: "text", size: 22, gap: 8, align: "center", names: false, style: {} },
+    fields: [
+      { key: "links", label: "Links", kind: "items", item: "Link", fields: [{ key: "href", label: "Link", kind: "text", placeholder: "instagram.com/yourname" }, { key: "name", label: "Name", kind: "text", placeholder: "From the link" }], blank: { href: "", name: "" }, min: 1, max: 20 },
+      { key: "look", label: "Look", kind: "select", options: ["plain", "filled", "outline"], labels: ["Icons", "Filled", "Outline"] },
+      { key: "colors", label: "Colours", kind: "select", options: ["text", "networks"], labels: ["Text", "Own colours"] },
+      { key: "names", label: "Show the names", kind: "toggle" },
+      { key: "size", label: "Icon size", kind: "number", min: 12, max: 64, step: 2, unit: "px" },
+      { ...gap, max: 80, step: 2 },
+      textAlign,
+    ],
+    style: ["text", "box"],
+  },
   collection: {
     type: "collection",
     label: "Collection list",
@@ -560,11 +675,9 @@ export const PRESETS: Preset[] = [
   {
     id: "gallery",
     label: "Gallery",
-    hint: "Six images on the squares",
+    hint: "Photos that open full screen",
     build: () =>
-      section({ rows: 8 }, [
-        ...[1, 5].flatMap((row) => [1, 7, 13].map((col) => at("image", { fit: false }, col, row, 6, 4))),
-      ]),
+      section({ rows: 6 }, [at("photoGallery", {}, 1, 1, 18, 6)]),
   },
   {
     id: "cta",

@@ -8,7 +8,7 @@ import { themeVars } from "@/lib/theme";
 import { SiteScope } from "@/store/project";
 import { GRID_GAP, PreviewBlock, gridStyle } from "./Renderer";
 
-/** For small previews: videos stand still, embeds (YouTube, Vimeo) aren't loaded and nothing sticks. */
+/** For small previews: videos stand still, embeds (YouTube, Vimeo, maps) aren't loaded and nothing sticks. */
 export const still = (b: Block): Block => ({
   ...b,
   props:
@@ -16,7 +16,9 @@ export const still = (b: Block): Block => ({
       ? { ...b.props, autoplay: false, controls: false, src: embedUrl(String(b.props.src ?? "")) ? "" : b.props.src }
       : b.type === "section" && b.props.pin
         ? { ...b.props, pin: "none" }
-        : b.props,
+        : b.type === "mapEmbed"
+          ? { ...b.props, address: "", code: "" }
+          : b.props,
   children: b.children.map(still),
 });
 
