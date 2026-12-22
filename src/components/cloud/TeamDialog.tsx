@@ -18,7 +18,7 @@ import {
   type Workspace,
 } from "@/lib/cloud/workspaces";
 import { Icon } from "@/components/editor/icons";
-import { Avatar } from "./CommentsPanel";
+import { Avatar } from "./Avatar";
 import { AskDialog, Dialog } from "./ui";
 
 const ROLES: TeamRole[] = ["admin", "editor", "commenter", "viewer"];

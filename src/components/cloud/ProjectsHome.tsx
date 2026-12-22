@@ -30,7 +30,8 @@ import { liveSites, siteHost } from "@/lib/cloud/publish";
 import { ownSites } from "@/lib/cloud/own-vercel";
 import { HomeLogo } from "@/components/HomeLogo";
 import { Icon } from "@/components/editor/icons";
-import { Avatar } from "./CommentsPanel";
+import { AccountDialog } from "./AccountDialog";
+import { Avatar } from "./Avatar";
 import { CopyDialog } from "./CopyDialog";
 import { ImportDialog } from "./ImportDialog";
 import { PlaceFields } from "./PlaceFields";
@@ -57,7 +58,7 @@ type Sort = keyof typeof SORTS;
 /** "all", "archive", "shared" (projects of workspaces this person isn't in) or a folder's id. */
 type View = string;
 type Ask =
-  | { kind: "team" | "workspace" | "project" | "import" | "folder" }
+  | { kind: "account" | "team" | "workspace" | "project" | "import" | "folder" }
   | { kind: "renameFolder" | "deleteFolder"; folder: Folder }
   | { kind: "rename" | "move" | "copy" | "delete"; project: HomeProject };
 
@@ -278,11 +279,11 @@ export function ProjectsHome() {
               trigger={
                 <>
                   <Avatar name={me.name} id={me.id} size={24} />
-                  <span>{me.email}</span>
+                  <span>{me.name}</span>
                 </>
               }
               items={[
-                { label: "Set password", icon: "lock", run: () => location.assign("/auth/password") },
+                { label: "Account settings…", icon: "settings", run: () => setAsk({ kind: "account" }) },
                 { label: "Sign out", icon: "back", run: () => void leave() },
               ]}
             />
@@ -377,6 +378,7 @@ export function ProjectsHome() {
         </ul>
       </main>
 
+      {ask?.kind === "account" && me && <AccountDialog me={me} onChange={setMe} onClose={close} />}
       {ask?.kind === "team" && ws && me && <TeamDialog key={ws.id} workspace={ws} meId={me.id} onChange={load} onClose={close} />}
       {ask?.kind === "workspace" && (
         <AskDialog

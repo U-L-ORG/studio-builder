@@ -5,7 +5,7 @@ import { ROLE_LABELS, type Role } from "@/lib/cloud/config";
 import { removeMember, setLinkRole, setMemberRole, shareProject } from "@/lib/cloud/data";
 import { useMembers } from "@/lib/cloud/members";
 import { Icon } from "@/components/editor/icons";
-import { Avatar } from "./CommentsPanel";
+import { Avatar } from "./Avatar";
 import { useCloud } from "./context";
 
 const INVITE_ROLES: Role[] = ["editor", "commenter", "viewer"];

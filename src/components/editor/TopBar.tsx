@@ -14,7 +14,7 @@ import { hasOwnKey, ownBuilding, ownSite } from "@/lib/cloud/own-vercel";
 import Link from "next/link";
 import { useCloud } from "@/components/cloud/context";
 import { ShareDialog } from "@/components/cloud/ShareDialog";
-import { Avatar } from "@/components/cloud/CommentsPanel";
+import { Avatar } from "@/components/cloud/Avatar";
 import { ROLE_LABELS, canEdit, cloudEnabled } from "@/lib/cloud/config";
 import { useLive } from "@/lib/cloud/live";
 import { pageName } from "@/lib/pages";

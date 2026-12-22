@@ -25,6 +25,7 @@ Run all the migrations, in order, either with the Supabase CLI (`supabase link`,
 4. `supabase/migrations/0004_team_workspaces.sql` (team workspaces, folders, archive; gives everyone a workspace and moves their projects into it)
 
 5. `supabase/migrations/0005_publishing.sql` (publishing to Vercel; the shared team database already has it, see docs/PUBLISHING.md)
+6. `supabase/migrations/0006_profile_photo.sql` (profile photos; everything else works without it)
 
 The second one also creates the private `assets` storage bucket and the access rules.
 
@@ -34,7 +35,7 @@ People log in with Google, or with an email and password on a computer without t
 - **Turn sign-ups off:** in **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**. Without this, anyone could make an account. Leave the **Email** provider on, because passwords use it.
 - **Google:** set it up under **Authentication → Sign In / Providers → Google**, and add `/auth/confirm` on every address the builder runs at to **Authentication → URL Configuration → Redirect URLs** (e.g. `http://localhost:3000/auth/confirm`). People set their password while logged in with Google, so don't turn it off.
 - **Add someone:** in **Authentication → Users**, choose **Add user → Create new user**, enter the email of their Google account and a long random password (it works for logging in until they set their own, so never a short one), and tick **Auto Confirm User** (workspace invites only reach confirmed emails). They can then log in with Google.
-- **Setting or changing a password:** log in with Google, then choose **Set password** in the account menu on the projects page. The same steps replace a forgotten one. No email is sent.
+- **Setting or changing a password:** log in with Google, then choose **Account settings** in the account menu on the projects page. The same steps replace a forgotten one. No email is sent.
 - **Password guessing:** Supabase limits log-in tries per network address (150 in 5 minutes by default) but never locks an account, so the builder asks for at least 15 characters. To have Supabase insist on it too, set the minimum password length under **Authentication → Sign In / Providers → Email**.
 - **Someone can't get in:** "This Google account doesn't have access" means there is no account with that Google email yet. Add it as above.
 

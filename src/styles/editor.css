@@ -433,7 +433,16 @@ button.sb-home-ws:hover, button.sb-home-ws[aria-expanded="true"], .sb-home-me:ho
 .sb-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: contents; }
 .sb-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text2); }
 
-.sb-avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--who); color: white; font-size: 11px; font-weight: 700; }
+.sb-avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--who); color: white; font-size: 11px; font-weight: 700; overflow: hidden; }
+.sb-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.sb-account-photo { display: flex; align-items: center; gap: 16px; }
+.sb-account-photo .sb-avatar { font-size: 26px; }
+.sb-account-photo > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sb-account-photo p, .sb-account-row p { margin: 0; }
+.sb-account-row { display: flex; align-items: flex-end; gap: 8px; }
+.sb-account-row > .sb-field, .sb-account-row > p { flex: 1; min-width: 0; }
+.sb-account-row > p { align-self: center; }
+.sb-account-row > .sb-btn, .sb-account-row > .sb-segment { flex: none; }
 .sb-presence { display: flex; align-items: center; gap: 4px; }
 .sb-presence-face { margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); display: inline-flex; }
 .sb-presence-face:first-of-type { margin-left: 2px; }

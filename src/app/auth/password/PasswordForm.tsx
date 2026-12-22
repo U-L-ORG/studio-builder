@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/cloud/browser";
-import { MIN_PASSWORD, passwordProblem, setPasswordMessage } from "@/lib/cloud/password";
+import { changePassword } from "@/lib/cloud/account";
+import { MIN_PASSWORD } from "@/lib/cloud/password";
 
 /** Sets a new password for whoever is logged in, and signs them out everywhere else. Google keeps working. */
 export function PasswordForm({ email }: { email: string }) {
@@ -13,17 +13,15 @@ export function PasswordForm({ email }: { email: string }) {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = passwordProblem(password, repeat, email);
-    if (problem) return setError(problem);
     setSaving(true);
     setError(null);
-    const { error } = await supabase().auth.updateUser({ password });
-    if (error) {
-      setError(setPasswordMessage(error));
-      return setSaving(false);
+    try {
+      await changePassword(password, repeat, email);
+      location.assign("/projects");
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
     }
-    await supabase().auth.signOut({ scope: "others" });
-    location.assign("/projects");
   };
 
   return (
