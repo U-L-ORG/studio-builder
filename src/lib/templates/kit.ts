@@ -72,6 +72,8 @@ export const lift = (): Motion => ({ ...motion("hover", 240, 0, [["y", [0, -6]]]
 /* ─── Mobile layout ─── */
 
 type Item = { b: Block; d: Cell };
+/** Words in a block and its children, to tell a short caption from a paragraph. */
+const wordsIn = (b: Block): number => String(b.props.text ?? "").length + b.children.reduce((n, c) => n + wordsIn(c), 0);
 const deskOf = (b: Block) => b.place!.desktop!;
 const overlapCols = (a: Cell, b: Cell) => a.col < b.col + b.w && b.col < a.col + a.w;
 
@@ -121,7 +123,7 @@ export function mobileLayout(children: Block[]) {
     }
     groups.sort((a, b) => Math.min(...a.map((i) => i.d.col)) - Math.min(...b.map((i) => i.d.col)));
     groups.forEach((g) => g.sort((a, b) => a.d.row - b.d.row || a.d.col - b.d.col));
-    const narrow = groups.length >= 3 && groups.every((g) => g.every((i) => i.d.w <= 5 && !["card", "accordion", "tabs", "carousel", "chart", "video"].includes(i.b.type)));
+    const narrow = groups.length >= 3 && groups.every((g) => g.every((i) => i.d.w <= 5 && !["card", "accordion", "tabs", "carousel", "chart", "video"].includes(i.b.type) && !(i.b.type === "stack" && wordsIn(i.b) > 48)));
     if (narrow) ordered.push({ grid: groups });
     else for (const g of groups) ordered.push(...g);
   };
@@ -189,8 +191,9 @@ export function mobileLayout(children: Block[]) {
     if (next && !("grid" in next) && next.d.row === it.d.row && next.d.col > it.d.col && next.b.type !== "button") {
       if (next.d.w <= 2 && it.d.w > 2) {
         // A narrow block after it (a price) keeps its place on the right.
-        put(it, 1, 5, h);
-        put(next, 6, 1, h);
+        const wide = String(next.b.props.text ?? "").length > 4 ? 2 : 1;
+        put(it, 1, 6 - wide, h);
+        put(next, 7 - wide, wide, h);
         i++;
         row += h;
         prev = next;

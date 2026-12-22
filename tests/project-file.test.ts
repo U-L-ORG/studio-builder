@@ -6,10 +6,12 @@ import { unzip } from "@/lib/export/unzip";
 import { zip } from "@/lib/export/zip";
 import { PROJECT_FOLDER, readProjectZip, withNewIds } from "@/lib/project-file";
 import { DEFAULT_CONSENT } from "@/lib/consent";
-import { TEMPLATES } from "@/lib/templates";
+import { allTemplates } from "@/lib/templates";
 import type { Page } from "@/lib/schema";
 import type { Project } from "@/lib/project";
 import { blk, page, project } from "./helpers";
+
+const TEMPLATES = await allTemplates();
 
 const FILES: Record<string, { type: string; bytes: number[] }> = {
   a_used: { type: "image/png", bytes: [1, 2, 3] },

@@ -1,6 +1,6 @@
 "use client";
 
-import { templateById } from "@/lib/templates";
+import type { SiteTemplate } from "@/lib/templates";
 import { DEFAULT_PROJECT, parseProject, type Project } from "@/lib/project";
 import { PageSchema, type Block, type Page } from "@/lib/schema";
 import { emptyRoot } from "@/lib/blocks";
@@ -52,9 +52,8 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-/** `template`: a starter template's id; its theme and pages are used instead of a blank Home. */
-export async function createProject(name: string, workspaceId?: string, folderId?: string | null, template?: string | null): Promise<string> {
-  const tpl = template ? templateById(template) : undefined;
+/** `tpl`: a starter template; its theme and pages are used instead of a blank Home. */
+export async function createProject(name: string, workspaceId?: string, folderId?: string | null, tpl?: SiteTemplate | null): Promise<string> {
   const doc: Project = { ...DEFAULT_PROJECT, settings: { ...DEFAULT_PROJECT.settings, name }, ...(tpl ? { theme: structuredClone(tpl.theme) } : {}) };
   const [home, ...rest] = tpl?.pages ?? [];
   const page: Omit<Page, "id"> = { name: "Home", route: "/", access: "public", roles: [], root: home ? home.build() : emptyRoot() };

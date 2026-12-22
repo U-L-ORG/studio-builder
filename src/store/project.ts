@@ -25,6 +25,8 @@ type ProjectState = {
   updateTheme: (patch: Partial<Omit<SiteTheme, "colors" | "swatches">>) => void;
   /** Swap in a whole theme (a starter template's), keeping the saved swatches. */
   replaceTheme: (theme: SiteTheme) => void;
+  /** Named colours a template's pages use, next to the project's own. */
+  addSwatches: (list: Swatch[]) => void;
   setThemeColor: (key: ThemeColorKey, value: string) => void;
   /** Every theme colour at once (a brand kit palette). */
   setThemeColors: (colors: Record<ThemeColorKey, string>) => void;
@@ -90,6 +92,9 @@ export function flushProject() {
 }
 /** True while a change is waiting to be saved or on its way. */
 export const projectSaving = () => timer !== undefined || running > 0;
+
+/** The project's own colours stay (pages may use them); a template's take the place of ones with the same id. */
+const joinSwatches = (own: Swatch[], added: Swatch[]) => [...own.filter((s) => !added.some((a) => a.id === s.id)), ...added];
 
 export const useProject = create<ProjectState>((set, get) => {
   const save = () => {
@@ -158,11 +163,12 @@ export const useProject = create<ProjectState>((set, get) => {
 
     updateSettings: (patch) => put((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
     updateTheme: (patch) => put((p) => ({ ...p, theme: { ...p.theme, ...patch } })),
+    addSwatches: (list) => put((p) => ({ ...p, theme: { ...p.theme, swatches: joinSwatches(p.theme.swatches, list) } })),
     replaceTheme: (theme) =>
       put((p) => ({
         ...p,
         // A logo and brand name already set stay: they belong to the client, not the template.
-        theme: { ...p.theme, ...theme, autoText: theme.autoText, colors: { ...theme.colors }, swatches: p.theme.swatches, brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
+        theme: { ...p.theme, ...theme, autoText: theme.autoText, colors: { ...theme.colors }, swatches: joinSwatches(p.theme.swatches, theme.swatches), brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
       })),
     // A new background keeps the text readable by itself; picking the text colour by hand turns that off.
     setThemeColor: (key, value) =>
