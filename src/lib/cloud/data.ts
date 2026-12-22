@@ -110,6 +110,42 @@ export async function importProject(
   }
 }
 
+/** Everything a copy needs, as saved in the database. Unlike opening a project, it stops at anything it can't read, so a copy is never missing parts. */
+async function readSaved(id: string): Promise<ProjectBundle> {
+  const files = assetBackend(id);
+  const [proj, rows, assets] = await Promise.all([
+    supabase().from("projects").select("name, doc").eq("id", id).maybeSingle(),
+    supabase().from("pages").select("id, route, tree").eq("project_id", id),
+    files.list(),
+  ]);
+  fail(proj.error ?? rows.error);
+  if (!proj.data) throw new Error("It no longer exists, or you can't open it any more.");
+  let project: Project;
+  let pages: Page[];
+  try {
+    project = parseProject({ ...DEFAULT_PROJECT, ...(proj.data.doc as object) });
+    pages = (rows.data ?? []).map((r) => PageSchema.parse({ ...(r.tree as object), id: r.id, route: r.route }));
+  } catch {
+    throw new Error("Some of it couldn't be read. Open it to see which page has a problem.");
+  }
+  if (!pages.some((p) => p.route === "/")) throw new Error("It has no home page yet. Open it once, then try again.");
+  const read = (a: AssetMeta) => async () => {
+    const file = await files.get(a.id);
+    if (!file) throw new Error(`“${a.name}” couldn't be read. Try again, or remove it from the project's assets.`);
+    return new Uint8Array(await file.blob.arrayBuffer());
+  };
+  return { project, pages, assets: assets.map((a) => ({ ...a, read: read(a) })), missing: [] };
+}
+
+/** Make an independent copy of a project, in any workspace this person can add to. */
+export async function copyProject(id: string, to: Parameters<typeof importProject>[1]): Promise<string> {
+  const saved = await readSaved(id);
+  to.signal?.throwIfAborted();
+  // The address belongs to the original's site: search engines would be told the copy is that site.
+  const project = { ...saved.project, settings: { ...saved.project.settings, siteUrl: "" } };
+  return importProject({ ...saved, project }, to);
+}
+
 export async function deleteProject(id: string) {
   // Files aren't removed with the project's rows, so delete them first.
   const { data: files } = await supabase().from("assets").select("path").eq("project_id", id);

@@ -70,3 +70,5 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
 ## Phase 6: team workspace
 1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects
 2. ✅ Projects home: grid with page thumbnails, search, sort, folders, archive, New project
+3. ✅ Copy a project to another workspace, or beside itself (project menu › Copy to…): pages, design, files and settings, not comments, history or the published site. Uses the same steps as Import (`copyProject` in `src/lib/cloud/data.ts`)
+4. ✅ The live site's address on its project card and in the editor's top bar

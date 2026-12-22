@@ -4,7 +4,7 @@ import { setAssetBackend, type AssetMeta } from "@/lib/assets";
 import { buildSite, exportFiles } from "@/lib/export/download";
 import { unzip } from "@/lib/export/unzip";
 import { zip } from "@/lib/export/zip";
-import { PROJECT_FOLDER, readProjectZip, withNewIds } from "@/lib/project-file";
+import { PROJECT_FOLDER, copyName, readProjectZip, withNewIds } from "@/lib/project-file";
 import { DEFAULT_CONSENT } from "@/lib/consent";
 import { allTemplates } from "@/lib/templates";
 import type { Page } from "@/lib/schema";
@@ -180,5 +180,13 @@ describe("exporting and importing a project", () => {
     await expect(readProjectZip(zip([{ path: `${PROJECT_FOLDER}/project.json`, data: "{" }]))).rejects.toThrow("damaged");
     await expect(readProjectZip(zip([{ path: `${PROJECT_FOLDER}/project.json`, data: '{"app":"studio-builder","format":99}' }]))).rejects.toThrow("newer version");
     expect(await unzip(zip([{ path: "a", data: "hi" }]))).toHaveLength(1);
+  });
+});
+
+describe("copyName", () => {
+  it("keeps the name unless the workspace already has it", () => {
+    expect(copyName("Café", ["Shop"])).toBe("Café");
+    expect(copyName("Café", ["Café"])).toBe("Café (copy)");
+    expect(copyName("Café", ["Café", "Café (copy)"])).toBe("Café (copy 2)");
   });
 });

@@ -93,6 +93,13 @@ export const usePublish = create<PublishState>((set, get) => ({
 /** The release visitors see now: the last one that went live. */
 export const liveRelease = (list: Release[]) =>
   list.filter((r) => r.live_status === "ready").sort((a, b) => (b.live_at ?? "").localeCompare(a.live_at ?? ""))[0] ?? null;
+/** The address of every live site this person can see, by project. Empty while publishing isn't set up. */
+export async function liveSites(): Promise<Record<string, string>> {
+  const { data } = await supabase().from("releases").select("project_id, live_url").eq("live_status", "ready").not("live_url", "is", null).order("live_at", { ascending: true });
+  // Oldest first, so the latest one to go live is kept.
+  return Object.fromEntries((data ?? []).map((r) => [r.project_id as string, r.live_url as string]));
+}
+export const siteHost = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 export const isBuilding = (r: Release) => r.stage_status === "building" || r.live_status === "building";
 
 const sha1 = async (b: Blob) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", await b.arrayBuffer()))].map((x) => x.toString(16).padStart(2, "0")).join("");

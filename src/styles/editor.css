@@ -406,6 +406,9 @@ button.sb-home-ws:hover, button.sb-home-ws[aria-expanded="true"], .sb-home-me:ho
 .sb-card-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
 .sb-card-link strong { margin-top: 10px; padding-right: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
 .sb-card-link small { font-size: 12.5px; color: var(--muted); }
+/* Above the card's own link, which covers the whole card. */
+.sb-card-site { position: relative; z-index: 1; display: block; width: fit-content; max-width: calc(100% - 36px); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--accent); text-decoration: none; }
+.sb-card-site:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sb-card > .sb-menu-wrap { position: absolute; right: 0; bottom: 8px; z-index: 1; }
 .sb-card > .sb-menu-wrap[data-open] { z-index: 2; }
 .sb-thumb { position: relative; aspect-ratio: 4 / 3.6; overflow: hidden; border-radius: 10px; background: var(--sunken); outline: 1px solid var(--line); outline-offset: -1px; pointer-events: none; }
@@ -617,6 +620,14 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-topbar-start { gap: 10px; }
 .sb-topbar-end { justify-content: flex-end; }
 .sb-panel-buttons { gap: 2px; }
+.sb-site-link { min-width: 0; display: flex; align-items: center; gap: 5px; padding: 6px; border-radius: 8px; font-size: 12.5px; color: var(--accent); text-decoration: none; }
+.sb-site-link:hover { background: var(--sunken); }
+.sb-site-link svg { flex: none; }
+.sb-site-link span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+/* Just the icon where the bar is full. App mode has the Dev/Prod switch too, so it runs out of room sooner. */
+@media (max-width: 1400px) { .sb-site-link span { display: none; } }
+@media (max-width: 1540px) { .sb-site-link[data-tight] span { display: none; } }
+@media (max-width: 1340px) { .sb-site-link[data-tight] { display: none; } }
 .sb-panel-buttons .sb-icon-btn, .sb-canvas-bar .sb-icon-btn { background: none; color: var(--muted); }
 .sb-panel-buttons .sb-icon-btn:hover, .sb-canvas-bar .sb-icon-btn:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
 .sb-panel-buttons .sb-icon-btn[aria-pressed="true"], .sb-canvas-bar .sb-icon-btn[aria-pressed="true"] { background: var(--sunken); color: var(--accent); }
