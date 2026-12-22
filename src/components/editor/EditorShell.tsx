@@ -139,7 +139,8 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     if (commentFocus) setPanel("comments");
   }, [commentFocus, setPanel]);
   const [zoom, setZoom] = useState(1);
-  const [inspectorHidden, toggleInspector] = useInspectorHidden();
+  const [inspectorHidden, toggleInspector] = usePanelHidden("inspector");
+  const [timelineHidden, toggleTimeline] = usePanelHidden("timeline");
   const [drag, setDrag] = useState<DragData | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const targetRef = useRef<DropTarget | null>(null);
@@ -411,7 +412,22 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                   <CanvasBar zoom={zoom} />
                   <CropBar />
                 </div>
-                {!preview && mode === "motion" && <Timeline />}
+                {!preview && mode === "motion" && (
+                  <div className="sb-tl-dock" data-hidden={timelineHidden || undefined}>
+                    <Timeline hidden={timelineHidden} />
+                    <button
+                      className="sb-icon-btn sb-panel-toggle sb-tl-toggle"
+                      data-floating={timelineHidden || undefined}
+                      aria-label="Keyframe editor"
+                      aria-expanded={!timelineHidden}
+                      aria-controls="sb-timeline"
+                      title={timelineHidden ? "Show the keyframe editor" : "Hide the keyframe editor"}
+                      onClick={toggleTimeline}
+                    >
+                      <Icon name="panelBottom" size={17} />
+                    </button>
+                  </div>
+                )}
               </section>
               {!preview && (
                 <>
@@ -422,7 +438,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                     </fieldset>
                   </aside>
                   <button
-                    className="sb-icon-btn sb-inspector-toggle"
+                    className="sb-icon-btn sb-panel-toggle sb-inspector-toggle"
                     data-floating={inspectorHidden || undefined}
                     aria-label="Right panel"
                     aria-expanded={!inspectorHidden}
@@ -469,16 +485,13 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
   );
 }
 
-/** Whether the right panel is hidden, remembered in this browser. */
-function useInspectorHidden() {
-  const [hidden, set] = useState(false);
+/** Whether a panel is hidden, remembered in this browser. */
+function usePanelHidden(panel: "inspector" | "timeline") {
+  const hidden = useUi((s) => s.hiddenPanels[panel]);
+  const { hidePanel } = useUi.getState();
   // Before the first paint, so a hidden panel doesn't flash open.
-  useLayoutEffect(() => set(localStorage.getItem("sb:inspector") === "hidden"), []);
-  const toggle = () => {
-    set(!hidden);
-    localStorage.setItem("sb:inspector", hidden ? "shown" : "hidden");
-  };
-  return [hidden, toggle] as const;
+  useLayoutEffect(() => hidePanel(panel, localStorage.getItem(`sb:${panel}`) === "hidden"), [hidePanel, panel]);
+  return [hidden, () => hidePanel(panel, !hidden)] as const;
 }
 
 function useKeyboardShortcuts() {

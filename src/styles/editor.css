@@ -641,9 +641,16 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-page-bg-pop { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); width: 264px; max-height: min(480px, calc(100vh - 160px)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-pop); white-space: normal; }
 
 /* Hides the right panel. It stays in the same corner, floating over the canvas while the panel is hidden. */
-.sb-inspector-toggle { position: absolute; top: 7px; right: 10px; z-index: 30; background: none; color: var(--muted); }
-.sb-inspector-toggle:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
-.sb-inspector-toggle[data-floating] { border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.sb-inspector-toggle { top: 7px; right: 10px; }
+.sb-panel-toggle { position: absolute; z-index: 30; background: none; color: var(--muted); }
+.sb-panel-toggle:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
+.sb-panel-toggle[data-floating] { border: 1px solid var(--line); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+/* The keyframe editor's button: middle of its top bar, or of the canvas's bottom edge, with the canvas bar moved up to make room. */
+.sb-tl-dock { position: relative; flex: none; }
+.sb-timeline[hidden] { display: none; }
+.sb-tl-toggle { left: 50%; top: 6px; margin-left: -16px; }
+.sb-tl-toggle[data-floating] { top: auto; bottom: 8px; }
+.sb-canvas-area:has(+ .sb-tl-dock[data-hidden]) .sb-canvas-bar { bottom: 48px; }
 .sb-side--right .sb-panel > :is(.sb-tabs, .sb-panel-head):first-child { padding-right: 46px; }
 .sb-side--right .sb-panel > .sb-tabs { gap: 2px; }
 .sb-side--right .sb-panel > .sb-tabs button { padding: 0 8px; }
