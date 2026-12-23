@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { canEdit, cloudEnabled, type Role } from "@/lib/cloud/config";
 import { serverSupabase } from "@/lib/cloud/server";
+import { isTestAccount } from "@/lib/cloud/test-account";
 import { Problem, vercelWith } from "@/lib/vercel/api";
 import { accountName, publishKey } from "@/lib/vercel/key";
 import { checkFiles, goLive, liveAddresses, isSha, readSite, sendFile, stage, type SiteData } from "@/lib/vercel/site";
@@ -23,8 +24,10 @@ export async function POST(req: NextRequest) {
     if (!auth.user) throw new Problem("Sign in again.", 401);
     const user = auth.user.id;
 
-    const mine = publishKey();
+    const test = isTestAccount(auth.user);
+    const mine = test ? null : publishKey();
     if (body.action === "status") return reply({ on: !!mine });
+    if (test) throw new Problem("Publishing is off for test accounts.", 403);
     if (!mine) throw new Problem("Add PUBLISH_VERCEL_KEY to .env.local first.");
     const vercel = vercelWith(mine.key, mine.team);
 

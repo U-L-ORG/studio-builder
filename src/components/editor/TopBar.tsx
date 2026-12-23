@@ -90,16 +90,17 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
   }, [pid, building, publishing]);
   const ownUrl = useOwnUrl(pid, publishing);
   const editable = !cloud || canEdit(cloud.role);
+  const mayPublish = !cloud?.me.test;
   const mode = useUi((s) => s.mode);
   const { exporting, note: exportNote, runExport, dismiss } = useExport();
   // From a project card's Publish button: open the window, once, and only for people who can use it.
   useEffect(() => {
     const url = new URL(location.href);
-    if (!pid || !editable || !url.searchParams.has("publish")) return;
+    if (!pid || !editable || !mayPublish || !url.searchParams.has("publish")) return;
     url.searchParams.delete("publish");
     history.replaceState(history.state, "", url);
     setPublishing(true);
-  }, [pid, editable]);
+  }, [pid, editable, mayPublish]);
 
   const save = {
     idle: { text: "Not saved yet", cls: "" },
@@ -170,10 +171,12 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             {exporting ? "Exporting…" : "Export"}
           </button>
         )}
-        <button className={cloud ? "sb-btn sb-btn--primary" : "sb-btn"} onClick={() => setPublishing(true)} title={waiting ? "A version is waiting for your approval" : "Put the site online"}>
-          Publish
-          {waiting > 0 && <span className="sb-count">{waiting}</span>}
-        </button>
+        {mayPublish && (
+          <button className={cloud ? "sb-btn sb-btn--primary" : "sb-btn"} onClick={() => setPublishing(true)} title={waiting ? "A version is waiting for your approval" : "Put the site online"}>
+            Publish
+            {waiting > 0 && <span className="sb-count">{waiting}</span>}
+          </button>
+        )}
         {publishing && (cloud ? <PublishDialog onClose={() => setPublishing(false)} /> : <PublishSignIn onClose={() => setPublishing(false)} />)}
       </div>
       {exportNote && (

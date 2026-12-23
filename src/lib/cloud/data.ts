@@ -10,6 +10,7 @@ import type { AssetBackend, AssetMeta } from "@/lib/assets";
 import type { Version, VersionBackend } from "@/store/versions";
 import { supabase } from "./browser";
 import type { Role } from "./config";
+import { isTestAccount } from "./test-account";
 
 /** Reads and writes for the signed-in editor. Access is enforced by the database (supabase/migrations). */
 
@@ -23,18 +24,21 @@ export const noFunction = (error: { code?: string } | null) => error?.code === "
 export type ProjectSummary = { id: string; name: string; role: Role; updatedAt: string };
 /** via: "workspace" when they can open the project because they are in its workspace. */
 export type Member = { userId: string; email: string; name: string; role: Role; via: "project" | "workspace" };
-export type Me = { id: string; email: string; name: string };
+/** test: a login shared with friends, see lib/cloud/test-account.ts. */
+export type Me = { id: string; email: string; name: string; test: boolean };
 
 export async function currentUser(): Promise<Me | null> {
   const { data } = await supabase().auth.getUser();
   const u = data.user;
   if (!u) return null;
   const { data: p } = await supabase().from("profiles").select("display_name").eq("id", u.id).maybeSingle();
-  return { id: u.id, email: u.email ?? "", name: p?.display_name || (u.email ?? "").split("@")[0] };
+  return { id: u.id, email: u.email ?? "", name: p?.display_name || (u.email ?? "").split("@")[0], test: isTestAccount(u) };
 }
 
 export async function signOut() {
-  await supabase().auth.signOut();
+  // Signing out normally ends the account's log-ins everywhere, which would throw out everyone else on a shared one.
+  const { data } = await supabase().auth.getSession();
+  await supabase().auth.signOut({ scope: isTestAccount(data.session?.user) ? "local" : "global" });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {

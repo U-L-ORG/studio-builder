@@ -383,7 +383,7 @@ export function ProjectsHome() {
                     {p.role !== "owner" && ` · ${ROLE_LABELS[p.role]}`}
                   </small>
                 </Link>
-                {(sites[p.id] || sitesKnown) && (
+                {(sites[p.id] || (sitesKnown && me && !me.test)) && (
                   <span className="sb-card-state" data-live={!!sites[p.id] || undefined}>
                     {sites[p.id] ? "Live" : "Not published"}
                   </span>
@@ -399,7 +399,9 @@ export function ProjectsHome() {
                     </a>
                   ) : (
                     canEdit(p.role) &&
-                    sitesKnown && (
+                    sitesKnown &&
+                    me &&
+                    !me.test && (
                       <Link href={`/p/${p.id}?publish`} className="sb-btn" draggable={false} aria-label={`Publish ${p.name}`}>
                         Publish
                       </Link>
