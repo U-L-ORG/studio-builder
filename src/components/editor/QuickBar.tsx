@@ -13,6 +13,7 @@ import { useUi } from "@/store/ui";
 import { useBlockStyle } from "./block-style";
 import { ColorChoices, FontOptions, WeightOptions } from "./controls";
 import { Icon } from "./icons";
+import { PhoneMenuButton } from "./MobileMenu";
 
 /** Room above a block for its name and buttons, which stay visible. */
 const ABOVE = 34;
@@ -143,6 +144,7 @@ function One({ b }: { b: Block }) {
           <Icon name={`align${at}`} size={18} /> Align
         </button>
       )}
+      <PhoneMenuButton b={b} />
       {canCrop(b) && (
         <button className="sb-quick-btn" title="Move or zoom the picture" onClick={() => useCrop.getState().start(b.id)}>
           <Icon name="cropMove" size={17} /> Move picture

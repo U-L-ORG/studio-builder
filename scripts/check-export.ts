@@ -24,6 +24,7 @@ const motion = (id: string) => MOTION_PRESETS.find((m) => m.id === id)!.motion;
 
 const project: Project = {
   ...structuredClone(DEFAULT_PROJECT),
+  announcement: { enabled: true, text: "Free <b>delivery</b> \"today\"", linkLabel: "Shop now", href: "/work/case", newTab: false, look: "dark", closable: true, from: "", until: "2099-12-31" },
   consent: {
     enabled: true,
     position: "bottom",
@@ -121,6 +122,8 @@ const home: Page = {
     mk("popup", { image: "https://example.com/p.jpg", ctaHref: "/work/case" }),
     mk("dropdown", { label: "Menu ({{count}})", options: [{ label: "Case", href: "/work/case#details" }, { label: "Count {{count}}", href: "https://example.com", newTab: true }], listLook: "dark" }),
     mk("button", { dropdown: true, options: [{ label: "Links", href: "/#links" }] }),
+    mk("mobileMenu"),
+    mk("mobileMenu", { label: "Menu", look: "dark", menuAlign: "center", icon: "two", ctaLabel: "Book ({{count}})", ctaHref: "/#links", note: "Call us\n+381 64", items: [{ label: "Work", href: "" }, { label: "Case {{count}}", href: "/work/case#details", sub: true }, { label: "Out", href: "https://example.com", newTab: true }] }),
     mk("popup", { opens: "load", variant: "secondary", title: "" }),
     ...["bar", "line", "pie", "donut"].map((chartType) => mk("chart", { chartType, title: chartType, suffix: "%" })),
     // Embeds: a link, code in its own frame, code that runs on the page, and one on squares.

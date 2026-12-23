@@ -12,6 +12,7 @@ import { TemplateDialog } from "./Templates";
 import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
 import { ConsentPreview } from "./Consent";
+import { CanvasAnnouncement } from "./Announcement";
 import { FloatingButtons } from "./Business";
 import { colsOf, pageBands, type Frame } from "@/lib/cells";
 import { pageGridStyle, sectionGrid } from "@/lib/styles";
@@ -278,6 +279,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         </div>
       )}
       <div ref={frameRef} style={frame} aria-label={`Page, ${bp} ${width} px`} role="region">
+        {loaded && <CanvasAnnouncement key={String(preview)} preview={preview} />}
         <div
           ref={preview ? undefined : drop.setNodeRef}
           data-children-of={root.id}

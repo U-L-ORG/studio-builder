@@ -1,3 +1,5 @@
+import { makeBlock } from "../blocks";
+import { moveLinksToMenu } from "../mobile-menu";
 import { band, btn, link, nav, section } from "../templates/kit";
 import { at, cta, flow, h, of, t, type LibrarySection } from "./parts";
 
@@ -84,6 +86,15 @@ export const HEADERS: LibrarySection[] = [
       ...links(["Work", "Contact"], 11, 1, 3),
       at("button", btn("Get a quote", "#"), 15, 1, 3, 1, { m: { col: 4, row: 1, w: 3, h: 1 } }),
     ])),
+  s("header-phone-menu", "Full-screen menu on phones", "Links and a button on big screens; on phones a menu button that opens them over the whole screen", () => {
+    const bar = nav([["Services", "#"], ["About", "#"], ["Contact", "#"]], ["Book now", "#"]);
+    return moveLinksToMenu(bar, makeBlock("mobileMenu"), false) ?? bar;
+  }),
+  s("header-menu-only", "Logo and a menu button", "The links open over the whole screen on every device, for a calm first impression", () =>
+    section(1, [
+      at("logo", { height: 34 }, 2, 1, 6, 1, { m: { col: 1, row: 1, w: 4, h: 1 } }),
+      at("mobileMenu", { label: "Menu", icon: "two", look: "dark", align: "end", ctaLabel: "Get in touch", items: ["Work", "Studio", "Journal", "Contact"].map((label) => ({ label, href: "#", newTab: false, sub: false })) }, 15, 1, 3, 1, { m: { col: 5, row: 1, w: 2, h: 1 } }),
+    ]), "Creative"),
   s("header-minimal", "Logo and one button", "Nothing but your logo and one button, for a single page with one goal", () => section(1, [at("logo", { height: 34 }, 2, 1, 6, 1, { m: { col: 1, row: 1, w: 3, h: 1 } }), at("button", btn("Book now", "#"), 15, 1, 3, 1, { m: { col: 4, row: 1, w: 3, h: 1 } })])),
   s("header-offer", "Offer line on top", "A thin line in your accent colour over the logo and links, stays at the top", () =>
     section(2, [
