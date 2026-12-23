@@ -71,6 +71,9 @@ Tokens in `src/styles/tokens.css`, switched by `data-theme` on `<html>`. Every c
 - `CanvasBar.tsx`: zoom, page background, the look shown (when visitors can switch it) and commands, in the canvas's corner. Undo and the device switch are in `TopBar.tsx`.
 - Small windows: `use-fit.ts` measures the top bar and turns words into icons (`data-fit` steps in `editor.css`) until everything fits. The quick bar and the keyframe editor follow the canvas's width with container queries. Check a change at 1280 × 665, a 13-inch MacBook with the browser's bars, with both side panels open.
 
+## Manual
+`public/manual/index.html` is the user manual, opened by Help (projects page, and More in the editor) and by its link `/manual` without logging in. It is one plain page with its pictures beside it, and nothing in it is generated. Change the words when a feature it describes changes. Its pictures show a sample project: never real names, emails or client sites, as the page is public.
+
 ## Permissions
 Roles live in `project_members` (owner, editor, commenter, viewer). Row level security (`supabase/migrations/0002_accounts_collab.sql`) enforces: members read; owners and editors write pages, versions and files; commenters comment; only owners share, change link access or delete. Policies use the security-definer `project_role()` so they don't recurse. Tables not used yet have RLS on and no policies (closed). Table and column grants (`0003_table_grants.sql`) are explicit: a new table or column the app writes needs its own grant. Publish permissions and approvals are a later layer.
 

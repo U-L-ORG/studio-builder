@@ -11,6 +11,7 @@ import { useEditor } from "@/store/editor";
 import { Icon } from "./icons";
 import { TemplateDialog } from "./Templates";
 import { useExport } from "./use-export";
+import { MANUAL_URL } from "@/lib/manual";
 
 /** A panel the editor can open. `place`: at the top or bottom of the rail, in its More menu, or a button in the top bar. */
 export type PanelDef = { id: Panel; label: string; icon: string; place: "rail" | "foot" | "more" | "bar" };
@@ -63,6 +64,7 @@ function MoreMenu({ panels, panel, editable }: { panels: PanelDef[]; panel: Pane
     ...panels.map((p) => ({ label: p.label, icon: p.icon, run: () => useUi.getState().setPanel(p.id) })),
     { label: exporting ? "Exporting…" : "Export project", icon: "download", disabled: exporting, run: () => void runExport() },
     "line",
+    { label: "Help", icon: "help", run: () => window.open(MANUAL_URL, "_blank", "noopener") },
     { label: "Commands", icon: "search", keys: "⌘K", run: () => useUi.getState().setPalette(true) },
     { label: "Builder colours…", icon: "theme", run: () => setOpen("colors") },
     { label: theme === "dark" ? "Switch to light" : "Switch to dark", icon: theme === "dark" ? "sun" : "moon", run: () => setTheme(theme === "dark" ? "light" : "dark") },

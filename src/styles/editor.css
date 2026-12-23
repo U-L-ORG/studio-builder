@@ -654,6 +654,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-rail { width: 100px; flex: none; display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 8px 8px 10px; background: var(--bar); }
 .sb-rail-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -8px; padding: 2px 8px; overflow-y: auto; scrollbar-width: none; }
 .sb-rail-btn { width: 100%; min-height: 68px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; border: 0; border-radius: 16px; background: none; color: var(--text2); font-size: 13.5px; font-weight: 550; line-height: 1.15; text-align: center; transition: background-color 140ms ease, color 140ms ease; }
+a.sb-rail-btn, a.sb-rail-btn:hover { text-decoration: none; }
 .sb-rail-btn:hover { background: var(--sunken); color: var(--ink); }
 .sb-rail-btn[aria-pressed="true"], .sb-rail-btn[aria-current], .sb-rail-btn[data-on] { background: var(--accentfill); color: var(--onaccent); font-weight: 650; }
 .sb-rail-btn > span { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

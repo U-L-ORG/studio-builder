@@ -28,6 +28,7 @@ import {
 } from "@/lib/cloud/workspaces";
 import { liveSites, siteHost } from "@/lib/cloud/publish";
 import { ownSites } from "@/lib/cloud/own-vercel";
+import { MANUAL_URL } from "@/lib/manual";
 import { HomeLogo } from "@/components/HomeLogo";
 import { UiColorsDialog } from "@/components/UiColors";
 import { Icon } from "@/components/editor/icons";
@@ -297,6 +298,10 @@ export function ProjectsHome() {
               </button>
             )}
           </div>
+          <a className="sb-rail-btn" href={MANUAL_URL} target="_blank" rel="noopener" title="The manual, in a new tab">
+            <Icon name="help" size={23} />
+            <span>Help</span>
+          </a>
           {me && (
             <button className="sb-rail-btn" onClick={() => setAsk({ kind: "account" })}>
               <Icon name="settings" size={23} />
