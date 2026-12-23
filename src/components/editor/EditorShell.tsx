@@ -519,7 +519,10 @@ function useKeyboardShortcuts() {
         return useUi.getState().setPalette(true);
       }
       const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      // A colour, a list or a checkbox has no undo of its own, and keeps the focus after a pick.
+      const picker = t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && ["color", "checkbox", "radio", "range"].includes(t.type));
+      const undoing = (e.metaKey || e.ctrlKey) && ["z", "y"].includes(e.key.toLowerCase());
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) && !(picker && undoing)) return;
       const s = useEditor.getState();
       if (s.preview) {
         // In an open menu or popup of the site, Escape closes that first.

@@ -1,3 +1,4 @@
+import { contactFormSettings, recipients } from "./contact-form";
 import type { Block, Breakpoint, Page } from "./schema";
 import type { Project } from "./project";
 import { linkedSection, linksIn, sectionAnchors, type Anchor } from "./anchors";
@@ -293,6 +294,16 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           if (!mapSrc(b, settings.language)) add({ level: "fix", area: "Content", message: str(b.props.code) ? `A map on “${name}” has code that isn't from Google Maps.` : `A map on “${name}” has no address.`, fix: "Type the address or delete the block.", ...here });
           else if (mapWait(b, project.consent.enabled) === "no") add({ level: "review", area: "Launch", message: `The map on “${name}” loads from Google before visitors agree to cookies.`, fix: "Turn on the cookie banner in Settings, or set the map to load after a click.", ...here });
           break;
+        case "contactForm": {
+          const { good, bad } = recipients(b);
+          if (bad.length) add({ level: "fix", area: "Content", message: `The contact form on “${name}” sends to “${bad[0]}”, which isn't an email address.`, fix: "Correct it under Send messages to.", ...here });
+          else if (!good.length) add({ level: "fix", area: "Content", message: `The contact form on “${name}” has no email address, so nobody hears about new messages.`, fix: "Type one under Send messages to.", ...here });
+          const { fields } = contactFormSettings(b, settings.language);
+          if (!fields.length) add({ level: "fix", area: "Content", message: `The contact form on “${name}” has no fields.`, fix: "Add fields or delete the form.", ...here });
+          else if (!fields.some((f) => f.input === "email" || f.input === "tel")) add({ level: "review", area: "Content", message: `The contact form on “${name}” asks for no email or phone, so nobody can be answered.`, fix: "Add an Email or Phone field.", ...here });
+          if (!project.data.prod) add({ level: "fix", area: "Launch", message: `The contact form on “${name}” needs a database to save messages in${project.data.dev ? " on the live site" : ""}.`, fix: `Connect ${project.data.dev ? "Prod" : "one"} in App › Data, then set it up from the form's settings.`, ...here });
+          break;
+        }
         case "contactButton": {
           const to = contactHref(b);
           if (!("problem" in to)) break;
@@ -353,10 +364,10 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
 }
 
 /** Export warnings that the check already explains better, by their start. */
-const COVERED = [" links to ", "goes to a page that no longer exists"];
+const COVERED = ["has no email address to send to", " links to ", "goes to a page that no longer exists"];
 /** Compiler warnings as issues (missing uploads, unknown variables, rows on non-detail pages). */
 export function exportIssues(warnings: string[]): Issue[] {
   return warnings
     .filter((w) => !COVERED.some((c) => w.includes(c)))
-    .map((w) => ({ level: w.startsWith("The site reads your database") ? ("tip" as const) : ("review" as const), area: "Launch" as const, message: w }));
+    .map((w) => ({ level: (w.startsWith("The site reads your database") || w.startsWith("Contact forms save")) ? ("tip" as const) : ("review" as const), area: "Launch" as const, message: w }));
 }

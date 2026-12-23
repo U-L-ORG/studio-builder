@@ -128,7 +128,7 @@ export const usePages = create<PagesState>((set, get) => {
     // Anything typed while it loaded.
     await settle();
     const ed = useEditor.getState();
-    ed.hydrate({ ...page, root: refreshCopies(page.root, useProject.getState().project.components) }, { readOnly: ed.readOnly });
+    ed.hydrate({ ...page, root: refreshCopies(page.root, useProject.getState().project.components) }, { readOnly: ed.readOnly, sameSite: true });
     if (warning) useEditor.setState({ loadError: warning });
     hooks.opened(page);
   };

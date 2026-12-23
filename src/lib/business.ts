@@ -5,6 +5,7 @@ import type { SocialLink } from "@/site/SocialLinks";
 import { toMinutes, type Hours, type Range, type SpecialDay } from "@/site/hours";
 import { BRAND_ICONS } from "./brand-icons";
 import { embedSrc } from "./embed";
+import { contactWordFields } from "./contact-form";
 import type { Block } from "./schema";
 import { buttonStyle, num, str } from "./styles";
 import type { SiteTheme } from "./theme";
@@ -85,6 +86,7 @@ export function wordFields(b: Block, language: string): WordField[] {
     ];
     return [...labels.map(([key, label]) => ({ key, label, standard: w[key] })), ...w.days.map((d, i) => ({ key: `day${i}`, label: DAY_NAMES[i], standard: d }))];
   }
+  if (b.type === "contactForm") return contactWordFields(language);
   if (b.type === "mapEmbed") {
     const w = byLanguage(MAP_WORDS, language);
     return [

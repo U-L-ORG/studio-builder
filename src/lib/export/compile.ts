@@ -24,6 +24,8 @@ import { hoverCss, hoverOf } from "../hover";
 import { PICTURES_LIB, PICTURES_SCRIPT, Pictures, type PictureSize } from "./pictures";
 import { linkedSection, linksIn, sectionAnchors, siteLink, type Anchor } from "../anchors";
 import { gridCols, usesCells } from "../blocks";
+import { FILTER_CSS, categoryOf, filterSettings, isFiltered } from "../filter";
+import { categoryList } from "../../site/categories";
 import { hiddenAt, spanAt } from "../tree";
 import { STICKY_CSS, stickyAttr, stickyFxOf } from "../sticky";
 import { CONSENT_CSS, consentWords, usedCategories } from "../consent";
@@ -81,6 +83,8 @@ import { EFFECTS_RUNTIME } from "./effects-source";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
 import { CAROUSEL_COMPONENT, COMPARE_COMPONENT, CONSENT_COMPONENT, EFFECTS_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
+import { CONTACT_FORM_CSS, CONTACT_ROUTE, CONTACT_WARNING, contactFormSettings, contactFormsFile, contactTarget } from "../contact-form";
+import type { ContactTarget } from "@/site/contact";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
 import { ANNOUNCEMENT_CSS, announcementDays, announcementId, announcementScript, hasAnnouncement } from "../announcement";
 import { MENU_CSS, menuButtonStyle, menuCta, menuIcon, menuLinks, menuLogo, menuPanelStyle } from "../mobile-menu";
@@ -257,13 +261,15 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown";
+type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS };
 
 type Ctx = {
+  /** The site's contact forms, by the name each one sends along. */
+  contactForms: Record<string, ContactTarget>;
   sheet: Sheet;
   project: Project;
   assetPath: ExportInput["assetPath"];
@@ -283,6 +289,8 @@ type Ctx = {
   needsForm: boolean;
   /** Client components for interactive blocks this page uses. */
   widgets: Set<Widget>;
+  /** Some photo gallery has a filter, so the site needs its CSS. */
+  galleryFilter: boolean;
   /** Parts of components/Site (variables, actions) this page uses. */
   site: Set<string>;
   /** Some button shows a message, so the layout gets the Toaster. */
@@ -527,6 +535,15 @@ function effectsJson(effects: Effect[] | undefined, ctx: Ctx): string {
   return JSON.stringify(list);
 }
 
+/** Writes a filtered list, whose hidden pictures load when they are asked for. */
+function lazily(ctx: Ctx, write: () => string): string {
+  const before = ctx.lazy;
+  ctx.lazy = true;
+  const out = write();
+  ctx.lazy = before;
+  return out;
+}
+
 function emit(b: Block, parent: Block, ctx: Ctx): string {
   if (b.hidden) return "";
   const c = cls(b);
@@ -571,6 +588,15 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
   }
   if (["stack", "card", "grid"].includes(b.type)) {
     ctx.sheet.add(`.${c}`, (bp) => ({ ...place(bp), ...containerStyle(b, bp, theme) }));
+    if (isFiltered(b)) {
+      const shown = b.children.filter((k) => !k.hidden);
+      const of = shown.map(categoryOf);
+      if (categoryList(of).length > 1) {
+        ctx.widgets.add("Filter");
+        const inner = lazily(ctx, () => kids(b));
+        return `<Filter name={${js(c)}} className="${c}"${fxa} settings={${JSON.stringify(filterSettings(b, ctx.project.settings.language))}} of={${JSON.stringify(of)}} at={${JSON.stringify(shown.map((k) => `.${cls(k)}`))}} inside>\n${indent(inner, 2)}\n</Filter>`;
+      }
+    }
     return `<div className="${c}"${fxa}>\n${indent(kids(b), 2)}\n</div>`;
   }
 
@@ -754,7 +780,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       return wrap(`<div className="${c}__e">\n  ${frame}\n</div>`);
     }
     case "collection":
-      return wrap(collection(b, ctx, c));
+      return wrap(isFiltered(b) ? lazily(ctx, () => collection(b, ctx, c)) : collection(b, ctx, c));
     case "article":
     case "postInfo": {
       const inner = b.type === "article" ? article(b, ctx, c) : postInfo(b, ctx, c);
@@ -777,6 +803,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "photoGallery":
     case "openingHours":
     case "mapEmbed":
+    case "contactForm":
     case "contactButton":
     case "countdown":
     case "lookSwitch":
@@ -1053,7 +1080,8 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       // Corners belong to the photos, not to the box around them.
       ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle({ ...s, radius: undefined }, theme), ...galleryVars(b, bp) }));
-      return use("PhotoGallery", { photos, ...gallerySettings(b, language) });
+      if (b.props.filter) ctx.galleryFilter = true;
+      return use("PhotoGallery", { photos: b.props.filter ? photos : photos.map(({ category: _, ...p }) => p), ...gallerySettings(b, language) });
     }
     case "openingHours":
       ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false) }));
@@ -1066,6 +1094,25 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle(s, theme, "var(--site-radius)"), height: fill(bp) ? "100%" : num(b.props.height, 360), minHeight: 120 }));
       return use("MapEmbed", { src, ...mapSettings(b, language, ctx.project.consent) });
+    }
+    case "contactForm": {
+      const settings = contactFormSettings(b, language);
+      if (!settings.fields.length) {
+        ctx.warnings.push(`A contact form on “${ctx.page}” has no fields, so it was left out.`);
+        return null;
+      }
+      if (settings.noteLink) {
+        checkLink(settings.noteLink.href, ctx);
+        settings.noteLink.href = siteHref(settings.noteLink.href, ctx);
+      }
+      const target = contactTarget(b, language, siteName(ctx.project.settings) || ctx.project.settings.name);
+      if (!target.to.length) ctx.warnings.push(`A contact form on “${ctx.page}” has no email address to send to, so its messages are only saved in the database.`);
+      // Copies of a page can hold the same block with other settings.
+      let id = b.id;
+      for (let n = 2; ctx.contactForms[id] && JSON.stringify(ctx.contactForms[id]) !== JSON.stringify(target); n++) id = `${b.id}-${n}`;
+      ctx.contactForms[id] = target;
+      ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false) }));
+      return use("ContactForm", { id, ...settings });
     }
     case "contactButton":
       if ("problem" in contactHref(b)) {
@@ -1185,7 +1232,16 @@ function collection(b: Block, ctx: Ctx, c: string): string {
     ctx.needsSort = true;
     return `sortBy(${list}, ${js(sort)}, ${b.props.sortDesc !== false})`;
   };
-  if (listLook(b)) return bigCards({ b, ctx, c, col, img, title, text, meta, list: pick(`(${varName} as Record<string, unknown>[])`) });
+  // With a filter for visitors, every item goes on the page: picking a category can show ones past the limit.
+  const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
+  const filter = col.fields.some((f) => f.id === b.props.filterField) ? key("filterField") : null;
+  const rows = (list: string) => (filter ? list : `${list}.slice(0, ${limit})`);
+  const grid = (list: string, cards: string) => {
+    if (!filter) return `<div className="${c}__e">\n  <div className="${c}__grid">\n${indent(cards, 4)}\n  </div>\n</div>`;
+    ctx.widgets.add("Filter");
+    return `<div className="${c}__e">\n  <Filter name={${js(c)}} className="${c}__grid" settings={${JSON.stringify(filterSettings(b, ctx.project.settings.language))}} of={${list}.map((item) => String(item[${js(filter)}] ?? ""))} limit={${limit}}>\n${indent(cards, 4)}\n  </Filter>\n</div>`;
+  };
+  if (listLook(b)) return bigCards({ b, ctx, c, col, img, title, text, meta, list: pick(`(${varName} as Record<string, unknown>[])`), rows, grid });
   ctx.sheet.add(`.${c}__grid`, (bp) => collectionStyles.grid(b, bp));
   ctx.sheet.add(`.${c}__card`, () => collectionStyles.card);
   const parts: string[] = [];
@@ -1205,13 +1261,14 @@ function collection(b: Block, ctx: Ctx, c: string): string {
     ctx.sheet.add(`.${c}__p`, () => collectionStyles.text);
     parts.push(`<p className="${c}__p">{String(item[${js(text)}] ?? "")}</p>`);
   }
-  const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
   const href = cardLink(b, col, ctx);
   if (href) {
     ctx.sheet.add(`.${c}__card`, () => ({ ...collectionStyles.card, ...collectionStyles.linked }));
-    return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${pick(`(${varName} as Record<string, unknown>[])`)}.slice(0, ${limit}).map((item) => (\n      <a key={String(item.id)} className="${c}__card" href={${href}}>\n${indent(parts.join("\n"), 8)}\n      </a>\n    ))}\n  </div>\n</div>`;
+    const list = pick(`(${varName} as Record<string, unknown>[])`);
+    return grid(list, `{${rows(list)}.map((item) => (\n  <a key={String(item.id)} className="${c}__card" href={${href}}>\n${indent(parts.join("\n"), 4)}\n  </a>\n))}`);
   }
-  return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${sort || (b.props.skipCurrent && ctx.item) ? pick(`(${varName} as Record<string, unknown>[])`) : varName}.slice(0, ${limit}).map((item: Record<string, unknown>) => (\n      <article key={String(item.id)} className="${c}__card">\n${indent(parts.join("\n"), 8)}\n      </article>\n    ))}\n  </div>\n</div>`;
+  const list = filter || sort || (b.props.skipCurrent && ctx.item) ? pick(`(${varName} as Record<string, unknown>[])`) : varName;
+  return grid(list, `{${rows(list)}.map((item: Record<string, unknown>) => (\n  <article key={String(item.id)} className="${c}__card">\n${indent(parts.join("\n"), 4)}\n  </article>\n))}`);
 }
 
 /** Where a list's cards lead, as code; null (with a warning when a page was chosen) when they don't. */
@@ -1226,11 +1283,13 @@ function cardLink(b: Block, col: CmsCollection, ctx: Ctx): string | null {
 }
 
 /** A collection list with large pictures or pictures beside the text (listCard in lib/styles). */
-function bigCards({ b, ctx, c, col, img, title, text, meta, list }: { b: Block; ctx: Ctx; c: string; col: CmsCollection; img: string | null; title: string | null; text: string | null; meta: string; list: string }): string {
+function bigCards({ b, ctx, c, col, img, title, text, meta, list, rows, grid }: { b: Block; ctx: Ctx; c: string; col: CmsCollection; img: string | null; title: string | null; text: string | null; meta: string; list: string; rows: (list: string) => string; grid: (list: string, cards: string) => string }): string {
   // The first one can be large; it only lists what differs.
   const rule = (part: "card" | "body" | "title" | "text" | "meta" | "image", name: string) => {
     ctx.sheet.add(`.${c}__${name}`, (bp) => listCard(b, bp, false)[part]);
-    if (b.props.firstBig) ctx.sheet.add(part === "card" ? `.${c}__card:first-child` : `.${c}__card:first-child .${c}__${name}`, (bp) => listCard(b, bp, true)[part]);
+    // With a category picked, all cards are the same size.
+    const first = `${isFiltered(b) ? `.${c}__grid:not([data-picked]) > ` : ""}.${c}__card:first-child`;
+    if (b.props.firstBig) ctx.sheet.add(part === "card" ? first : `${first} .${c}__${name}`, (bp) => listCard(b, bp, true)[part]);
   };
   ctx.sheet.add(`.${c}__grid`, (bp) => listCard(b, bp, false).grid);
   rule("card", "card");
@@ -1255,10 +1314,9 @@ function bigCards({ b, ctx, c, col, img, title, text, meta, list }: { b: Block; 
     const wide = (bp: Breakpoint) => (b.props.firstBig ? 1 : gridCols(b, bp));
     parts.unshift(`{item[${js(img)}] ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__img" src={String(item[${js(img)}])}${contentAttrs(ctx, `item[${js(img)}]`, shownWidth(b, b, ctx, true, undefined, wide))} alt="" />\n) : (\n  <div className="${c}__img ${c}__none" />\n)}`);
   }
-  const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
   const href = cardLink(b, col, ctx);
   const open = href ? `<a key={String(item.id)} className="${c}__card" href={${href}}>` : `<article key={String(item.id)} className="${c}__card">`;
-  return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${list}.slice(0, ${limit}).map((item) => (\n      ${open}\n${indent(parts.join("\n"), 8)}\n      </${href ? "a" : "article"}>\n    ))}\n  </div>\n</div>`;
+  return grid(list, `{${rows(list)}.map((item) => (\n  ${open}\n${indent(parts.join("\n"), 4)}\n  </${href ? "a" : "article"}>\n))}`);
 }
 
 /** Table and Form blocks: a small client component with this block's settings. */
@@ -1564,6 +1622,7 @@ function compileLook({ pages: raw, project, assetPath, pictureSize }: ExportInpu
   // Blocks linked to a saved style are written with its look.
   const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
   const ctx: Ctx = {
+    contactForms: {},
     sheet: new Sheet(),
     project,
     assetPath,
@@ -1579,6 +1638,7 @@ function compileLook({ pages: raw, project, assetPath, pictureSize }: ExportInpu
     needsTable: false,
     needsForm: false,
     widgets: new Set(),
+    galleryFilter: false,
     site: new Set(),
     toasts: false,
     textFx: false,
@@ -1823,7 +1883,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
   }
 }
 
-${[...used.widgets].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
+${[...used.widgets, ...(ctx.galleryFilter && !used.widgets.has("Filter") ? (["Filter"] as const) : [])].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
 ${ctx.sheet.toString(other ?? undefined)}
 ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${hasAnnouncement(project.announcement) ? `\n/* Announcement bar */\n\n${ANNOUNCEMENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
@@ -1931,7 +1991,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       ) + "\n",
     "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {${copies.length ? `\n  // The copies of a picture never change, so browsers may keep them.\n  headers: async () => [{ source: "/assets/img/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }],\n` : ""}};\n\nexport default nextConfig;\n`,
     ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n" + (copies.length ? "public/assets/img\n" : ""),
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save || Object.keys(ctx.contactForms).length ? DATA_NOTE : ""}${Object.keys(ctx.contactForms).length ? "- `app/api/contact`: saves contact form messages to the `contact_messages` table and emails them. Who gets them is in `lib/contact-forms.ts`\n" : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
@@ -1952,12 +2012,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.show) files["lib/item.ts"] = itemLib(settings.language || "en");
   if (used.sort) files["lib/sort.ts"] = SORT_LIB;
   if (used.save) files["components/SaveButton.tsx"] = saveButtonComponent(ctx.saveEffects);
-  if (used.table || used.form || used.row || used.save) {
-    files["components/Row.tsx"] = ROW_COMPONENT;
+  const contact = Object.keys(ctx.contactForms).length > 0;
+  if (used.table || used.form || used.row || used.save) files["components/Row.tsx"] = ROW_COMPONENT;
+  // Publishing gives a site its database when lib/data.ts is there.
+  if (used.table || used.form || used.row || used.save || contact) {
     files["lib/data.ts"] = DATA_LIB;
     // The address only: each copy of the site gets its key from its own environment.
     files[".env.example"] = `# Copy to .env.local and fill in the key\nNEXT_PUBLIC_SUPABASE_URL=${project.data.prod?.url ?? project.data.dev?.url ?? ""}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\n`;
     ctx.warnings.push(DATA_WARNING);
+  }
+  if (contact) {
+    files["lib/contact.ts"] = SITE_SOURCES["contact.ts"];
+    files["lib/contact-forms.ts"] = contactFormsFile(ctx.contactForms);
+    files["app/api/contact/route.ts"] = CONTACT_ROUTE;
+    files[".env.example"] += "# Emails from contact forms (resend.com). FORMS_FROM is the sender, on a domain verified there.\nRESEND_API_KEY=\nFORMS_FROM=\n";
+    ctx.warnings.push(CONTACT_WARNING);
   }
   if (locked.length) {
     files["middleware.ts"] = middlewareSource(locked.map((p) => p.route));
@@ -1970,6 +2039,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.motion) files["components/Motion.tsx"] = PLAYER_SOURCE;
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
+  // The gallery has the same buttons, so it needs these too.
+  if (used.widgets.has("PhotoGallery")) files["components/Filter.tsx"] = SITE_SOURCES["Filter.tsx"];
+  if (files["components/Filter.tsx"]) files["components/categories.ts"] = SITE_SOURCES["categories.ts"];
   if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
   if (used.widgets.has("Countdown")) files["components/time-left.ts"] = SITE_SOURCES["time-left.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);

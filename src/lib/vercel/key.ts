@@ -10,6 +10,15 @@ export function publishKey(env: Record<string, string | undefined> = process.env
   return key && !key.startsWith("your-") ? { key, team: env.PUBLISH_VERCEL_TEAM?.trim() || null } : null;
 }
 
+/**
+ * What sites email their contact form messages with: RESEND_API_KEY and FORMS_FROM on the builder's server. Every site with a
+ * contact form gets them as hidden settings of its own Vercel project. Without the key, messages are only saved.
+ */
+export function formsMail(env: Record<string, string | undefined> = process.env): { key: string; from: string } | null {
+  const key = env.RESEND_API_KEY?.trim();
+  return key && !key.startsWith("your-") ? { key, from: env.FORMS_FROM?.trim() || "" } : null;
+}
+
 /** The account the key publishes to, for the Publish window. Null if the key may not read it. */
 export async function accountName(vercel: Vercel, team: string | null): Promise<string | null> {
   const read = <T>(path: string) =>

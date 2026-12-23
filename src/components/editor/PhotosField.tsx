@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import type { Block } from "@/lib/schema";
 import { useAssets, useMediaSrc } from "@/lib/assets";
 import { photosOf } from "@/lib/gallery";
+import { categoryList } from "@/site/categories";
 import { useEditor } from "@/store/editor";
+import { CategoryInput } from "./CategoryFields";
 import { MediaField } from "./controls";
 import { appendPhotos, uploadPhotos, type Progress } from "./gallery-photos";
 import { Icon } from "./icons";
@@ -169,6 +171,9 @@ export function PhotosField({ b, disabled }: { b: Block; disabled: boolean }) {
             <span>Caption</span>
             <DraftText kind="text" value={photos[cur].caption} placeholder="Optional" disabled={disabled} onChange={(v) => put(cur, { caption: v })} />
           </label>
+          {!!b.props.filter && (
+            <CategoryInput key={`category-${cur}`} label="Category" value={photos[cur].category ?? ""} used={categoryList(photos.map((p) => p.category ?? ""))} disabled={disabled} onChange={(v) => put(cur, { category: v })} />
+          )}
           <details className="sb-rules">
             <summary>Replace the picture</summary>
             <MediaField key={photos[cur].src} label="Picture" accept="image" value={photos[cur].src} disabled={disabled} onChange={(v) => v && put(cur, { src: v })} />

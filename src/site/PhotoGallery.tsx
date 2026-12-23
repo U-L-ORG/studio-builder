@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { FilterBar, usePick, type FilterSettings } from "./Filter";
+import { categoryList, isIn } from "./categories";
 
 export type GalleryPhoto = {
   src: string;
   alt: string;
   caption: string;
+  /** What visitors can filter by; several with a comma between. */
+  category?: string;
   /** Other widths of an uploaded photo, how wide it is on the page, and its real size. */
   srcSet?: string;
   sizes?: string;
@@ -28,16 +32,24 @@ type Props = {
   opens: boolean;
   /** Photos grow a little under the pointer. */
   zoom: boolean;
+  /** Buttons above the photos that show one category at a time. */
+  filter?: FilterSettings;
+  /** Keep the picked category in the page's address. */
+  remember?: boolean;
 };
 
 /** Photos in a grid. Clicking one opens it full screen, where visitors swipe, click the arrows or use the arrow keys. */
-export default function PhotoGallery({ className, style, photos, words, layout, limit, captions, opens, zoom }: Props) {
+export default function PhotoGallery({ className, style, photos: every, words, layout, limit, captions, opens, zoom, filter, remember = true }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const close = useCallback(() => setAt(null), []);
+  const categories = filter ? categoryList(every.map((p) => p.category ?? "")) : [];
+  const [pick, choose] = usePick(categories, !!filter && remember);
+  const photos = pick ? every.filter((p) => isIn(p.category ?? "", pick)) : every;
   const shown = limit > 0 && limit < photos.length ? photos.slice(0, limit) : photos;
   const more = photos.length - shown.length;
-  return (
-    <div className={className} style={style} data-gallery={layout} data-zoom={zoom ? "" : undefined}>
+  const bar = filter && categories.length > 1;
+  const grid = (
+    <div className={bar ? undefined : className} style={bar ? undefined : style} data-gallery={layout} data-zoom={zoom ? "" : undefined}>
       {shown.map((p, i) => {
         const picture = (
           <>
@@ -47,7 +59,7 @@ export default function PhotoGallery({ className, style, photos, words, layout, 
           </>
         );
         return (
-          <figure key={i}>
+          <figure key={p.src + i}>
             {opens ? (
               <button type="button" className="pg-photo" aria-haspopup="dialog" aria-label={p.alt ? undefined : words.open + " " + (i + 1)} onClick={() => setAt(i)}>
                 {picture}
@@ -60,6 +72,13 @@ export default function PhotoGallery({ className, style, photos, words, layout, 
         );
       })}
       {at !== null ? <FullScreen photos={photos} words={words} start={at} onClose={close} /> : null}
+    </div>
+  );
+  if (!bar) return grid;
+  return (
+    <div className={className} style={style}>
+      <FilterBar {...filter} categories={categories} pick={pick} onPick={choose} count={photos.length} />
+      {grid}
     </div>
   );
 }

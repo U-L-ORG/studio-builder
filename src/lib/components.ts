@@ -10,17 +10,17 @@ import type { Block } from "./schema";
 export const definitionOf = (saved: SavedBlock, variant?: string): Block => saved.variants.find((v) => v.id === variant)?.block ?? saved.block;
 
 /**
- * The definition's content in place of a copy, which keeps its id, position, name and name in links.
+ * The definition's content in place of a copy, which keeps its id, position, name, name in links and category.
  * Child ids are derived, so everyone who refreshes the same copy at once gets the same blocks.
  */
 export function fillCopy(copy: Block, saved: SavedBlock, variant = copy.variant): Block {
   const derive = (b: Block): Block => ({ ...b, id: `${copy.id}.${b.id}`, children: b.children.map(derive) });
   const def = definitionOf(saved, variant);
-  const { anchor: _, ...props } = def.props;
+  const { anchor: _a, category: _c, ...props } = def.props;
   return {
     ...def,
     id: copy.id,
-    props: copy.props.anchor === undefined ? props : { ...props, anchor: copy.props.anchor },
+    props: { ...props, ...(copy.props.anchor === undefined ? {} : { anchor: copy.props.anchor }), ...(copy.props.category === undefined ? {} : { category: copy.props.category }) },
     children: def.children.map(derive),
     place: copy.place,
     span: copy.span,
