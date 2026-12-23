@@ -1,4 +1,5 @@
 import { makeBlock, BLOCKS } from "../blocks";
+import { startDate } from "../countdown";
 import { EFFECTS } from "../effects/model";
 import type { Block } from "../schema";
 import { at, btn, eyebrow, fade, flow, h, img, rise, settle, t, type At, type Props } from "../templates/kit";
@@ -16,7 +17,7 @@ import { at, btn, eyebrow, fade, flow, h, img, rise, settle, t, type At, type Pr
 export type SectionKind =
   | "Headers" | "Heroes"
   | "About" | "Statements" | "How it works" | "History"
-  | "Services" | "Features" | "Products" | "Price lists" | "Menus" | "Listings" | "Events" | "Comparisons"
+  | "Services" | "Features" | "Products" | "Price lists" | "Menus" | "Listings" | "Events" | "Countdowns" | "Comparisons"
   | "Portfolio" | "Galleries" | "Before and after" | "Videos"
   | "Testimonials" | "Numbers" | "Client logos" | "Awards and press" | "Promises"
   | "Teams" | "Jobs"
@@ -94,6 +95,9 @@ export const pic = (alt: string, height: number, props: Props = {}) => flow("ima
 /** A card for `tiles`, filled with a theme colour. */
 export const panel = (children: Block[], o: { bg?: string; pad?: number; gap?: number; props?: Props; style?: Props } = {}): Block =>
   makeBlock("card", { props: { ...structuredClone(BLOCKS.card.defaultProps), padding: o.pad ?? 32, gap: o.gap ?? 12, style: { bg: o.bg ?? "theme:surface", ...o.style }, ...o.props }, span: { desktop: 12 }, children });
+
+/** A countdown's settings. It starts two weeks ahead, so no other text in a section may name a date. */
+export const timer = (message: string, props: Props = {}): Props => ({ until: startDate(), message, ...props });
 
 /** A plain group for `tiles`, without a fill. */
 export const group = (children: Block[], gap = 8, props: Props = {}): Block => makeBlock("stack", { props: { ...structuredClone(BLOCKS.stack.defaultProps), gap, ...props }, span: { desktop: 12 }, children });
