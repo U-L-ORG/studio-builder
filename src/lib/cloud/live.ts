@@ -74,7 +74,8 @@ export const openLivePage = (id: string) => session?.openPage(id);
 /** Tell collaborators to reload comments or assets. */
 export const pingPeers = (event: "comments" | "assets" | "pages") => session?.ping(event);
 
-export function startLive(opts: { projectId: string; me: Me; role: Role }): () => void {
+/** `joined` runs once this editor has the shared copy, which may be older than the saved one. */
+export function startLive(opts: { projectId: string; me: Me; role: Role; joined?: () => void }): () => void {
   session?.stop();
   const { projectId, me, role } = opts;
   const sb = supabase();
@@ -323,6 +324,7 @@ export function startLive(opts: { projectId: string; me: Me; role: Role }): () =
           useProject.getState().applyRemote(merged as Project);
           applyingRemote = false;
           joinPage(true);
+          opts.joined?.();
         } else {
           // First one here: share the saved copy.
           pushProject();

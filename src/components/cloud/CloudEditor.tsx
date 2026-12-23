@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { setAssetBackend } from "@/lib/assets";
 import { canEdit } from "@/lib/cloud/config";
-import { assetBackend, currentUser, loadProject, pageBackend, savePage, saveProject, versionBackend } from "@/lib/cloud/data";
+import { assetBackend, currentUser, loadProject, pageBackend, savePage, savedName, saveProject, versionBackend } from "@/lib/cloud/data";
 import type { CloudInfo } from "./context";
 import { openLivePage, pingPeers, startLive, useLive } from "@/lib/cloud/live";
 import { useComments } from "@/lib/cloud/comments";
@@ -28,6 +28,8 @@ export function CloudEditor({ projectId }: { projectId: string }) {
   useEffect(() => {
     let stopLive: (() => void) | null = null;
     let cancelled = false;
+    // It may have been renamed on the projects page, in another tab or by someone else.
+    const syncName = () => void useProject.getState().syncName(() => savedName(projectId)).catch(() => {});
     (async () => {
       try {
         const [me, loaded] = await Promise.all([currentUser(), loadProject(projectId)]);
@@ -55,7 +57,7 @@ export function CloudEditor({ projectId }: { projectId: string }) {
         });
         usePages.setState({ list: sortPages(loaded.pages) });
         setPageSaver({ save: savePage, delay: 1200 });
-        setProjectSaver({ save: (p) => saveProject(projectId, p), delay: 1200 });
+        setProjectSaver({ save: (p, name) => saveProject(projectId, p, name), delay: 1200 });
         const files = assetBackend(projectId);
         setAssetBackend({
           ...files,
@@ -71,7 +73,8 @@ export function CloudEditor({ projectId }: { projectId: string }) {
         });
         useEditor.getState().hydrate({ ...page, root: refreshCopies(page.root, loaded.project.components) }, { readOnly });
         useProject.getState().hydrate(loaded.project, { readOnly });
-        stopLive = startLive({ projectId, me, role: loaded.role });
+        stopLive = startLive({ projectId, me, role: loaded.role, joined: syncName });
+        window.addEventListener("focus", syncName);
         void useMembers.getState().load(projectId);
         opened(page.id);
         setState({ kind: "ready", info: { projectId, role: loaded.role, linkRole: loaded.linkRole, me }, warning: loaded.warning ?? warning });
@@ -81,6 +84,7 @@ export function CloudEditor({ projectId }: { projectId: string }) {
     })();
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", syncName);
       // Send changes still waiting for autosave before the savers go away.
       void flushPage();
       flushProject();
