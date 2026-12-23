@@ -105,7 +105,7 @@ export async function importProject(
     const rest = pages.filter((p) => p.route !== "/");
     if (rest.length) fail((await supabase().from("pages").insert(rest.map((p) => ({ id: p.id, project_id: id, route: p.route, tree: p })))).error);
     const project = withNewIds(bundle.project, pageIds, assetIds);
-    await saveProject(id, { ...project, settings: { ...project.settings, name } });
+    await saveProject(id, { ...project, settings: { ...project.settings, name } }, name);
     signal?.throwIfAborted();
     return id;
   } catch (e) {
@@ -242,9 +242,18 @@ export async function savePage(page: Page) {
   fail(error);
 }
 
-export async function saveProject(id: string, project: Project) {
-  const { error } = await supabase().from("projects").update({ doc: project, name: project.settings.name || "Untitled project" }).eq("id", id);
+/** Save the project. `name` only when it was changed here: it can also be renamed on the projects page. Returns the saved name. */
+export async function saveProject(id: string, project: Project, name?: string): Promise<string> {
+  const { data, error } = await supabase().from("projects").update({ doc: project, ...(name === undefined ? {} : { name }) }).eq("id", id).select("name").maybeSingle();
   fail(error);
+  if (!data) throw new Error("You don't have access to change that.");
+  return data.name as string;
+}
+
+/** The project's name as saved now. Null when it can't be read. */
+export async function savedName(id: string): Promise<string | null> {
+  const { data } = await supabase().from("projects").select("name").eq("id", id).maybeSingle();
+  return (data?.name as string | undefined) ?? null;
 }
 
 // ─── Sharing ────────────────────────────────────────────────────────────────

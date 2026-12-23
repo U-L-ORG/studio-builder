@@ -488,7 +488,12 @@ export function SettingsView() {
     const v = settings[key];
     const common = {
       defaultValue: v,
-      onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => e.target.value !== v && updateSettings({ [key]: e.target.value }),
+      onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        const next = key === "name" ? e.target.value.trim() : e.target.value;
+        // A project always has a name: an emptied one comes back.
+        if (key === "name" && !next) e.target.value = v;
+        else if (next !== v) updateSettings({ [key]: next });
+      },
     };
     return (
       <label className="sb-field">
@@ -542,7 +547,7 @@ export function SettingsView() {
           </section>
           <section className="sb-section sb-danger-zone">
             <h3 className="sb-section-title">Reset</h3>
-            <p className="sb-hint">Clears the page that is open, plus the theme, CMS, data connections, saved blocks and settings. Other pages and uploaded files stay.</p>
+            <p className="sb-hint">Clears the page that is open, plus the theme, CMS, data connections, saved blocks and settings. The project's name, other pages and uploaded files stay.</p>
             <button
               className="sb-btn sb-btn--danger"
               style={{ alignSelf: "flex-start" }}

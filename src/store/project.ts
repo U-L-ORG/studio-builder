@@ -72,17 +72,31 @@ type ProjectState = {
   reset: () => void;
   /** Open a project loaded from the database. */
   hydrate: (project: Project, opts: { readOnly: boolean }) => void;
+  /**
+   * Take the name from where the project is saved: it can be renamed on the projects page while it's open here.
+   * A name typed here meanwhile stays.
+   */
+  syncName: (read: () => Promise<string | null>) => Promise<void>;
   /** A collaborator changed the project; applied without saving again. */
   applyRemote: (project: Project) => void;
   readOnly: boolean;
 };
 
-/** Where the project is saved. Default: this browser. */
-type ProjectSaver = { save: (project: Project) => Promise<void>; delay: number };
+/**
+ * Where the project is saved. Default: this browser. `name` is only given when it was changed here, so an editor
+ * left open never puts an old name back. Resolves to the saved name.
+ */
+type ProjectSaver = { save: (project: Project, name?: string) => Promise<string | void>; delay: number };
 let saver: ProjectSaver | null = null;
 export function setProjectSaver(s: ProjectSaver | null) {
   saver = s;
+  newName = undefined;
 }
+
+/** A name typed here that isn't saved yet. */
+let newName: string | undefined;
+/** Counts renames made here, to ignore a saved name read before one. */
+let renames = 0;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let runSave: (() => Promise<void>) | null = null;
@@ -108,10 +122,13 @@ export const useProject = create<ProjectState>((set, get) => {
   runSave = async () => {
     timer = undefined;
     const to = saver;
+    const name = newName;
     running++;
     try {
-      if (to) await to.save(get().project);
-      else localStorage.setItem(KEY, JSON.stringify(get().project));
+      if (to) {
+        await get().syncName(async () => (await to.save(get().project, name)) ?? null);
+        if (saver === to && newName === name) newName = undefined;
+      } else localStorage.setItem(KEY, JSON.stringify(get().project));
       if (saver === to) set({ saveError: false });
     } catch {
       if (saver === to) set({ saveError: true });
@@ -139,6 +156,13 @@ export const useProject = create<ProjectState>((set, get) => {
 
     hydrate: (project, { readOnly }) => set({ project, readOnly, loaded: true, saveError: false }),
     applyRemote: (project) => set({ project }),
+    syncName: async (read) => {
+      const [at, from] = [renames, saver];
+      const name = await read();
+      const { project } = get();
+      if (!name || at !== renames || from !== saver || name === project.settings.name) return;
+      set({ project: { ...project, settings: { ...project.settings, name } } });
+    },
 
     load: () => {
       if (get().loaded) return;
@@ -165,7 +189,16 @@ export const useProject = create<ProjectState>((set, get) => {
 
     dismissLoadError: () => set({ loadError: null }),
 
-    updateSettings: (patch) => put((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
+    updateSettings: (patch) => {
+      const renamed = patch.name !== undefined && patch.name !== get().project.settings.name && !get().readOnly;
+      if (renamed) {
+        newName = patch.name;
+        renames++;
+      }
+      put((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
+      // Other tabs and the projects page read the saved name, so it doesn't wait for autosave.
+      if (renamed) flushProject();
+    },
     updateTheme: (patch) => put((p) => ({ ...p, theme: { ...p.theme, ...patch } })),
     addSwatches: (list) => put((p) => ({ ...p, theme: { ...p.theme, swatches: joinSwatches(p.theme.swatches, list) } })),
     replaceTheme: (theme) =>
@@ -298,7 +331,8 @@ export const useProject = create<ProjectState>((set, get) => {
 
     reset: () => {
       if (get().readOnly) return;
-      set({ project: DEFAULT_PROJECT });
+      // The name says which project this is, so it stays.
+      set({ project: { ...DEFAULT_PROJECT, settings: { ...DEFAULT_PROJECT.settings, name: get().project.settings.name } } });
       save();
     },
   };
