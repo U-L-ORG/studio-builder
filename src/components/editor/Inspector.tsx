@@ -31,6 +31,7 @@ import { MenuFromHeader } from "./MobileMenu";
 import { SpecialDaysField, TimeZoneField, WeekField, WordsField } from "./BusinessFields";
 import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
+import { ContactFields, ContactSetup } from "./ContactFields";
 import { isDropdown } from "@/lib/dropdown";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
@@ -283,6 +284,10 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       return <TimeZoneField label={f.label} value={value} disabled={disabled} onChange={onChange} />;
     case "words":
       return <WordsField key={b.id} b={b} disabled={disabled} onChange={onChange} />;
+    case "contactFields":
+      return <ContactFields key={b.id} b={b} disabled={disabled} onChange={onChange} />;
+    case "contactSetup":
+      return <ContactSetup key={b.id} />;
     case "formFields":
       return table ? <FormFields key={b.id} b={b} disabled={disabled} onChange={onChange} /> : null;
     case "toggle": {
@@ -534,38 +539,9 @@ export function DraftText({
 function FormFields({ b, disabled, onChange }: { b: Block; disabled: boolean; onChange: (v: FormField[]) => void }) {
   const table = useProject((s) => s.project.data.tables.find((t) => t.name === b.props.table));
   const fields = formFields(b);
-  const put = (i: number, patch: Partial<FormField>) => onChange(fields.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const left = (table?.columns ?? []).filter((c) => !fields.some((f) => f.column === c.name));
   return (
-    <div className="sb-field">
-      <span>Fields</span>
-      {fields.map((f, i) => (
-        <div key={f.column} className="sb-form-field">
-          <div className="sb-form-field-top">
-            <input key={f.label} className="sb-input" aria-label={`Label for ${f.column}`} defaultValue={f.label} disabled={disabled} onBlur={(e) => e.target.value !== f.label && put(i, { label: e.target.value })} />
-            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Move ${f.label} up`} disabled={disabled || i === 0} onClick={() => onChange([...fields.slice(0, i - 1), f, fields[i - 1], ...fields.slice(i + 1)])}>
-              <Icon name="up" size={14} />
-            </button>
-            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${f.label}`} disabled={disabled} onClick={() => onChange(fields.filter((_, j) => j !== i))}>
-              <Icon name="x" size={14} />
-            </button>
-          </div>
-          <div className="sb-form-field-top">
-            <select className="sb-input" aria-label={`Type of ${f.column}`} value={f.input} disabled={disabled} onChange={(e) => put(i, { input: e.target.value as FormField["input"] })}>
-              {INPUT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {{ text: "Short text", textarea: "Long text", email: "Email", tel: "Phone", url: "Link", number: "Number", date: "Date", checkbox: "Checkbox" }[t]}
-                </option>
-              ))}
-            </select>
-            <label className="sb-check">
-              <input type="checkbox" checked={f.required} disabled={disabled} onChange={(e) => put(i, { required: e.target.checked })} />
-              Required
-            </label>
-          </div>
-          {f.input !== "checkbox" && <FieldRules f={f} disabled={disabled} onChange={(patch) => put(i, patch)} />}
-        </div>
-      ))}
+    <FieldList fields={fields} disabled={disabled} onChange={onChange}>
       {left.length > 0 && (
         <select
           className="sb-input"
@@ -585,6 +561,45 @@ function FormFields({ b, disabled, onChange }: { b: Block; disabled: boolean; on
           ))}
         </select>
       )}
+    </FieldList>
+  );
+}
+
+/** A form's fields with their settings. `placeholder`: the label a field has when none is typed. `children`: the way to add one. */
+export function FieldList({ fields, disabled, onChange, placeholder, children }: { fields: FormField[]; disabled: boolean; onChange: (v: FormField[]) => void; placeholder?: (f: FormField) => string; children: React.ReactNode }) {
+  const put = (i: number, patch: Partial<FormField>) => onChange(fields.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const named = (f: FormField) => f.label || placeholder?.(f) || f.column;
+  return (
+    <div className="sb-field sb-items">
+      <span>Fields</span>
+      {fields.map((f, i) => (
+        <div key={f.column} className="sb-form-field">
+          <div className="sb-form-field-top">
+            <input key={f.label} className="sb-input" aria-label={`Label for ${f.column}`} defaultValue={f.label} placeholder={placeholder?.(f)} disabled={disabled} onBlur={(e) => e.target.value !== f.label && put(i, { label: e.target.value })} />
+            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Move ${named(f)} up`} disabled={disabled || i === 0} onClick={() => onChange([...fields.slice(0, i - 1), f, fields[i - 1], ...fields.slice(i + 1)])}>
+              <Icon name="up" size={14} />
+            </button>
+            <button className="sb-icon-btn sb-icon-btn--sm" aria-label={`Remove ${named(f)}`} disabled={disabled} onClick={() => onChange(fields.filter((_, j) => j !== i))}>
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+          <div className="sb-form-field-top">
+            <select className="sb-input" aria-label={`Type of ${f.column}`} value={f.input} disabled={disabled} onChange={(e) => put(i, { input: e.target.value as FormField["input"] })}>
+              {INPUT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {{ text: "Short text", textarea: "Long text", email: "Email", tel: "Phone", url: "Link", number: "Number", date: "Date", checkbox: "Checkbox" }[t]}
+                </option>
+              ))}
+            </select>
+            <label className="sb-check">
+              <input type="checkbox" checked={f.required} disabled={disabled} onChange={(e) => put(i, { required: e.target.checked })} />
+              Required
+            </label>
+          </div>
+          {f.input !== "checkbox" && <FieldRules f={f} disabled={disabled} onChange={(patch) => put(i, patch)} />}
+        </div>
+      ))}
+      {children}
     </div>
   );
 }

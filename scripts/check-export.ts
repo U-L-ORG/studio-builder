@@ -120,6 +120,8 @@ const home: Page = {
     mk("mapEmbed", { address: "Beograd", load: "click", view: "satellite" }),
     ...["whatsapp", "viber", "call", "email"].map((channel) => mk("contactButton", { channel, phone: "+381 64 123 4567", email: "a@b.co", message: "Hi & hello" })),
     mk("contactButton", { phone: "+381 64 123 4567", position: "right", hover: { lift: 4 } }),
+    mk("contactForm", { to: "a@b.co", note: "We answer soon.", noteHref: "/work/case", fields: [...(BLOCKS.contactForm.defaultProps.fields as object[]), { column: "agree", label: "", input: "checkbox", required: true }] }),
+    mk("contactForm", { columns: "one" }),
     mk("socialLinks", { links: [{ href: "instagram.com/a" }, { href: "https://example.com/blog", name: "Blog" }], colors: "networks", look: "filled", names: true }),
     mk("lookSwitch"),
     mk("lookSwitch", { kind: "switch" }),

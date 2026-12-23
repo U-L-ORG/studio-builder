@@ -1,6 +1,6 @@
 import type { Block } from "../schema";
 import { makeBlock } from "../blocks";
-import { humanize, inputFor, isAutoColumn, type FormField, type TableDef } from "./types";
+import { formFields, humanize, inputFor, isAutoColumn, type FormField, type TableDef } from "./types";
 import type { RowQuery } from "./client";
 import { withBinding, withClickAction, withSubmitAction } from "./app";
 import { isRich, slugify, type CmsCollection } from "../project";
@@ -38,7 +38,7 @@ export function tableQuery(b: Block, def: TableDef, extra: string[] = []): Omit<
   };
 }
 
-export const formFields = (b: Block): FormField[] => (Array.isArray(b.props.fields) ? (b.props.fields as FormField[]).filter((f) => f && typeof f.column === "string") : []);
+export { formFields };
 
 export const fieldsFor = (def: TableDef): FormField[] =>
   def.columns.filter((c) => !isAutoColumn(c.name) && c.type !== "json").map((c) => ({ column: c.name, label: humanize(c.name), input: inputFor(c), required: !!c.required }));

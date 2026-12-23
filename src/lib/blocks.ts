@@ -1,5 +1,6 @@
 import { filterFields } from "./filter";
 import type { Block } from "./schema";
+import { START_FIELDS } from "./data/types";
 import { autoLabels, newId } from "./tree";
 
 /**
@@ -25,7 +26,7 @@ export type PropField =
   | { key: string; label: string; kind: "tableColumns" }
   | { key: string; label: string; kind: "formFields" }
   /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx, CategoryFields.tsx). */
-  | { key: string; label: string; kind: "photos" | "categories" | "week" | "specialDays" | "timeZone" | "words" }
+  | { key: string; label: string; kind: "photos" | "categories" | "week" | "specialDays" | "timeZone" | "words" | "contactFields" | "contactSetup" }
   /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
   | { key: string; label: string; kind: "items"; item: string; fields: readonly ItemField[]; blank: Record<string, unknown>; min?: number; max?: number };
 
@@ -688,6 +689,27 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "words", label: "Words", kind: "words" },
     ],
     style: ["box"],
+  },
+  contactForm: {
+    type: "contactForm",
+    label: "Contact form",
+    category: "Business",
+    hint: "Visitors write to the business; messages are saved and emailed",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: { to: "", fields: START_FIELDS, submitLabel: "", successText: "", note: "", noteHref: "", columns: "two", words: {}, style: {} },
+    fields: [
+      { key: "to", label: "Send messages to", kind: "text", placeholder: "info@example.com", hint: "Visitors never see this address. Put a comma between several." },
+      { key: "setup", label: "Database", kind: "contactSetup" },
+      { key: "fields", label: "Fields", kind: "contactFields" },
+      { key: "submitLabel", label: "Button", kind: "text", placeholder: "In the site's language" },
+      { key: "successText", label: "After sending", kind: "text", placeholder: "In the site's language" },
+      { key: "columns", label: "Short fields", kind: "select", options: ["two", "one"], labels: ["Side by side", "One per line"] },
+      { key: "note", label: "Small text below", kind: "textarea", placeholder: "We only use your details to answer you." },
+      { key: "noteHref", label: "Privacy policy", kind: "url" },
+      { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["text", "box"],
   },
   contactButton: {
     type: "contactButton",

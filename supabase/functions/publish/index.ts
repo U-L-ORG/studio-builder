@@ -3,7 +3,7 @@
  * or a teammate's computer. Everyone who can edit may publish to staging; only a project's owner
  * (or its workspace's owner and admins) can put a release live.
  *
- * Secrets: VERCEL_TOKEN, and VERCEL_TEAM_ID for a team account.
+ * Secrets: VERCEL_TOKEN, and VERCEL_TEAM_ID for a team account. RESEND_API_KEY and FORMS_FROM for emails from contact forms.
  * Deploy with "Verify JWT" off: the caller is checked below, which also works with the newer signing keys.
  */
 
@@ -193,6 +193,18 @@ async function setData(site: string, files: SiteFile[], doc: { data?: Record<str
   ]);
 }
 
+/** Sites with a contact form get the key their emails are sent with. Vercel never shows it again. True when they have one from here. */
+async function setMail(site: string, files: SiteFile[]): Promise<boolean> {
+  const key = env("RESEND_API_KEY");
+  if (!key || !files.some((f) => f.file === "lib/contact-forms.ts")) return false;
+  const from = env("FORMS_FROM");
+  await post(`/v10/projects/${site}/env?upsert=true`, [
+    { key: "RESEND_API_KEY", value: key, type: "sensitive", target: ["preview", "production"] },
+    ...(from ? [{ key: "FORMS_FROM", value: from, type: "plain", target: ["preview", "production"] }] : []),
+  ]);
+  return true;
+}
+
 function deploy(site: string, files: SiteFile[], production: boolean, meta: Record<string, string>, framework: "nextjs" | null = "nextjs") {
   return post<Deployment>("/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1", {
     name: site,
@@ -278,6 +290,7 @@ const actions: Record<string, (call: Caller, body: Record<string, unknown>) => P
     const found = await siteFor(call.pid, project.name);
     const site = found.id;
     await setData(site, files, project.doc, "preview");
+    const mail = await setMail(site, files);
     await sendAssets(call, files);
     await holdAddress(call.pid, found);
     const d = await deploy(site, files, false, { studioBuilder: "staging" });
@@ -289,7 +302,7 @@ const actions: Record<string, (call: Caller, body: Record<string, unknown>) => P
       method: "POST",
       body: { project_id: call.pid, created_by: call.uid, note: String(body.note ?? "").trim().slice(0, 200), files, stage_id: d.id, stage_url: `https://${d.url}` },
     });
-    return { ok: true };
+    return { ok: true, mail };
   },
 
   async request(call, body) {

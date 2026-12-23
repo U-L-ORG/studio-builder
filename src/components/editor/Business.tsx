@@ -3,9 +3,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Block } from "@/lib/schema";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, contactHref, contactSettings, contactStyle, floats, hoursSettings, mapSettings, mapSrc, socialSettings, socialVars } from "@/lib/business";
+import { CONTACT_FORM_CSS, contactFormSettings } from "@/lib/contact-form";
 import { boxStyle, num, str, styleOf, textStyle } from "@/lib/styles";
 import { useSite } from "@/store/project";
 import ContactButton from "@/site/ContactButton";
+import ContactForm from "@/site/ContactForm";
 import MapEmbed from "@/site/MapEmbed";
 import OpeningHours from "@/site/OpeningHours";
 import SocialLinks from "@/site/SocialLinks";
@@ -88,6 +90,21 @@ export function ContactBlock({ b, editable }: { b: Block; editable: boolean }) {
 /** Preview's corner buttons: they stay at the bottom of the canvas like they do in the site's window. */
 export function FloatingButtons() {
   return <div id={FLOATS} style={{ position: "sticky", bottom: 0, gridColumn: "1 / -1", alignSelf: "end", height: 0, zIndex: 29 }} />;
+}
+
+/** The form as visitors see it. The builder never sends anything: Preview only checks the fields. */
+export function ContactFormBlock({ b, editable }: { b: Block; editable: boolean }) {
+  const theme = useSite((p) => p.theme);
+  const language = useSite((p) => p.settings.language);
+  const s = styleOf(b);
+  const settings = contactFormSettings(b, language);
+  if (!settings.fields.length) return editable ? <div style={hint}>Add fields in All settings</div> : null;
+  return (
+    <div onClickCapture={editable ? (e) => e.preventDefault() : undefined}>
+      <ContactForm {...settings} thanks={`${settings.thanks} (Preview: nothing was really sent.)`} id={b.id} demo={editable ? "edit" : "preview"} style={{ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false) }} />
+      <Css name="contact-form" css={CONTACT_FORM_CSS} />
+    </div>
+  );
 }
 
 export function SocialBlock({ b, editable }: { b: Block; editable: boolean }) {

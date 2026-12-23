@@ -8,6 +8,8 @@ The Publish button puts a project's site on Vercel: first a staging copy, then, 
 | Project owner, workspace owner and admins | Also go live, ask for changes, go back to an earlier version |
 | Everyone else | See versions and their links |
 
+Sites with a contact form also get the key that emails their messages, if there is one: see [CONTACT-FORMS.md](CONTACT-FORMS.md).
+
 Going live rebuilds exactly the files that were on staging, not the project as it is now. Sites with tables or forms use the Dev database on staging and the Prod database when live (App → Data).
 
 ## Your own Vercel key

@@ -82,6 +82,8 @@ import { EFFECTS_RUNTIME } from "./effects-source";
 import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartStyles, popupStyles, slides, tabsStyles, textItems, toastStyles, type Shape } from "../widgets";
 import { CAROUSEL_COMPONENT, COMPARE_COMPONENT, CONSENT_COMPONENT, EFFECTS_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
+import { CONTACT_FORM_CSS, CONTACT_ROUTE, CONTACT_WARNING, contactFormSettings, contactFormsFile, contactTarget } from "../contact-form";
+import type { ContactTarget } from "@/site/contact";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
 import { ANNOUNCEMENT_CSS, announcementDays, announcementId, announcementScript, hasAnnouncement } from "../announcement";
 import { MENU_CSS, menuButtonStyle, menuCta, menuIcon, menuLinks, menuLogo, menuPanelStyle } from "../mobile-menu";
@@ -258,13 +260,15 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch";
+type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
 
 type Ctx = {
+  /** The site's contact forms, by the name each one sends along. */
+  contactForms: Record<string, ContactTarget>;
   sheet: Sheet;
   project: Project;
   assetPath: ExportInput["assetPath"];
@@ -798,6 +802,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "photoGallery":
     case "openingHours":
     case "mapEmbed":
+    case "contactForm":
     case "contactButton":
     case "lookSwitch":
     case "socialLinks": {
@@ -1087,6 +1092,25 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle(s, theme, "var(--site-radius)"), height: fill(bp) ? "100%" : num(b.props.height, 360), minHeight: 120 }));
       return use("MapEmbed", { src, ...mapSettings(b, language, ctx.project.consent) });
+    }
+    case "contactForm": {
+      const settings = contactFormSettings(b, language);
+      if (!settings.fields.length) {
+        ctx.warnings.push(`A contact form on “${ctx.page}” has no fields, so it was left out.`);
+        return null;
+      }
+      if (settings.noteLink) {
+        checkLink(settings.noteLink.href, ctx);
+        settings.noteLink.href = siteHref(settings.noteLink.href, ctx);
+      }
+      const target = contactTarget(b, language, siteName(ctx.project.settings) || ctx.project.settings.name);
+      if (!target.to.length) ctx.warnings.push(`A contact form on “${ctx.page}” has no email address to send to, so its messages are only saved in the database.`);
+      // Copies of a page can hold the same block with other settings.
+      let id = b.id;
+      for (let n = 2; ctx.contactForms[id] && JSON.stringify(ctx.contactForms[id]) !== JSON.stringify(target); n++) id = `${b.id}-${n}`;
+      ctx.contactForms[id] = target;
+      ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false) }));
+      return use("ContactForm", { id, ...settings });
     }
     case "contactButton":
       if ("problem" in contactHref(b)) {
@@ -1587,6 +1611,7 @@ function compileLook({ pages: raw, project, assetPath, pictureSize }: ExportInpu
   // Blocks linked to a saved style are written with its look.
   const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
   const ctx: Ctx = {
+    contactForms: {},
     sheet: new Sheet(),
     project,
     assetPath,
@@ -1955,7 +1980,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       ) + "\n",
     "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {${copies.length ? `\n  // The copies of a picture never change, so browsers may keep them.\n  headers: async () => [{ source: "/assets/img/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }],\n` : ""}};\n\nexport default nextConfig;\n`,
     ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n" + (copies.length ? "public/assets/img\n" : ""),
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save ? DATA_NOTE : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save || Object.keys(ctx.contactForms).length ? DATA_NOTE : ""}${Object.keys(ctx.contactForms).length ? "- `app/api/contact`: saves contact form messages to the `contact_messages` table and emails them. Who gets them is in `lib/contact-forms.ts`\n" : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
@@ -1976,12 +2001,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.show) files["lib/item.ts"] = itemLib(settings.language || "en");
   if (used.sort) files["lib/sort.ts"] = SORT_LIB;
   if (used.save) files["components/SaveButton.tsx"] = saveButtonComponent(ctx.saveEffects);
-  if (used.table || used.form || used.row || used.save) {
-    files["components/Row.tsx"] = ROW_COMPONENT;
+  const contact = Object.keys(ctx.contactForms).length > 0;
+  if (used.table || used.form || used.row || used.save) files["components/Row.tsx"] = ROW_COMPONENT;
+  // Publishing gives a site its database when lib/data.ts is there.
+  if (used.table || used.form || used.row || used.save || contact) {
     files["lib/data.ts"] = DATA_LIB;
     // The address only: each copy of the site gets its key from its own environment.
     files[".env.example"] = `# Copy to .env.local and fill in the key\nNEXT_PUBLIC_SUPABASE_URL=${project.data.prod?.url ?? project.data.dev?.url ?? ""}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\n`;
     ctx.warnings.push(DATA_WARNING);
+  }
+  if (contact) {
+    files["lib/contact.ts"] = SITE_SOURCES["contact.ts"];
+    files["lib/contact-forms.ts"] = contactFormsFile(ctx.contactForms);
+    files["app/api/contact/route.ts"] = CONTACT_ROUTE;
+    files[".env.example"] += "# Emails from contact forms (resend.com). FORMS_FROM is the sender, on a domain verified there.\nRESEND_API_KEY=\nFORMS_FROM=\n";
+    ctx.warnings.push(CONTACT_WARNING);
   }
   if (locked.length) {
     files["middleware.ts"] = middlewareSource(locked.map((p) => p.route));
