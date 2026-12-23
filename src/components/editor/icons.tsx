@@ -408,6 +408,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 3.500a8.5 8.5 0 0 1 0 17zM12 7v10" />
     </>
   ),
+  contactForm: (
+    <>
+      <rect x="3" y="3.5" width="18" height="17" rx="2.5" />
+      <path d="M7 8h10M7 12h10M13 16.5h4" />
+    </>
+  ),
   contactButton: (
     <>
       <path d="M4 20l1.3-3.900A8.5 8.5 0 1 1 8.3 19z" />

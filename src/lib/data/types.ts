@@ -1,3 +1,5 @@
+import type { Block } from "../schema";
+
 /** The site's own database, as the builder sees it: a connection per environment and the tables blocks use. */
 
 export const COLUMN_TYPES = ["text", "number", "boolean", "date", "datetime", "json"] as const;
@@ -40,6 +42,13 @@ export type FormField = {
   /** Shown instead of the standard messages when the field isn't right. */
   message?: string;
 };
+
+/** The fields of a Form or Contact form block. */
+export const formFields = (b: Block): FormField[] => (Array.isArray(b.props.fields) ? (b.props.fields as FormField[]).filter((f) => f && typeof f.column === "string") : []);
+
+export const contactField = (column: string, input: InputType, required = false): FormField => ({ column, label: "", input, required });
+/** What a new Contact form asks. Labels are empty, so they follow the site's language. */
+export const START_FIELDS: FormField[] = [contactField("name", "text", true), contactField("email", "email", true), contactField("phone", "tel"), contactField("message", "textarea", true)];
 
 /** Ready-made patterns for "Allowed". Written for the browser's `v` regex mode (escaped punctuation). */
 export const PATTERNS: { id: string; label: string; re: string }[] = [

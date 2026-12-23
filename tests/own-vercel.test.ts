@@ -93,6 +93,18 @@ describe("publishing with it", () => {
     expect(v.calls.every((c) => c.auth === `Bearer ${KEY}` && c.url.origin === "https://api.vercel.com" && c.url.searchParams.get("teamId") === "t1")).toBe(true);
   });
 
+  it("gives sites with a contact form the email key, hidden, and says so", async () => {
+    const v = fakeVercel();
+    const mail = { key: "re_1", from: "forms@studio.example" };
+    expect(await stage(vercelWith(KEY, null), who, site, checkFiles(FILES), "", mail)).toEqual({ mail: false });
+    expect(v.calls.some((c) => c.path.endsWith("/env"))).toBe(false);
+    expect(await stage(vercelWith(KEY, null), who, site, checkFiles([...FILES, { file: "lib/contact-forms.ts", data: "" }]), "", mail)).toEqual({ mail: true });
+    expect(v.calls.find((c) => c.path.endsWith("/env"))!.body).toEqual([
+      { key: "RESEND_API_KEY", value: "re_1", type: "sensitive", target: ["preview", "production"] },
+      { key: "FORMS_FROM", value: "forms@studio.example", type: "plain", target: ["preview", "production"] },
+    ]);
+  });
+
   it("gives staging the Dev database and the live site the Prod one", async () => {
     const v = fakeVercel();
     const vercel = vercelWith(KEY, null);

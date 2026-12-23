@@ -3,7 +3,7 @@ import { canEdit, cloudEnabled, type Role } from "@/lib/cloud/config";
 import { serverSupabase } from "@/lib/cloud/server";
 import { isTestAccount } from "@/lib/cloud/test-account";
 import { Problem, vercelWith } from "@/lib/vercel/api";
-import { accountName, publishKey } from "@/lib/vercel/key";
+import { accountName, formsMail, publishKey } from "@/lib/vercel/key";
 import { checkFiles, goLive, liveAddresses, isSha, readSite, sendFile, stage, type SiteData } from "@/lib/vercel/site";
 
 /** Publishing with the Vercel key in PUBLISH_VERCEL_KEY. The key stays on this server: the page only learns that there is one. */
@@ -62,8 +62,8 @@ export async function POST(req: NextRequest) {
     if (!project) throw new Problem("This project isn't available.", 404);
     const doc = (project.doc ?? {}) as SiteData;
     if (body.action === "stage") {
-      await stage(vercel, { pid, user }, { name: project.name, doc }, checkFiles(body.files), String(body.note ?? ""));
-      return reply({ ok: true });
+      const { mail } = await stage(vercel, { pid, user }, { name: project.name, doc }, checkFiles(body.files), String(body.note ?? ""), formsMail());
+      return reply({ ok: true, mail });
     }
     if (body.action === "live") {
       if (role !== "owner") throw new Problem("Only the project's owner or a workspace admin can put a site live.", 403);

@@ -187,6 +187,203 @@ export default function ContactButton({ className, style, href, label, icon, ico
   );
 }
 `,
+  "ContactForm.tsx": `"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+
+export type ContactField = {
+  column: string;
+  label: string;
+  input: string;
+  required: boolean;
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  message?: string;
+};
+export type ContactWords = {
+  sending: string;
+  error: string;
+  busy: string;
+  missing: string;
+  email: string;
+  short: string;
+  long: string;
+  wrong: string;
+};
+
+type Props = {
+  className?: string;
+  style?: CSSProperties;
+  /** Which form this is, for app/api/contact. */
+  id: string;
+  fields: ContactField[];
+  button: string;
+  thanks: string;
+  note?: string;
+  noteLink?: { href: string; label: string };
+  wide?: boolean;
+  words: ContactWords;
+  /** The builder: "edit" does nothing, "preview" checks the fields but sends nothing. */
+  demo?: "edit" | "preview";
+};
+
+type Input = HTMLInputElement | HTMLTextAreaElement;
+/** People don't see this one, so only programs fill it in. */
+const TRAP = "hp_note";
+
+/** What to tell the visitor about a field, or null when it is right. */
+function problem(el: Input, f: ContactField, w: ContactWords): string | null {
+  const v = el.validity;
+  const n = el.value.trim().length;
+  // Spaces alone don't count as an answer.
+  const missing = v.valueMissing || (f.required && f.input !== "checkbox" && !n && !v.badInput);
+  const short = f.minLength !== undefined && n > 0 && n < f.minLength;
+  const long = f.maxLength !== undefined && n > f.maxLength;
+  if (v.valid && !missing && !short && !long) return null;
+  if (f.message) return f.message;
+  if (missing) return w.missing;
+  if (v.typeMismatch && f.input === "email") return w.email;
+  if (short || v.tooShort) return w.short.replace("{n}", String(f.minLength));
+  if (long || v.tooLong) return w.long.replace("{n}", String(f.maxLength));
+  return w.wrong;
+}
+
+/** A contact form. What visitors send goes to app/api/contact, which saves it and emails it. */
+export default function ContactForm({ className, style, id, fields, button, thanks, note, noteLink, wide, words, demo }: Props) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "busy">("idle");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const opened = useRef(0);
+  useEffect(() => {
+    opened.current = performance.now();
+  }, []);
+
+  const validate = (form: HTMLFormElement, only?: string) => {
+    const next: Record<string, string> = only ? { ...errors } : {};
+    let first: Input | null = null;
+    for (const f of fields) {
+      if (only && f.column !== only) continue;
+      const el = form.elements.namedItem(f.column) as Input | null;
+      if (!el) continue;
+      const msg = problem(el, f, words);
+      if (msg) {
+        next[f.column] = msg;
+        first ??= el;
+      } else delete next[f.column];
+    }
+    setErrors(next);
+    if (!only) first?.focus();
+    return !first;
+  };
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    if (demo === "edit" || state === "sending" || !validate(form)) return;
+    if (demo) return setState("sent");
+    const data = new FormData(form);
+    const answers: Record<string, string | boolean> = {};
+    for (const f of fields) answers[f.column] = f.input === "checkbox" ? data.has(f.column) : String(data.get(f.column) ?? "");
+    setState("sending");
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ form: id, answers, trap: data.get(TRAP), ms: Math.round(performance.now() - opened.current), page: location.pathname }),
+      });
+      if (res.ok) form.reset();
+      setState(res.ok ? "sent" : res.status === 429 ? "busy" : "error");
+    } catch {
+      setState("error");
+    }
+  };
+
+  const attrs = (f: ContactField) => ({
+    name: f.column,
+    required: f.required,
+    minLength: f.minLength,
+    maxLength: f.maxLength ?? (f.input === "textarea" ? 5000 : 300),
+    pattern: f.pattern,
+    tabIndex: demo === "edit" ? -1 : undefined,
+    "aria-invalid": errors[f.column] ? true : undefined,
+    "aria-describedby": errors[f.column] ? \`\${id}-\${f.column}-error\` : undefined,
+  });
+  const fill: Record<string, string> = { name: "name", email: "email", tel: "tel", url: "url", company: "organization" };
+  const wrong = (f: ContactField) =>
+    errors[f.column] ? (
+      <small className="cf-error" id={\`\${id}-\${f.column}-error\`}>
+        {errors[f.column]}
+      </small>
+    ) : null;
+
+  return (
+    <form
+      className={className}
+      style={style}
+      data-contact-form=""
+      onSubmit={submit}
+      noValidate
+      onInput={(e) => {
+        const { name } = e.target as Input;
+        if (errors[name]) validate(e.currentTarget, name);
+        if (state !== "idle" && state !== "sending") setState("idle");
+      }}
+    >
+      <div className="cf-fields" data-wide={wide ? "" : undefined}>
+        {fields.map((f) =>
+          f.input === "checkbox" ? (
+            <div key={f.column} className="cf-full">
+              <label className="cf-check">
+                <input type="checkbox" name={f.column} required={f.required} tabIndex={demo === "edit" ? -1 : undefined} aria-invalid={errors[f.column] ? true : undefined} aria-describedby={errors[f.column] ? \`\${id}-\${f.column}-error\` : undefined} />
+                <span>
+                  {f.label}
+                  {f.required ? " *" : ""}
+                </span>
+              </label>
+              {wrong(f)}
+            </div>
+          ) : (
+            <label key={f.column} className={f.input === "textarea" ? "cf-full" : undefined}>
+              <span>
+                {f.label}
+                {f.required ? " *" : ""}
+              </span>
+              {f.input === "textarea" ? (
+                <textarea rows={5} {...attrs(f)} />
+              ) : (
+                <input type={f.input} step={f.input === "number" ? "any" : undefined} min={f.min} max={f.max} autoComplete={fill[f.column] ?? fill[f.input]} {...attrs(f)} />
+              )}
+              {wrong(f)}
+            </label>
+          ),
+        )}
+      </div>
+      <div className="cf-trap" aria-hidden="true">
+        <input type="text" name={TRAP} tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />
+      </div>
+      <button type="submit" disabled={state === "sending"} tabIndex={demo === "edit" ? -1 : undefined}>
+        {state === "sending" ? words.sending : button}
+      </button>
+      {note || noteLink ? (
+        <p className="cf-note">
+          {note}
+          {note && noteLink ? " " : ""}
+          {noteLink ? (
+            <a href={noteLink.href} tabIndex={demo === "edit" ? -1 : undefined}>
+              {noteLink.label}
+            </a>
+          ) : null}
+        </p>
+      ) : null}
+      <p className="cf-status" role="status" data-state={state}>
+        {state === "sent" ? thanks : state === "error" ? words.error : state === "busy" ? words.busy : ""}
+      </p>
+    </form>
+  );
+}
+`,
   "Dropdown.tsx": `"use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -933,6 +1130,153 @@ export default function SocialLinks({ className, style, links, look, names }: { 
       ))}
     </ul>
   );
+}
+`,
+  "contact.ts": `/**
+ * Receives contact forms: checks them, saves each message to the site's database and emails it. Runs on the server only.
+ *
+ * RESEND_API_KEY: the key emails are sent with (resend.com). Without it messages are only saved.
+ * FORMS_FROM: the sender, like forms@example.com, on a domain verified in Resend. Without it Resend's test
+ * sender is used, which only reaches the address of the Resend account itself.
+ */
+
+export type ContactTarget = {
+  /** The form's name, shown with the message. */
+  name: string;
+  /** Who gets the emails. */
+  to: string[];
+  fields: { column: string; label: string; input: string; required: boolean }[];
+  site: string;
+  words: { subject: string; page: string; yes: string; no: string };
+};
+
+/** A row of the contact_messages table. */
+export type ContactRow = { form: string; page: string; email: string | null; message: string; answers: Record<string, string>; spam: boolean; sender: string };
+
+const TEST_SENDER = "onboarding@resend.dev";
+const MAX_BODY = 60_000;
+const EMAIL = /^[^\\s@<>",;]+@[^\\s@<>",;]+\\.[^\\s@<>",;]+$/;
+
+const say = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+const oneLine = (s: string) => s.replace(/[\\u0000-\\u001f\\u007f]+/g, " ").trim();
+const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Who sent it, as a code that changes every day: enough to stop a flood, without keeping the address. */
+async function senderCode(req: Request): Promise<string> {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(\`\${new Date().toISOString().slice(0, 10)}|\${req.headers.get("host")}|\${ip}\`));
+  return [...new Uint8Array(bytes)].slice(0, 12).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only this site's own pages may send here. */
+function fromHere(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const { host } = new URL(origin);
+    return host === (req.headers.get("x-forwarded-host") ?? req.headers.get("host"));
+  } catch {
+    return false;
+  }
+}
+
+/** Signs of a program: the hidden field was filled in, it took under two seconds, or it is full of links. */
+function looksLikeSpam(body: Record<string, unknown>, text: string): boolean {
+  const links = text.match(/https?:\\/\\/|\\bwww\\./gi)?.length ?? 0;
+  return !!body.trap || typeof body.ms !== "number" || body.ms < 2000 || links > 3 || /\\[url[=\\]]|<a\\s+href/i.test(text);
+}
+
+async function sendEmail(target: ContactTarget, row: ContactRow): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY?.trim();
+  if (!key || !target.to.length) return false;
+  // "Studio <forms@example.com>" is fine too; the site's own name is what the reader sees.
+  const from = process.env.FORMS_FROM?.trim() || TEST_SENDER;
+  const address = /<([^>]+)>/.exec(from)?.[1] ?? from;
+  const where = \`\${target.words.page}: \${row.page}\`;
+  const lines = Object.entries(row.answers);
+  const html = \`<div style="font:16px/1.5 system-ui,sans-serif">\${lines.map(([k, v]) => \`<p style="margin:0 0 14px"><strong>\${escape(k)}</strong><br>\${escape(v).replace(/\\n/g, "<br>")}</p>\`).join("")}<p style="margin:20px 0 0;font-size:13px;opacity:.7">\${escape(where)}</p></div>\`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: \`Bearer \${key}\`, "content-type": "application/json", "user-agent": "contact-form/1.0" },
+    body: JSON.stringify({
+      from: \`"\${oneLine(target.site).replace(/["\\\\<>]/g, "") || "Website"}" <\${address}>\`,
+      to: target.to,
+      subject: oneLine(target.words.subject.replace("{form}", () => target.name).replace("{site}", () => target.site)).slice(0, 200),
+      ...(row.email ? { reply_to: row.email } : {}),
+      text: \`\${row.message}\\n\\n\${where}\`,
+      html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.ok) return true;
+  // The reason is safe to log: it names the setting that is wrong, not what the visitor wrote.
+  console.error("contact form: the email wasn't sent.", res.status, (await res.text()).slice(0, 300));
+  return false;
+}
+
+/** \`save\` stores a row and throws when it can't; an error that mentions 429 means the database's flood limit. */
+export async function receive(req: Request, forms: Record<string, ContactTarget>, save: (row: ContactRow) => Promise<void>): Promise<Response> {
+  if (!fromHere(req)) return say(403);
+  // Only JSON, which other websites can't send here without asking the browser first.
+  if (!req.headers.get("content-type")?.startsWith("application/json") || Number(req.headers.get("content-length")) > MAX_BODY) return say(400);
+  const raw = await req.text();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = raw.length > MAX_BODY ? null : JSON.parse(raw);
+  } catch {
+    // Handled below.
+  }
+  const target = typeof body?.form === "string" && Object.hasOwn(forms, body.form) ? forms[body.form] : null;
+  const given = body?.answers;
+  if (!body || !target || !given || typeof given !== "object") return say(400);
+
+  const answers: Record<string, string> = {};
+  let email: string | null = null;
+  for (const f of target.fields) {
+    const v = Object.hasOwn(given, f.column) ? (given as Record<string, unknown>)[f.column] : undefined;
+    if (f.input === "checkbox") {
+      if (f.required && v !== true) return say(400);
+      answers[f.label] = v === true ? target.words.yes : target.words.no;
+      continue;
+    }
+    const text = typeof v === "string" ? v.replace(/\\u0000/g, "").trim() : "";
+    if (!text) {
+      if (f.required) return say(400);
+      continue;
+    }
+    if (text.length > 5000) return say(400);
+    if (f.input === "email") {
+      if (!EMAIL.test(text)) return say(400);
+      email ??= text;
+    }
+    // Two fields can have the same label.
+    let label = f.label;
+    for (let n = 2; Object.hasOwn(answers, label); n++) label = \`\${f.label} \${n}\`;
+    answers[label] = text;
+  }
+  const message = Object.entries(answers).map(([k, v]) => \`\${k}: \${v}\`).join("\\n");
+  if (!message) return say(400);
+  const row: ContactRow = { form: target.name, page: typeof body.page === "string" ? oneLine(body.page).slice(0, 300) : "", email, message, answers, spam: looksLikeSpam(body, message), sender: await senderCode(req) };
+
+  let saved = true;
+  try {
+    await save(row);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    if (/\\b429\\b/.test(why)) return say(429);
+    saved = false;
+    console.error("contact form: the message wasn't saved.", why.slice(0, 300));
+  }
+  // Suspected spam waits in the table, marked, and isn't emailed. The sender isn't told.
+  if (row.spam) return say(saved ? 204 : 500);
+  let emailed = false;
+  try {
+    emailed = await sendEmail(target, row);
+  } catch (e) {
+    console.error("contact form: the email wasn't sent.", e instanceof Error ? e.name : "");
+  }
+  // Either way the message has arrived somewhere. Only when both failed is the visitor asked to try again.
+  return say(saved || emailed ? 204 : 500);
 }
 `,
   "hours.ts": `/**

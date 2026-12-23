@@ -69,7 +69,7 @@ import { MobileMenuBlock } from "./MobileMenu";
 import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
-import { ContactBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
+import { ContactBlock, ContactFormBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
 import { LookSwitchBlock } from "./Looks";
 import { hoverCss, hoverOf } from "@/lib/hover";
 import { cropAt, withCrop, zoomsIn } from "@/lib/crop";
@@ -486,6 +486,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       return <HoursBlock b={b} />;
     case "mapEmbed":
       return <MapBlock b={b} editable={editable} fill={!!fill} />;
+    case "contactForm":
+      return <ContactFormBlock b={b} editable={editable} />;
     case "contactButton":
       return <ContactBlock b={b} editable={editable} />;
     case "lookSwitch":

@@ -105,6 +105,16 @@ async function setData(vercel: Vercel, site: string, doc: SiteData, target: "pre
   ]);
 }
 
+/** Sites with a contact form get the key their emails are sent with. Vercel never shows it again. True when they have one from here. */
+async function setMail(vercel: Vercel, site: string, files: OutFile[], mail: Mail): Promise<boolean> {
+  if (!mail || !files.some((f) => f.file === "lib/contact-forms.ts")) return false;
+  await post(vercel, `/v10/projects/${site}/env?upsert=true`, [
+    { key: "RESEND_API_KEY", value: mail.key, type: "sensitive", target: ["preview", "production"] },
+    ...(mail.from ? [{ key: "FORMS_FROM", value: mail.from, type: "plain", target: ["preview", "production"] }] : []),
+  ]);
+  return true;
+}
+
 const deploy = (vercel: Vercel, site: string, body: Record<string, unknown>) =>
   post<Deployment>(vercel, "/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1", { name: site, project: site, ...body });
 
@@ -128,13 +138,15 @@ export const isSha = (v: unknown): v is string => typeof v === "string" && /^[0-
 export const sendFile = (vercel: Vercel, sha: string, body: ArrayBuffer) =>
   vercel("/v2/files", { method: "POST", body, headers: { "content-type": "application/octet-stream", "x-vercel-digest": sha } });
 
+type Mail = { key: string; from: string } | null;
 type Who = { pid: string; user: string };
 
-export async function stage(vercel: Vercel, who: Who, project: { name: string; doc: SiteData }, files: OutFile[], note: string) {
+export async function stage(vercel: Vercel, who: Who, project: { name: string; doc: SiteData }, files: OutFile[], note: string, mail: Mail = null): Promise<{ mail: boolean }> {
   const known = await find(vercel, who.pid);
   const site = known ?? (await post<VercelProject>(vercel, "/v11/projects", { name: siteName(project.name, who.pid), framework: "nextjs" }));
   const hasData = files.some((f) => f.file === "lib/data.ts");
   if (hasData) await setData(vercel, site.id, project.doc, "preview");
+  const mailed = await setMail(vercel, site.id, files, mail);
   // Vercel puts a project's first deployment on its public address, whatever is asked for. So a new site starts with a blank page there.
   if (!site.targets?.production && !(known && (await deployments(vercel, site.id, who.pid)).some((d) => d.meta?.studioKind === "live")))
     await deploy(vercel, site.id, { files: [{ file: "index.html", data: HOLD }], projectSettings: { framework: null }, target: "production", meta: { studioProject: who.pid, studioKind: "placeholder" } });
@@ -147,6 +159,7 @@ export async function stage(vercel: Vercel, who: Who, project: { name: string; d
     await vercel(`/v13/deployments/${idOf(d)}`, { method: "DELETE" });
     throw new Problem("Vercel tried to make this staging copy public, so it was removed. Try again.", 502);
   }
+  return { mail: mailed };
 }
 
 /** Build a staged version again for the public address, from the files Vercel has of it. */

@@ -7,6 +7,28 @@ const hours = (props = {}) => ({ show: "table", ...props });
 const social = (props = {}) => ({ links: [{ href: "https://www.instagram.com/", name: "" }, { href: "https://www.facebook.com/", name: "" }, { href: "https://www.linkedin.com/", name: "" }], align: "start", size: 24, gap: 16, ...props });
 
 export const CONTACT: LibrarySection[] = [
+  s("contact-form", "Contact form", "A form visitors write in, beside your phone, email and hours", () =>
+    section(11, [
+      at("text", label("Contact"), 2, 2, 6, 1, { motion: fade() }),
+      at("heading", h("Tell us what you need", "h2", { size: 60 }), 2, 3, 6, 3, { motion: rise() }),
+      at("text", t("Write a few lines and we answer within one working day.", "lg"), 2, 6, 6, 1, { motion: rise(80) }),
+      at("text", t(`[+1 000 000 0000](tel:${PHONE})\n[hello@example.com](mailto:hello@example.com)`, "lg", { color: "theme:text", lh: 1.8 }), 2, 7, 6, 1, { motion: rise(120) }),
+      at("openingHours", hours({ show: "status" }), 2, 9, 6, 1, { motion: fade(160) }),
+      at("contactForm", {}, 9, 2, 9, 8, { motion: fade(100) }),
+    ])),
+  s("contact-form-card", "Form on a card", "A form on a raised card under a large, centred title", () =>
+    band("theme:surface", 11, [
+      at("heading", h("Let's talk", "h2", { size: 84, align: "center" }), 3, 2, 14, 2, { motion: rise() }),
+      at("card", { padding: 40, gap: 16, style: { bg: "theme:background", shadow: "lg" } }, 4, 4, 12, 7, { motion: rise(100), children: [flow("text", t("Leave your details and we call you back.", "lg", { align: "center" })), flow("contactForm", {})] }),
+    ])),
+  s("contact-form-photo", "Form beside a picture", "A picture of your place on one half, the form on the other", () =>
+    band("theme:surface", 13, [
+      photo("Your team, or the front of your building", 1, 1, 9, 13, { style: { radius: 0 }, fx: fx("drift") }),
+      at("text", label("Write to us"), 11, 2, 7, 1, { motion: fade() }),
+      at("heading", h("We read every message", "h2", { size: 52 }), 11, 3, 7, 2, { motion: rise() }),
+      at("text", t("Questions, ideas or a booking: it all lands with us.", "md"), 11, 5, 7, 1, { motion: rise(80) }),
+      at("contactForm", {}, 11, 6, 7, 7, { motion: fade(100) }),
+    ])),
   s("contact-map", "Map and details", "A large map with address, hours and buttons to call or write", () =>
     section(10, [
       at("text", label("Find us"), 2, 2, 6, 1, { motion: fade() }),

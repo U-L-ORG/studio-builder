@@ -3,7 +3,7 @@
 import type { Page } from "@/lib/schema";
 import type { Project } from "@/lib/project";
 import { MAX_BODY, type OwnSite, type Site } from "@/lib/vercel/types";
-import { siteFiles } from "./publish";
+import { siteFiles, withoutMailNote } from "./publish";
 
 /** Publishing with the builder's own Vercel key, through src/app/api/vercel. The key stays on the server. */
 
@@ -35,6 +35,6 @@ export const ownGoLive = (project: string, version: string) => call("live", { pr
 export async function ownStage(projectId: string, pages: Page[], project: Project, note: string): Promise<string[]> {
   const { files, warnings } = await siteFiles(pages, project);
   for (const f of files) if ("asset" in f) await call("asset", { project: projectId, asset: f.asset, sha: f.sha });
-  await call("stage", { project: projectId, files, note });
-  return warnings;
+  const { mail } = await call<{ mail?: boolean }>("stage", { project: projectId, files, note });
+  return withoutMailNote(warnings, mail);
 }
