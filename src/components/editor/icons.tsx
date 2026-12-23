@@ -378,6 +378,18 @@ const PATHS: Record<string, React.ReactNode> = {
       <circle cx="12" cy="10" r="2.5" />
     </>
   ),
+  mobileMenu: (
+    <>
+      <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+      <path d="M9 8h6M9 12h6M9 16h6" />
+    </>
+  ),
+  announcement: (
+    <>
+      <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4V5L8 9H5a1 1 0 0 0-1 1ZM19 9.5a4 4 0 0 1 0 5" />
+      <path d="M8 15l1 5" />
+    </>
+  ),
   dropdown: (
     <>
       <rect x="3" y="4" width="18" height="6" rx="2" />

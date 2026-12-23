@@ -65,6 +65,7 @@ import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRu
 import { FxText, useReplay } from "./TextFx";
 import { CompareBlock, StoryBlock, StripBlock } from "./MovingBlocks";
 import { DropdownBlock } from "./DropdownBlock";
+import { MobileMenuBlock } from "./MobileMenu";
 import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
@@ -468,6 +469,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       );
     case "embed":
       return <EmbedBlock b={b} editable={editable} fill={!!fill} />;
+    case "mobileMenu":
+      return <MobileMenuBlock b={b} editable={editable} />;
     case "popup":
       return <PopupBlock b={b} editable={editable} />;
     case "chart":

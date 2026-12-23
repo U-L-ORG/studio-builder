@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AnnouncementSchema, DEFAULT_ANNOUNCEMENT, type Announcement } from "./announcement";
 import { ConsentSchema, DEFAULT_CONSENT, type ConsentSettings } from "./consent";
 import { BlockSchema, Motion, type Block } from "./schema";
 import { DEFAULT_THEME, type SiteTheme } from "./theme";
@@ -82,6 +83,8 @@ export type Project = {
   variables: Variable[];
   /** Cookie banner and the scripts that wait for consent (see lib/consent.ts). */
   consent: ConsentSettings;
+  /** The bar above every page (see lib/announcement.ts). */
+  announcement: Announcement;
 };
 
 export const DEFAULT_PROJECT: Project = {
@@ -95,6 +98,7 @@ export const DEFAULT_PROJECT: Project = {
   data: EMPTY_DATA,
   variables: [],
   consent: DEFAULT_CONSENT,
+  announcement: DEFAULT_ANNOUNCEMENT,
 };
 
 const SavedBlockSchema = z.object({
@@ -166,6 +170,7 @@ export const ProjectSchema = z.object({
   data: DataSchema.default({}),
   variables: z.array(z.object({ name: z.string(), value: z.string() })).default([]),
   consent: ConsentSchema.default(DEFAULT_CONSENT),
+  announcement: AnnouncementSchema.default(DEFAULT_ANNOUNCEMENT),
 });
 
 /** Read a stored project, filling any keys a newer version added. */
@@ -182,6 +187,7 @@ export function parseProject(raw: unknown): Project {
     data: p.data,
     variables: p.variables,
     consent: p.consent,
+    announcement: p.announcement,
   };
 }
 
