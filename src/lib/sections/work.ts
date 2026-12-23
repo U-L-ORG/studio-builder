@@ -1,5 +1,5 @@
 import { band, btn, section } from "../templates/kit";
-import { at, fade, flow, fx, group, h, label, of, panel, part, photo, pic, rise, rule, settle, spot, t, tiles, title, type LibrarySection } from "./parts";
+import { at, fade, filtered, flow, fx, group, h, label, of, panel, part, photo, pic, rise, rule, settle, spot, t, tiles, title, under, type LibrarySection } from "./parts";
 
 /* Portfolio and galleries. */
 
@@ -15,6 +15,12 @@ const PORTFOLIO: LibrarySection[] = [
       at("button", btn("All projects", "#", "secondary"), 15, 3, 3, 1, { motion: fade(100) }),
       tiles([0, 1, 2, 3].map((i) => project(i, 440)), 2, 2, 5, 16, 13, { gap: 32 }),
     ]), "Creative"),
+  work("work-filter", "Projects with a filter", "Six projects; visitors pick a field and see only those", () =>
+    section(17, [
+      ...title("Portfolio", "What we have made", { rows: 1, w: 16, align: "center" }),
+      tiles([["Harbour House", "Spaces"], ["Olive & Salt", "Identity"], ["Northlight", "Digital"], ["The Quiet Room", "Spaces"], ["Field Notes", "Identity"], ["Slow Season", "Digital"]].map(([a, c]) =>
+        under(c, group([pic(`${a}, the project's main picture`, 340, fx("hoverzoom")), flow("heading", h(a, "h3", { size: 24, weight: 600 })), flow("text", t(c, "sm"))], 8))), 3, 2, 5, 16, 12, { tablet: 2, gap: 28, filter: filtered({ filterLook: "words", filterAlign: "center" }) }),
+    ]), "Creative", "Trades"),
   work("work-offset", "Offset pictures", "Projects of different sizes with room to breathe between them", () =>
     section(24, [
       at("heading", h("Work", "h2", { size: 180 }), 2, 2, 9, 3, { motion: rise(), m: spot(1, 2, 6, 1) }),

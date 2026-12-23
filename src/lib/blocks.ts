@@ -1,3 +1,4 @@
+import { filterFields } from "./filter";
 import type { Block } from "./schema";
 import { autoLabels, newId } from "./tree";
 
@@ -18,13 +19,13 @@ export type PropField =
   | { key: string; label: string; kind: "toggle"; hint?: string }
   | { key: string; label: string; kind: "media"; accept: "image" | "video" }
   | { key: string; label: string; kind: "collection" }
-  | { key: string; label: string; kind: "collectionField"; fieldTypes?: readonly string[]; none?: string }
+  | { key: string; label: string; kind: "collectionField"; fieldTypes?: readonly string[]; none?: string; hint?: string }
   | { key: string; label: string; kind: "table" }
   | { key: string; label: string; kind: "tableColumn"; none: string }
   | { key: string; label: string; kind: "tableColumns" }
   | { key: string; label: string; kind: "formFields" }
-  /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx). */
-  | { key: string; label: string; kind: "photos" | "week" | "specialDays" | "timeZone" | "words" }
+  /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx, CategoryFields.tsx). */
+  | { key: string; label: string; kind: "photos" | "categories" | "week" | "specialDays" | "timeZone" | "words" }
   /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
   | { key: string; label: string; kind: "items"; item: string; fields: readonly ItemField[]; blank: Record<string, unknown>; min?: number; max?: number };
 
@@ -111,6 +112,9 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "colsMobile", label: "Columns on mobile", kind: "number", min: 1, max: 6, step: 1 },
       gap,
       pad,
+      { key: "filter", label: "Let visitors filter", kind: "toggle", hint: "Buttons above it that show one category at a time" },
+      { key: "categories", label: "Categories", kind: "categories" },
+      ...filterFields,
     ],
     style: ["box", "text"],
   },
@@ -633,6 +637,8 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "limit", label: "Photos on the page", kind: "number", min: 0, max: 200, step: 1, unit: "0 = all" },
       { key: "captions", label: "Captions under the photos", kind: "toggle", hint: "Full screen always shows them" },
       { key: "zoom", label: "Grow a little on hover", kind: "toggle" },
+      { key: "filter", label: "Let visitors filter", kind: "toggle", hint: "Give each photo a category: click it in the list above" },
+      ...filterFields,
     ],
     style: ["box"],
   },
@@ -748,6 +754,7 @@ export const BLOCKS: Record<string, BlockDef> = {
       tagField: "",
       sortField: "",
       sortDesc: true,
+      filterField: "",
       skipCurrent: false,
       showDrafts: false,
       itemPage: "",
@@ -764,6 +771,8 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "firstBig", label: "Show the first one large", kind: "toggle" },
       { key: "sortField", label: "Sort by", kind: "collectionField", fieldTypes: ["date", "text", "number"], none: "Order in the CMS" },
       { key: "sortDesc", label: "Newest or largest first", kind: "toggle" },
+      { key: "filterField", label: "Visitors can filter by", kind: "collectionField", fieldTypes: ["text", "number"], none: "No filter", hint: "Buttons above the list, one per category. An item can be in several: write them with a comma between." },
+      ...filterFields,
       { key: "colsDesktop", label: "Columns on desktop", kind: "number", min: 1, max: 6, step: 1 },
       { key: "colsTablet", label: "Columns on tablet", kind: "number", min: 1, max: 4, step: 1 },
       { key: "colsMobile", label: "Columns on mobile", kind: "number", min: 1, max: 2, step: 1 },

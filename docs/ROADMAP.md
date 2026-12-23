@@ -70,6 +70,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Dark and light look: visitors switch the site with a Dark/light switch element, which the Brand kit can put in a corner of the page; the second look's colours are worked out from the site's and can be changed (`src/lib/looks.ts`)
    ✅ Full-screen menu: a menu button whose links open over the whole screen, for phones. "Phone menu" on a selected header moves its links into one; bigger screens keep them (`src/site/FullMenu.tsx`, `src/lib/mobile-menu.ts`)
    ✅ Announcement bar (More › Announcement bar): one line above every page, with a link, a close button and first and last day; stays closed for a visitor until the text changes (`src/site/AnnouncementBar.tsx`, `src/lib/announcement.ts`)
+   ✅ Filters for visitors: buttons that narrow a Collection list, a Grid or a Photo gallery to one category (`src/site/Filter.tsx`, `src/lib/filter.ts`)
 
 ## Phase 6: team workspace
 1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects

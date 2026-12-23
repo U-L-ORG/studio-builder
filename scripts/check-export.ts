@@ -113,6 +113,7 @@ const home: Page = {
     // Photo gallery and business blocks.
     mk("photoGallery", { photos: Array.from({ length: 7 }, (_, i) => ({ src: `https://example.com/g${i}.jpg`, alt: i ? "" : "A table", caption: i % 2 ? "" : "Lunch" })), limit: 5, captions: true }),
     mk("photoGallery", { photos: [{ src: "https://example.com/m.jpg", alt: "", caption: "" }], layout: "masonry", opens: false }),
+    mk("photoGallery", { filter: true, photos: [{ src: "https://example.com/m.jpg", alt: "", caption: "", category: "Rooms" }, { src: "https://example.com/n.jpg", alt: "", caption: "", category: "Rooms, Garden" }] }),
     mk("openingHours", { special: [{ date: "2026-12-31", until: "2027-01-02", label: "New Year", yearly: true, ranges: [] }], words: { open: "Come in" } }),
     mk("openingHours", { show: "status", clock: "12" }),
     mk("mapEmbed", { address: "Knez Mihailova 1, Beograd" }),
@@ -209,7 +210,7 @@ const frame = siteFrame(home);
 const blogPages: Page[] = [
   { ...home, id: "blog", name: "Blog", route: "/blog", root: blogPage(blog, "blogpost", "en", frame) },
   { ...home, id: "blogpost", name: "Blog post", route: "/blog/:slug", root: postPage(blog, "blogpost", "en", frame) },
-  { ...home, id: "latest", name: "Latest", route: "/latest", root: root([latestPosts(blog, "blogpost", "/blog", "sr"), mk("collection", { collectionId: "blog", look: "rows", colsDesktop: 1, titleField: blog.fields[0].id }), mk("collection", { collectionId: "blog", dateField: blog.fields[3].id, sortField: blog.fields[3].id, titleField: blog.fields[0].id })]) },
+  { ...home, id: "latest", name: "Latest", route: "/latest", root: root([latestPosts(blog, "blogpost", "/blog", "sr"), mk("collection", { collectionId: "blog", look: "rows", colsDesktop: 1, filterField: blog.fields[5].id, limit: 2, titleField: blog.fields[0].id }), mk("collection", { collectionId: "blog", dateField: blog.fields[3].id, sortField: blog.fields[3].id, titleField: blog.fields[0].id })]) },
 ];
 
 const { files, warnings } = compileSite({ pages: [home, nested, effects, members, post, lists, lead, ...blogPages], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });

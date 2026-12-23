@@ -1,5 +1,6 @@
 "use client";
 
+import { categoryOf, isFiltered } from "@/lib/filter";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint, Cell } from "@/lib/schema";
@@ -58,6 +59,7 @@ import { ArticleView, PostInfo } from "./Article";
 import { showValue } from "@/lib/data/client";
 import { usePages } from "@/store/pages";
 import { useRow } from "./RowContext";
+import { FilterRow, VisitorFilter, blockAt } from "./VisitorFilter";
 import { Icon } from "./icons";
 import { squareEdges } from "./dnd";
 import { AccordionBlock, CarouselBlock, ChartBlock, PopupBlock, TabsBlock } from "./Widgets";
@@ -213,7 +215,11 @@ function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editab
   if (!col) return note("Collection list: choose a collection in All settings.");
   const listed = col.items.filter((it) => (it.status === "published" || (editable && b.props.showDrafts)) && (open === undefined || addresses?.get(it.id) !== open));
   const sortField = col.fields.find((f) => f.id === b.props.sortField)?.id;
-  const items = (sortField ? sortItems(listed, (it) => it.data[sortField], b.props.sortDesc !== false) : listed).slice(0, num(b.props.limit, 6));
+  const sorted = sortField ? sortItems(listed, (it) => it.data[sortField], b.props.sortDesc !== false) : listed;
+  const filterField = col.fields.find((f) => f.id === b.props.filterField)?.id;
+  const limit = num(b.props.limit, 6);
+  // With a filter every item is there, so picking a category can show ones past the limit.
+  const items = filterField ? sorted : sorted.slice(0, limit);
   if (!items.length && open !== undefined) return note("More items appear here once there are others.");
   if (!items.length) return note(`“${col.name}” has no ${editable && !b.props.showDrafts ? "published " : ""}items yet. Add them in CMS.`);
   const val = (it: (typeof items)[number], key: string) => {
@@ -223,10 +229,10 @@ function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editab
   const look = listLook(b);
   const meta = (it: (typeof items)[number]) => [val(it, "tagField"), longDate(it.data[str(b.props.dateField)], language)].filter(Boolean).join(" · ");
   const draft = <span style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "var(--site-dark)", color: "var(--site-onDark)" }}>Draft</span>;
-  return (
-    <div data-group style={look ? listCard(b, bp, false).grid : collectionStyles.grid(b, bp)}>
-      {items.map((it, i) => {
-        const l = look ? listCard(b, bp, !!b.props.firstBig && i === 0) : null;
+  const grid = look ? listCard(b, bp, false).grid : collectionStyles.grid(b, bp);
+  const cards = (all: boolean) =>
+      items.map((it, i) => {
+        const l = look ? listCard(b, bp, !!b.props.firstBig && i === 0 && all) : null;
         const style = l ? l.card : itemPage && addresses ? { ...collectionStyles.card, ...collectionStyles.linked } : collectionStyles.card;
         const card = l ? (
           <>
@@ -257,8 +263,12 @@ function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editab
             {card}
           </article>
         );
-      })}
-    </div>
+      });
+  if (!filterField) return <div data-group style={grid}>{cards(true)}</div>;
+  return (
+    <VisitorFilter b={b} of={items.map((it) => val(it, "filterField"))} limit={limit} editable={editable} data-group style={grid}>
+      {cards}
+    </VisitorFilter>
   );
 }
 
@@ -581,6 +591,17 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
       </section>
     );
   }
+  if (b.type === "grid" && isFiltered(b)) {
+    const kids = b.children.filter((c) => !c.hidden);
+    return (
+      <VisitorFilter b={b} of={kids.map(categoryOf)} at={kids.map(blockAt)} inside editable={false} data-block-id={b.id} data-fx={moves} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
+        {kids.map((c) => (
+          <PreviewBlock key={c.id} block={c} bp={bp} parent={b} />
+        ))}
+        {hover}
+      </VisitorFilter>
+    );
+  }
   if (isContainer(b)) {
     return (
       <div data-block-id={b.id} data-fx={moves} {...enterAttr} data-group style={{ ...style, ...containerStyle(b, bp, theme) }}>
@@ -659,7 +680,12 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
     </div>
   ) : container ? (
     b.children.length ? (
-      b.children.map((c) => <EditBlock key={c.id} block={c} parent={b} bp={bp} />)
+      <>
+        {isFiltered(b) && <FilterRow b={b} of={b.children.filter((c) => !c.hidden).map(categoryOf)} />}
+        {b.children.map((c) => (
+          <EditBlock key={c.id} block={c} parent={b} bp={bp} />
+        ))}
+      </>
     ) : (
       <div className="sb-empty-slot" style={{ gridColumn: "1 / -1" }}>
         Drop blocks here

@@ -143,7 +143,7 @@ export function blogPage(col: CmsCollection, itemPage: string, language: string,
   return page(
     ...frame.top,
     roomy(section(3, [at("heading", h(wordsFor(language).all, "h1", { size: 84 }), 2, 2, 16, 1, { motion: rise(0, true) })])),
-    roomy(section(12, [at("collection", list(col, itemPage, { firstBig: true, limit: 100 }), 2, 1, 16, 11)])),
+    roomy(section(12, [at("collection", list(col, itemPage, { firstBig: true, limit: 100, filterField: blogFields(col).category ?? "" }), 2, 1, 16, 11)])),
     ...frame.bottom,
   );
 }

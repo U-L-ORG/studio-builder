@@ -4,6 +4,7 @@ import type { Block, Breakpoint, Cell } from "./schema";
 import { gridCols, isContainer, usesCells } from "./blocks";
 import { CELL_COLS, CELL_GAP, FULL_FRAME, colsOf, isNarrow, sectionFrame, type Frame } from "./cells";
 import { colorValue, colorVar, contrastRatio, fontStack, luminance, type SiteTheme } from "./theme";
+import { isFiltered } from "./filter";
 import { spanAt } from "./tree";
 
 /**
@@ -251,7 +252,8 @@ function cellPlace(cell: Cell | undefined, bp: Breakpoint, b: Block, layer: numb
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
   // "safe": content taller than its squares starts at the top instead of spilling above it, where its first lines would be cut off.
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
+  // A list with a filter starts at the top, so its buttons stay under the pointer when a category has fewer entries.
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: isFiltered(b) ? "flex-start" : "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
 }
 
 /**

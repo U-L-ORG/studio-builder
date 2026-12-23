@@ -8,6 +8,7 @@ import { GALLERY_CSS, gallerySettings, galleryVars, photosOf } from "@/lib/galle
 import { boxStyle, styleOf } from "@/lib/styles";
 import { useSite } from "@/store/project";
 import PhotoGallery from "@/site/PhotoGallery";
+import { FilterCss, FilterNote } from "./VisitorFilter";
 import { uploadPhotos, type Progress } from "./gallery-photos";
 
 const note: CSSProperties = { gridColumn: "1 / -1", padding: 10, textAlign: "center", fontFamily: "var(--site-font-body)", fontSize: 14, color: "var(--fg2)" };
@@ -26,12 +27,15 @@ export function GalleryBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; ed
   // Ones that are still loading keep their place; in Preview, missing ones are left out like on the site.
   const list = photos.map((p) => ({ ...p, src: urls.get(p.src) ?? "" })).filter((p) => p.src);
   const css = (
+    <>
+    {settings.filter && <FilterCss />}
     <style href="sb-photo-gallery" precedence="default">
       {GALLERY_CSS}
     </style>
+    </>
   );
   if (!editable) return list.length ? <>
-        <PhotoGallery photos={list} {...settings} style={style} />
+        <PhotoGallery photos={list} {...settings} remember={false} style={style} />
         {css}
       </> : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files") && !b.locked;
@@ -55,10 +59,11 @@ export function GalleryBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; ed
       }}
     >
       {css}
+      {settings.filter && photos.length > 0 && <FilterNote of={photos.map((p) => p.category ?? "")} where="Click a photo in All settings to give it a category." />}
       {photos.length ? (
         // Clicks select the block here; the full-screen view opens in Preview.
         <div style={{ pointerEvents: "none" }} inert>
-          <PhotoGallery photos={list} {...settings} />
+          <PhotoGallery photos={list} {...settings} remember={false} />
         </div>
       ) : (
         <div data-gallery="grid">
