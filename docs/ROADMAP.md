@@ -46,6 +46,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    Site variables (click the empty canvas → Site variables): starting values in the project; show one in text with `{{name}}`; "Show only when" on any block. In the export they live in `components/Site.tsx` and last for the visitor's tab, across pages
 5. Auth, protected pages, preview as a role
 6. ✅ CMS collections, list blocks, and a page per item with its own address (CMS → Create item page; `src/lib/cms-pages.ts`). Built ahead in the export, published items only
+   ✅ Blog (CMS → Add a blog): posts with a writer, `/blog`, a page per post and a "latest posts" section (`src/lib/blog.ts`, `src/lib/article.ts`)
 
 ## Phase 5: motion and integrations
 1. ✅ Motion workspace: presets (built in and your own), timeline with draggable clips and keyframes, easing curve, five triggers; plays in Preview and in the exported site

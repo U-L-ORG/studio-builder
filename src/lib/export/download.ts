@@ -29,7 +29,7 @@ type Found = Map<string, { path: string; id: string; blob: Blob; picture: Pictur
 async function findAssets(pages: Page[], project: Project): Promise<Found> {
   const refs = new Set<string>();
   const walk = (v: unknown) => {
-    if (typeof v === "string" && v.startsWith("asset:")) refs.add(v);
+    if (typeof v === "string") for (const [ref] of v.matchAll(/asset:[A-Za-z0-9_-]+/g)) refs.add(ref); // also the pictures inside an article
     else if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === "object") Object.values(v).forEach(walk);
   };

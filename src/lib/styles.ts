@@ -488,7 +488,47 @@ export const collectionStyles = {
   title: { margin: 0, fontFamily: "var(--site-font-heading)", fontSize: 19, fontWeight: 700, color: "var(--site-text)" } as CSSProperties,
   text: { margin: 0, fontFamily: "var(--site-font-body)", fontSize: 14, lineHeight: 1.55, color: "var(--site-muted)" } as CSSProperties,
   image: { display: "block", width: "100%", height: 180, objectFit: "cover", borderRadius: "calc(var(--site-radius) - 4px)" } as CSSProperties,
+  /** Small label and date above the title. */
+  meta: { margin: 0, fontFamily: "var(--site-font-body)", fontSize: 13, lineHeight: 1.4, color: "var(--site-muted)" } as CSSProperties,
 };
+
+const LOOKS = ["plain", "rows"] as const;
+
+/** A collection list with large pictures or pictures beside the text; null for the usual cards. */
+export function listLook(b: Block): (typeof LOOKS)[number] | "cards" | null {
+  const look = LOOKS.find((l) => l === b.props.look);
+  return look ?? (b.props.firstBig ? "cards" : null);
+}
+
+/** Card parts for those looks. `big`: the first item, across the whole list. The words sit in a box of their own (`body`). */
+export function listCard(b: Block, bp: Breakpoint, big: boolean) {
+  const look = listLook(b);
+  const plain = look !== "cards";
+  const beside = bp !== "mobile" && (big || (look === "rows" && gridCols(b, bp) < 3));
+  const large = big && bp !== "mobile";
+  return {
+    grid: { display: "grid", gridTemplateColumns: `repeat(${gridCols(b, bp)}, minmax(0, 1fr))`, columnGap: plain ? 28 : 16, rowGap: plain ? 48 : 16 } as CSSProperties,
+    card: {
+      display: "grid",
+      gridTemplateColumns: beside ? (big ? "minmax(0, 3fr) minmax(0, 2fr)" : "minmax(0, 2fr) minmax(0, 3fr)") : "minmax(0, 1fr)",
+      alignContent: "start",
+      alignItems: beside ? "center" : "start",
+      gap: beside ? (big ? 40 : 28) : 16,
+      padding: plain ? 0 : 16,
+      borderRadius: plain ? 0 : "var(--site-radius)",
+      background: plain ? "none" : "var(--site-surface)",
+      position: "relative",
+      color: "inherit",
+      textDecoration: "none",
+      ...(big ? { gridColumn: "1 / -1" } : {}),
+    } as CSSProperties,
+    body: { display: "flex", flexDirection: "column", gap: large ? 14 : 8, minWidth: 0 } as CSSProperties,
+    title: { ...collectionStyles.title, fontSize: large ? 36 : 21, lineHeight: 1.2, letterSpacing: "-0.015em", textWrap: "balance", ...(plain ? { color: "var(--fg)" } : {}) } as CSSProperties,
+    text: { ...collectionStyles.text, fontSize: large ? 17 : 15, ...(plain ? { color: "var(--fg2)" } : {}) } as CSSProperties,
+    meta: { ...collectionStyles.meta, ...(plain ? { color: "var(--fg2)" } : {}) } as CSSProperties,
+    image: { display: "block", width: "100%", height: "auto", aspectRatio: large ? "16 / 10" : "3 / 2", objectFit: "cover", borderRadius: plain ? "var(--site-radius)" : "calc(var(--site-radius) - 4px)" } as CSSProperties,
+  };
+}
 
 const line = "1px solid color-mix(in srgb, var(--fg) 16%, transparent)";
 const control: CSSProperties = {

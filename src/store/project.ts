@@ -33,13 +33,14 @@ type ProjectState = {
   addSwatch: (value: string) => void;
   updateSwatch: (id: string, patch: Partial<Swatch>) => void;
   removeSwatch: (id: string) => void;
-  addCollection: (name: string) => string;
+  /** `make`: its fields and first items, instead of the usual starting fields. */
+  addCollection: (name: string, make?: Pick<CmsCollection, "fields" | "items">) => string;
   updateCollection: (id: string, patch: Partial<Pick<CmsCollection, "name" | "slug">>) => void;
   removeCollection: (id: string) => void;
   addField: (collectionId: string, field: Omit<CmsField, "id">) => void;
   updateField: (collectionId: string, fieldId: string, patch: Partial<Omit<CmsField, "id">>) => void;
   removeField: (collectionId: string, fieldId: string) => void;
-  addItem: (collectionId: string) => void;
+  addItem: (collectionId: string, data?: Record<string, unknown>) => string;
   updateItem: (collectionId: string, itemId: string, patch: Partial<Pick<CmsItem, "status" | "slug">> & { data?: Record<string, unknown> }) => void;
   removeItem: (collectionId: string, itemId: string) => void;
   /** Saved blocks: "presets" are starting points; "components" are reusable blocks whose copies stay linked. */
@@ -186,7 +187,7 @@ export const useProject = create<ProjectState>((set, get) => {
       put((p) => ({ ...p, theme: { ...p.theme, swatches: p.theme.swatches.map((s) => (s.id === id ? { ...s, ...patch } : s)) } })),
     removeSwatch: (id) => put((p) => ({ ...p, theme: { ...p.theme, swatches: p.theme.swatches.filter((s) => s.id !== id) } })),
 
-    addCollection: (name) => {
+    addCollection: (name, make) => {
       const id = newId("col");
       const taken = new Set(get().project.collections.map((c) => c.slug));
       let slug = slugify(name);
@@ -196,7 +197,7 @@ export const useProject = create<ProjectState>((set, get) => {
         { id: newId("f"), name: "Summary", type: "textarea" },
         { id: newId("f"), name: "Image", type: "image" },
       ];
-      put((p) => ({ ...p, collections: [...p.collections, { id, name, slug, fields, items: [] }] }));
+      put((p) => ({ ...p, collections: [...p.collections, { id, name, slug, fields, items: [], ...make }] }));
       return id;
     },
     updateCollection: (id, patch) => mapCol(id, (c) => ({ ...c, ...patch })),
@@ -213,8 +214,11 @@ export const useProject = create<ProjectState>((set, get) => {
           return { ...it, data };
         }),
       })),
-    addItem: (cid) =>
-      mapCol(cid, (c) => ({ ...c, items: [...c.items, { id: newId("it"), status: "draft", data: {}, updatedAt: Date.now() }] })),
+    addItem: (cid, data = {}) => {
+      const id = newId("it");
+      mapCol(cid, (c) => ({ ...c, items: [...c.items, { id, status: "draft", data, updatedAt: Date.now() }] }));
+      return id;
+    },
     updateItem: (cid, iid, patch) =>
       mapCol(cid, (c) => ({
         ...c,

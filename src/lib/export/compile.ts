@@ -8,14 +8,15 @@ import { parseRich, safeLink } from "../richtext";
 import { canStagger, clipOf } from "../motion/model";
 import { PLAYER_SOURCE, loadCss, waitCss } from "./motion";
 import { DATA_LIB, FORM_COMPONENT, ROW_COMPONENT, TABLE_COMPONENT } from "./data-components";
-import { itemHead, itemLib } from "./item-page";
+import { SORT_LIB, itemHead, itemLib } from "./item-page";
+import { ARTICLE_CSS, articleStyle, articleWords, longDate, parseArticle, readingTime, type ArticleBlock } from "../article";
 import { saveButtonComponent } from "./save-button";
 import { boundColumn, clickAction, conditionOf, fillRoute, matchRoute, pageCollection, pageRecord, planSave, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
 import { siteComponent } from "./site";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS, byWord, followsScroll, fxDelay, fxPieces, pageTransitionOf, playsOnce, splits, textFxOf, type TextFx } from "../motion/textfx";
-import type { CmsCollection, Project } from "../project";
-import { slugify } from "../project";
-import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
+import type { CmsCollection, CmsItem, Project } from "../project";
+import { isRich, slugify } from "../project";
+import { ADDRESS, cmsAddresses, summaryField, titleField } from "../cms-pages";
 import { inSitemap, pageSeo, pageSeoFields, siteName, siteOrigin } from "../seo";
 import { PASSWORD_ENV, SITE_PASS_ROUTE, UNLOCK_CSS, isLocked, middlewareSource, sitePassLib, unlockPageSource, unlockRoute } from "../access";
 import { cropAt, zoomsIn } from "../crop";
@@ -48,6 +49,8 @@ import {
   imageFrameStyle,
   imagePlaceholderStyle,
   imageZoomStyle,
+  listCard,
+  listLook,
   imgStyle,
   logoBoxStyle,
   logoImgStyle,
@@ -229,11 +232,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
+type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Dropdown: DROPDOWN_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -283,6 +286,10 @@ type Ctx = {
   item: CmsCollection | null;
   /** This page writes a value of its item as text (lib/item). */
   needsShow: boolean;
+  /** This page has a list in the order of a field (lib/sort). */
+  needsSort: boolean;
+  /** What pages need worked out for each item, by collection: the key it gets in the content file, and its value. */
+  extras: Map<string, Map<string, (item: CmsItem) => unknown>>;
   /** This page has a button that saves a row; "saveEffects": some save button also runs messages or variable changes. */
   needsSave: boolean;
   saveEffects: boolean;
@@ -712,6 +719,11 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     }
     case "collection":
       return wrap(collection(b, ctx, c));
+    case "article":
+    case "postInfo": {
+      const inner = b.type === "article" ? article(b, ctx, c) : postInfo(b, ctx, c);
+      return inner ? wrap(inner) : "";
+    }
     case "table":
     case "form":
       return wrap(dataBlock(b, ctx, c));
@@ -978,6 +990,69 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
   }
 }
 
+/** A value worked out from an item's field, kept in the content file under a key of its own: "_date_long". Returns the key. */
+function extra(ctx: Ctx, col: CmsCollection, fieldId: string, kind: "long" | "minutes" | "article" | "picture"): string {
+  const key = `_${fieldKey(col, fieldId)}_${kind}`;
+  const { language } = ctx.project.settings;
+  const title = titleField(col)?.id;
+  const value = (item: CmsItem): unknown => {
+    const v = item.data[fieldId];
+    if (kind === "long") return longDate(v, language) || null;
+    if (kind === "minutes") return readingTime(str(v), language) || null;
+    if (kind === "picture") {
+      const p = picture(ctx, v, () => "(max-width: 1440px) 100vw, 1440px");
+      return p.src ? { ...p, alt: (title && str(item.data[title])) || "" } : null;
+    }
+    return parseArticle(str(v)).flatMap((x): ArticleBlock[] => {
+      if (x.t !== "img") {
+        for (const r of "runs" in x ? x.runs : "items" in x ? x.items.flat() : []) if (r.href) checkLink(r.href, { ...ctx, page: str(title && item.data[title]) || col.name });
+        return [x];
+      }
+      // The width of the text column.
+      const p = picture(ctx, x.src, () => "(max-width: 860px) 100vw, 860px");
+      return p.src ? [{ ...x, ...p, src: p.src }] : [];
+    });
+  };
+  const of = ctx.extras.get(col.id) ?? new Map();
+  ctx.extras.set(col.id, of.set(key, value));
+  return key;
+}
+
+/** The page's item's field a block is connected to; null when there is none. */
+function itemField(b: Block, prop: string, ctx: Ctx): string | null {
+  const id = ctx.item ? boundColumn(b, prop) : null;
+  return id && itemValue(id, ctx) ? id : null;
+}
+
+/** The text of the page's post. */
+function article(b: Block, ctx: Ctx, c: string): string | null {
+  const text = itemField(b, "text", ctx);
+  if (!text) {
+    ctx.warnings.push(`An article on “${ctx.page}” isn't connected to a post, so it was left out.`);
+    return null;
+  }
+  const cover = itemField(b, "cover", ctx);
+  ctx.widgets.add("Article");
+  ctx.sheet.add(`.${c}__e`, (bp) => articleStyle(b, bp, ctx.project.theme));
+  return `<Article className="${c}__e" blocks={entry[${js(extra(ctx, ctx.item!, text, "article"))}]}${cover ? ` cover={entry[${js(extra(ctx, ctx.item!, cover, "picture"))}]}` : ""} />`;
+}
+
+/** Date, author, category and reading time of the page's post, in one line. */
+function postInfo(b: Block, ctx: Ctx, c: string): string | null {
+  const parts = (["category", "date", "author", "minutes"] as const).flatMap((prop) => {
+    const id = itemField(b, prop, ctx);
+    if (!id) return [];
+    const kind = prop === "date" ? "long" : prop === "minutes" ? "minutes" : null;
+    return [`entry[${js(kind ? extra(ctx, ctx.item!, id, kind) : fieldKey(ctx.item!, id))}]`];
+  });
+  if (!parts.length) {
+    ctx.warnings.push(`Post details on “${ctx.page}” have nothing to show, so they were left out.`);
+    return null;
+  }
+  ctx.sheet.add(`.${c}__e`, () => paragraphStyle(b, ctx.project.theme));
+  return `<p className="${c}__e">{[${parts.join(", ")}].filter(Boolean).join(" · ")}</p>`;
+}
+
 /** Collection list: the collection's published items go to content/<slug>.json and are mapped to cards. */
 function collection(b: Block, ctx: Ctx, c: string): string {
   const col = ctx.project.collections.find((x) => x.id === b.props.collectionId);
@@ -990,15 +1065,33 @@ function collection(b: Block, ctx: Ctx, c: string): string {
   };
   const s = styleOf(b);
   ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, ctx.project.theme), ...textStyle(s, true) }));
-  ctx.sheet.add(`.${c}__grid`, (bp) => collectionStyles.grid(b, bp));
-  ctx.sheet.add(`.${c}__card`, () => collectionStyles.card);
-  const parts: string[] = [];
   const img = key("imageField");
   const title = key("titleField");
   const text = key("textField");
+  // Label and date in one small line.
+  const tag = key("tagField");
+  const dateField = col.fields.find((f) => f.id === b.props.dateField);
+  const small = [tag ? `item[${js(tag)}]` : "", dateField ? `item[${js(extra(ctx, col, dateField.id, "long"))}]` : ""].filter(Boolean);
+  const meta = small.length ? `{[${small.join(", ")}].filter(Boolean).join(" · ")}` : "";
+  // Which items, and in what order.
+  const sort = key("sortField");
+  const pick = (list: string) => {
+    if (b.props.skipCurrent && ctx.item?.id === col.id) list = `${list}.filter((item) => item.id !== entry.id)`;
+    if (!sort) return list;
+    ctx.needsSort = true;
+    return `sortBy(${list}, ${js(sort)}, ${b.props.sortDesc !== false})`;
+  };
+  if (listLook(b)) return bigCards({ b, ctx, c, col, img, title, text, meta, list: pick(`(${varName} as Record<string, unknown>[])`) });
+  ctx.sheet.add(`.${c}__grid`, (bp) => collectionStyles.grid(b, bp));
+  ctx.sheet.add(`.${c}__card`, () => collectionStyles.card);
+  const parts: string[] = [];
   if (img) {
     ctx.sheet.add(`.${c}__img`, () => collectionStyles.image);
     parts.push(`{item[${js(img)}] ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__img" src={String(item[${js(img)}])}${contentAttrs(ctx, `item[${js(img)}]`, shownWidth(b, b, ctx, true, 180, (bp) => gridCols(b, bp)))} alt="" />\n) : null}`);
+  }
+  if (meta) {
+    ctx.sheet.add(`.${c}__m`, () => collectionStyles.meta);
+    parts.push(`<p className="${c}__m">${meta}</p>`);
   }
   if (title) {
     ctx.sheet.add(`.${c}__t`, () => collectionStyles.title);
@@ -1009,15 +1102,59 @@ function collection(b: Block, ctx: Ctx, c: string): string {
     parts.push(`<p className="${c}__p">{String(item[${js(text)}] ?? "")}</p>`);
   }
   const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
+  const href = cardLink(b, col, ctx);
+  if (href) {
+    ctx.sheet.add(`.${c}__card`, () => ({ ...collectionStyles.card, ...collectionStyles.linked }));
+    return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${pick(`(${varName} as Record<string, unknown>[])`)}.slice(0, ${limit}).map((item) => (\n      <a key={String(item.id)} className="${c}__card" href={${href}}>\n${indent(parts.join("\n"), 8)}\n      </a>\n    ))}\n  </div>\n</div>`;
+  }
+  return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${sort || (b.props.skipCurrent && ctx.item) ? pick(`(${varName} as Record<string, unknown>[])`) : varName}.slice(0, ${limit}).map((item: Record<string, unknown>) => (\n      <article key={String(item.id)} className="${c}__card">\n${indent(parts.join("\n"), 8)}\n      </article>\n    ))}\n  </div>\n</div>`;
+}
+
+/** Where a list's cards lead, as code; null (with a warning when a page was chosen) when they don't. */
+function cardLink(b: Block, col: CmsCollection, ctx: Ctx): string | null {
   const target = b.props.itemPage ? ctx.itemPages.get(str(b.props.itemPage)) : undefined;
   if (target?.collection === col.id) {
-    ctx.sheet.add(`.${c}__card`, () => ({ ...collectionStyles.card, ...collectionStyles.linked }));
     const [before, after] = target.route.split(`:${routeParam(target.route)}`);
-    const href = `${js(before)} + String(item.${ADDRESS})${after ? ` + ${js(after)}` : ""}`;
-    return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {(${varName} as Record<string, unknown>[]).slice(0, ${limit}).map((item) => (\n      <a key={String(item.id)} className="${c}__card" href={${href}}>\n${indent(parts.join("\n"), 8)}\n      </a>\n    ))}\n  </div>\n</div>`;
+    return `${js(before)} + String(item.${ADDRESS})${after ? ` + ${js(after)}` : ""}`;
   }
   if (b.props.itemPage) ctx.warnings.push(`The cards on “${ctx.page}” open a page that doesn't show an item of “${col.name}”, so they don't link anywhere.`);
-  return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${varName}.slice(0, ${limit}).map((item: Record<string, unknown>) => (\n      <article key={String(item.id)} className="${c}__card">\n${indent(parts.join("\n"), 8)}\n      </article>\n    ))}\n  </div>\n</div>`;
+  return null;
+}
+
+/** A collection list with large pictures or pictures beside the text (listCard in lib/styles). */
+function bigCards({ b, ctx, c, col, img, title, text, meta, list }: { b: Block; ctx: Ctx; c: string; col: CmsCollection; img: string | null; title: string | null; text: string | null; meta: string; list: string }): string {
+  // The first one can be large; it only lists what differs.
+  const rule = (part: "card" | "body" | "title" | "text" | "meta" | "image", name: string) => {
+    ctx.sheet.add(`.${c}__${name}`, (bp) => listCard(b, bp, false)[part]);
+    if (b.props.firstBig) ctx.sheet.add(part === "card" ? `.${c}__card:first-child` : `.${c}__card:first-child .${c}__${name}`, (bp) => listCard(b, bp, true)[part]);
+  };
+  ctx.sheet.add(`.${c}__grid`, (bp) => listCard(b, bp, false).grid);
+  rule("card", "card");
+  rule("body", "b");
+  const words: string[] = [];
+  if (meta) {
+    rule("meta", "m");
+    words.push(`<p className="${c}__m">${meta}</p>`);
+  }
+  if (title) {
+    rule("title", "t");
+    words.push(`<h3 className="${c}__t">{String(item[${js(title)}] ?? "") || "Untitled"}</h3>`);
+  }
+  if (text) {
+    rule("text", "p");
+    words.push(`{item[${js(text)}] ? <p className="${c}__p">{String(item[${js(text)}])}</p> : null}`);
+  }
+  const parts = [`<div className="${c}__b">\n${indent(words.join("\n"), 2)}\n</div>`];
+  if (img) {
+    rule("image", "img");
+    ctx.sheet.add(`.${c}__none`, () => ({ background: "color-mix(in srgb, var(--fg) 8%, transparent)" }));
+    const wide = (bp: Breakpoint) => (b.props.firstBig ? 1 : gridCols(b, bp));
+    parts.unshift(`{item[${js(img)}] ? (\n  // eslint-disable-next-line @next/next/no-img-element\n  <img className="${c}__img" src={String(item[${js(img)}])}${contentAttrs(ctx, `item[${js(img)}]`, shownWidth(b, b, ctx, true, undefined, wide))} alt="" />\n) : (\n  <div className="${c}__img ${c}__none" />\n)}`);
+  }
+  const limit = Math.max(1, Math.round(num(b.props.limit, 6)));
+  const href = cardLink(b, col, ctx);
+  const open = href ? `<a key={String(item.id)} className="${c}__card" href={${href}}>` : `<article key={String(item.id)} className="${c}__card">`;
+  return `<div className="${c}__e">\n  <div className="${c}__grid">\n    {${list}.slice(0, ${limit}).map((item) => (\n      ${open}\n${indent(parts.join("\n"), 8)}\n      </${href ? "a" : "article"}>\n    ))}\n  </div>\n</div>`;
 }
 
 /** Table and Form blocks: a small client component with this block's settings. */
@@ -1115,8 +1252,9 @@ function collectionJson(col: CmsCollection, ctx: Ctx): string {
       const row: Record<string, unknown> = { id: i.id, ...(addresses ? { [ADDRESS]: addresses.get(i.id) } : {}) };
       for (const f of col.fields) {
         const v = i.data[f.id];
-        row[fieldKey(col, f.id)] = f.type === "image" ? picture(ctx, v, () => "").src : (v ?? null);
+        row[fieldKey(col, f.id)] = f.type === "image" ? picture(ctx, v, () => "").src : isRich(f) ? articleWords(str(v)) : (v ?? null);
       }
+      for (const [key, value] of ctx.extras.get(col.id) ?? []) row[key] = value(i);
       return row;
     });
   return JSON.stringify(items, null, 2) + "\n";
@@ -1188,8 +1326,9 @@ function itemPageHead(p: Page, col: CmsCollection, items: string, param: string,
     origin: siteOrigin(settings.siteUrl),
     siteName: siteName(settings),
     title: key(titleField(col)),
-    description: own.description ? null : key(col.fields.find((f) => f.type === "textarea")),
+    description: own.description ? null : key(summaryField(col)),
     image: key(imageField),
+    ...(col.fields.some(isRich) ? { date: key(col.fields.find((f) => f.type === "date")) } : {}),
     page: { title: seo.title, description: seo.description || undefined, images: image ? [image] : undefined },
   });
 }
@@ -1317,6 +1456,8 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     record: null,
     item: null,
     needsShow: false,
+    needsSort: false,
+    extras: new Map(),
     needsSave: false,
     saveEffects: false,
     itemPages: new Map(pages.flatMap((p) => ((id) => (id && project.collections.some((c) => c.id === id) ? [[p.id, { route: p.route, collection: id }] as const] : []))(pageCollection(p.route, p.root.props.rowCollection)))),
@@ -1329,7 +1470,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     sectionIds: new Map(),
   };
   const sectionIds = linkedSections(pages, project, ctx);
-  const used = { srcSet: false, show: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, effects: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
+  const used = { srcSet: false, show: false, sort: false, save: false, video: false, table: false, form: false, row: false, motion: false, site: false, sectionLinks: false, textFxObserver: false, effects: false, widgets: new Set<Widget>(), content: new Map<string, string>() };
   const pageFiles: Record<string, string> = {};
   // The site's colours, in globals.css. A page with its own background lists only what differs.
   const siteVars = pageVars(pageTheme(project.theme));
@@ -1343,7 +1484,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSort: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
     // The page's own background, with text that can be read on it: its blocks are drawn with this theme.
     const drawnWith = pageTheme(project.theme, p.root);
     ctx.project = drawnWith === project.theme ? project : { ...project, theme: drawnWith };
@@ -1375,6 +1516,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
       ...(ctx.needsForm ? [`import DataForm from "${up}components/DataForm";`] : []),
       ...(ctx.needsSave ? [`import SaveButton from "${up}components/SaveButton";`] : []),
       ...(ctx.needsShow ? [`import { show } from "${up}lib/item";`] : []),
+      ...(ctx.needsSort ? [`import { sortBy } from "${up}lib/sort";`] : []),
       ...(pictureLib.length ? [`import { ${pictureLib.join(", ")} } from "${up}lib/pictures";`] : []),
       ...(item ? [`import { notFound } from "next/navigation";`] : []),
       ...[...ctx.widgets].sort().map((w) => `import ${w} from "${up}components/${w}";`),
@@ -1393,6 +1535,7 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     used.form ||= ctx.needsForm;
     used.save ||= ctx.needsSave;
     used.show ||= ctx.needsShow;
+    used.sort ||= ctx.needsSort;
     used.srcSet ||= pictureLib.length > 0;
     used.row ||= rowImports.length > 0;
     used.motion ||= ctx.motion.length > 0;
@@ -1652,6 +1795,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.table) files["components/DataTable.tsx"] = TABLE_COMPONENT;
   if (used.form) files["components/DataForm.tsx"] = FORM_COMPONENT;
   if (used.show) files["lib/item.ts"] = itemLib(settings.language || "en");
+  if (used.sort) files["lib/sort.ts"] = SORT_LIB;
   if (used.save) files["components/SaveButton.tsx"] = saveButtonComponent(ctx.saveEffects);
   if (used.table || used.form || used.row || used.save) {
     files["components/Row.tsx"] = ROW_COMPONENT;

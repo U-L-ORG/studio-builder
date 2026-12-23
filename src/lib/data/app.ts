@@ -79,13 +79,23 @@ export function pageCollection(route: string, rowCollection: unknown): string | 
 // ---------- Bindings ----------
 
 /** Props that can show a value from the page's row, per block type. */
-export const BINDABLE: Record<string, { prop: string; label: string }[]> = {
+export const BINDABLE: Record<string, { prop: string; label: string; /** The kind of field it takes; any but images and articles otherwise. */ only?: "image" | "article" | "date"; /** Only for CMS items. */ cms?: boolean }[]> = {
   heading: [{ prop: "text", label: "Text" }],
   text: [{ prop: "text", label: "Text" }],
   button: [{ prop: "label", label: "Label" }],
   image: [
-    { prop: "src", label: "Image" },
+    { prop: "src", label: "Image", only: "image" },
     { prop: "alt", label: "Description" },
+  ],
+  article: [
+    { prop: "text", label: "Article", only: "article", cms: true },
+    { prop: "cover", label: "Picture on top", only: "image", cms: true },
+  ],
+  postInfo: [
+    { prop: "date", label: "Date", only: "date", cms: true },
+    { prop: "author", label: "Author", cms: true },
+    { prop: "category", label: "Category", cms: true },
+    { prop: "minutes", label: "Reading time of", only: "article", cms: true },
   ],
 };
 

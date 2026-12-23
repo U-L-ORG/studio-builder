@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { compileSite } from "../src/lib/export/compile";
 import { BLOCKS, PRESETS, makeBlock } from "../src/lib/blocks";
+import { blogPage, latestPosts, newBlog, postPage, siteFrame } from "../src/lib/blog";
 import { generateItemPage } from "../src/lib/data/blocks";
 import { EFFECTS } from "../src/lib/effects/model";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
@@ -193,7 +194,19 @@ const lists: Page = {
 };
 const lead: Page = { ...home, id: "lead", name: "Lead", route: "/leads/:id", root: { ...root([mk("button", { label: "Done" }, saves("update", [{ column: "note", how: "value", value: "done" }, { column: "email", how: "field", value: "email" }]))]), props: { rowTable: "leads" } } };
 
-const { files, warnings } = compileSite({ pages: [home, nested, effects, members, post, lists, lead], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });
+// A blog as "Add a blog" makes it, with every kind of text and a picture, and the other looks of a list.
+const blog = { id: "blog", name: "Blog", slug: "blog", ...newBlog("2026-12-23") };
+const [cover, text] = ["Cover picture", "Article"].map((n) => blog.fields.find((f) => f.name === n)!.id);
+Object.assign(blog.items[0].data, { [cover]: "asset:photo", [text]: `${blog.items[0].data[text]}\n\n![A "photo"](asset:photo "Caption")\n\n---\n\n**Bold** _italic_ [link](/blog)` });
+project.collections.push(blog);
+const frame = siteFrame(home);
+const blogPages: Page[] = [
+  { ...home, id: "blog", name: "Blog", route: "/blog", root: blogPage(blog, "blogpost", "en", frame) },
+  { ...home, id: "blogpost", name: "Blog post", route: "/blog/:slug", root: postPage(blog, "blogpost", "en", frame) },
+  { ...home, id: "latest", name: "Latest", route: "/latest", root: root([latestPosts(blog, "blogpost", "/blog", "sr"), mk("collection", { collectionId: "blog", look: "rows", colsDesktop: 1, titleField: blog.fields[0].id }), mk("collection", { collectionId: "blog", dateField: blog.fields[3].id, sortField: blog.fields[3].id, titleField: blog.fields[0].id })]) },
+];
+
+const { files, warnings } = compileSite({ pages: [home, nested, effects, members, post, lists, lead, ...blogPages], project, assetPath: (ref) => (ref === "asset:photo" ? "/assets/photo.jpg" : null), pictureSize: () => ({ width: 4000, height: 3000 }) });
 
 const out = join(process.cwd(), ".export-check");
 rmSync(out, { recursive: true, force: true });

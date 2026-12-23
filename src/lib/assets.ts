@@ -150,6 +150,9 @@ async function assetUrl(id: string): Promise<string | null> {
   }
 }
 
+/** What an upload reference or web address loads from, or null when the file is missing. */
+export const mediaUrl = async (src: string): Promise<string | null> => (isAssetRef(src) ? assetUrl(src.slice(6)) : src || null);
+
 export const isAssetRef = (src: unknown): src is string => typeof src === "string" && src.startsWith("asset:");
 
 /** Resolve a block's src (URL or asset ref) to something an <img>/<video> can load. */

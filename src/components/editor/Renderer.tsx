@@ -17,6 +17,8 @@ import {
   fills,
   headingLevel,
   headingStyle,
+  listCard,
+  listLook,
   iframeStyle,
   imageFrameStyle,
   imagePlaceholderStyle,
@@ -50,7 +52,9 @@ import type { SiteTheme } from "@/lib/theme";
 import { DeleteButton, SaveButton, FormBlock, TableBlock } from "./DataBlocks";
 import { EditableRich, RichText } from "./RichText";
 import { boundValue, clickAction, conditionOf, fillRoute, hrefTo, passes, routeParam } from "@/lib/data/app";
-import { cmsAddresses } from "@/lib/cms-pages";
+import { ADDRESS, cmsAddresses, sortItems } from "@/lib/cms-pages";
+import { longDate } from "@/lib/article";
+import { ArticleView, PostInfo } from "./Article";
 import { showValue } from "@/lib/data/client";
 import { usePages } from "@/store/pages";
 import { useRow } from "./RowContext";
@@ -195,38 +199,59 @@ function VideoBlock({ b, editable, fill }: { b: Block; editable: boolean; fill: 
 function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editable: boolean }) {
   const col = useSite((p) => p.collections.find((c) => c.id === b.props.collectionId));
   const itemPage = usePages((s) => s.list.find((p) => p.id === b.props.itemPage && routeParam(p.route)));
-  const addresses = useMemo(() => (col && itemPage ? cmsAddresses(col) : null), [col, itemPage]);
+  const { collection: shown, row } = useRow();
+  const language = useSite((p) => p.settings.language);
+  // The open item's address tells it apart on its own page.
+  const open = b.props.skipCurrent && col && shown?.id === col.id ? row?.[ADDRESS] : undefined;
+  const addresses = useMemo(() => (col && (itemPage || open) ? cmsAddresses(col) : null), [col, itemPage, open]);
   const note = (text: string) =>
     editable ? (
       <div style={{ padding: 24, border: "1.5px dashed var(--site-muted)", borderRadius: "var(--site-radius)", textAlign: "center", fontSize: 13, color: "var(--fg2)", fontFamily: "var(--site-font-body)" }}>{text}</div>
     ) : null;
   if (!col) return note("Collection list: choose a collection in All settings.");
-  const items = col.items.filter((it) => it.status === "published" || (editable && b.props.showDrafts)).slice(0, num(b.props.limit, 6));
+  const listed = col.items.filter((it) => (it.status === "published" || (editable && b.props.showDrafts)) && (open === undefined || addresses?.get(it.id) !== open));
+  const sortField = col.fields.find((f) => f.id === b.props.sortField)?.id;
+  const items = (sortField ? sortItems(listed, (it) => it.data[sortField], b.props.sortDesc !== false) : listed).slice(0, num(b.props.limit, 6));
+  if (!items.length && open !== undefined) return note("More items appear here once there are others.");
   if (!items.length) return note(`“${col.name}” has no ${editable && !b.props.showDrafts ? "published " : ""}items yet. Add them in CMS.`);
   const val = (it: (typeof items)[number], key: string) => {
     const v = it.data[str(b.props[key])];
     return v === undefined || v === null ? "" : String(v);
   };
+  const look = listLook(b);
+  const meta = (it: (typeof items)[number]) => [val(it, "tagField"), longDate(it.data[str(b.props.dateField)], language)].filter(Boolean).join(" · ");
+  const draft = <span style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "var(--site-dark)", color: "var(--site-onDark)" }}>Draft</span>;
   return (
-    <div data-group style={collectionStyles.grid(b, bp)}>
-      {items.map((it) => {
-        const card = (
+    <div data-group style={look ? listCard(b, bp, false).grid : collectionStyles.grid(b, bp)}>
+      {items.map((it, i) => {
+        const l = look ? listCard(b, bp, !!b.props.firstBig && i === 0) : null;
+        const style = l ? l.card : itemPage && addresses ? { ...collectionStyles.card, ...collectionStyles.linked } : collectionStyles.card;
+        const card = l ? (
+          <>
+            {b.props.imageField ? <MediaImage src={it.data[str(b.props.imageField)]} alt="" style={l.image} placeholder={{ ...l.image, background: "color-mix(in srgb, var(--fg) 8%, transparent)" }} editable={false} /> : null}
+            <div style={l.body}>
+              {meta(it) && <p style={l.meta}>{meta(it)}</p>}
+              {b.props.titleField ? <h3 style={l.title}>{val(it, "titleField") || "Untitled"}</h3> : null}
+              {b.props.textField && val(it, "textField") ? <p style={l.text}>{val(it, "textField")}</p> : null}
+            </div>
+            {it.status === "draft" && draft}
+          </>
+        ) : (
           <>
           {b.props.imageField ? <MediaImage src={it.data[str(b.props.imageField)]} alt="" style={collectionStyles.image} placeholder={{ ...collectionStyles.image, background: "var(--site-background)" }} editable={false} /> : null}
+          {meta(it) && <p style={collectionStyles.meta}>{meta(it)}</p>}
           {b.props.titleField ? <h3 style={collectionStyles.title}>{val(it, "titleField") || "Untitled"}</h3> : null}
           {b.props.textField ? <p style={collectionStyles.text}>{val(it, "textField")}</p> : null}
-          {it.status === "draft" && (
-            <span style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "var(--site-dark)", color: "var(--site-onDark)" }}>Draft</span>
-          )}
+          {it.status === "draft" && draft}
           </>
         );
         return itemPage && addresses ? (
           // In the canvas the click is kept here; Preview opens the page (see Canvas).
-          <a key={it.id} href={fillRoute(itemPage.route, addresses.get(it.id))} style={{ ...collectionStyles.card, ...collectionStyles.linked }} tabIndex={editable ? -1 : undefined} onClick={editable ? (e) => e.preventDefault() : undefined}>
+          <a key={it.id} href={fillRoute(itemPage.route, addresses.get(it.id))} style={style} tabIndex={editable ? -1 : undefined} onClick={editable ? (e) => e.preventDefault() : undefined}>
             {card}
           </a>
         ) : (
-          <article key={it.id} style={collectionStyles.card}>
+          <article key={it.id} style={style}>
             {card}
           </article>
         );
@@ -393,6 +418,10 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
           <CollectionBlock b={b} bp={bp} editable={editable} />
         </div>
       );
+    case "article":
+      return <ArticleView b={b} bp={bp} editable={editable} />;
+    case "postInfo":
+      return <PostInfo b={b} editable={editable} />;
     case "table":
       return (
         <div style={{ ...boxStyle(s, theme), ...textStyle(s, true) }}>
