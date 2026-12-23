@@ -2,6 +2,7 @@
 
 import { useEditor } from "@/store/editor";
 import { useUi } from "@/store/ui";
+import { LookButton } from "./Looks";
 import { PageBackgroundButton } from "./PageBackground";
 
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5];
@@ -23,6 +24,7 @@ export function CanvasBar({ zoom }: { zoom: number }) {
         ))}
       </select>
       <PageBackgroundButton />
+      <LookButton />
       <button className="sb-status-btn" title="Commands" onClick={() => setPalette(true)}>
         Commands <kbd>⌘K</kbd>
       </button>

@@ -56,7 +56,9 @@ function fontValue(v: string): string | undefined {
 }
 
 /** Background, border, corners, shadow; plus foreground swaps so text stays readable on dark fills. */
-export function boxStyle(s: Style, theme: SiteTheme, fallbackRadius?: string): Vars {
+export function boxStyle(s: Style, site: SiteTheme, fallbackRadius?: string): Vars {
+  // In the site's other look, a box that keeps its own brings the theme it was made for (see looks.ts).
+  const theme = (s.look as SiteTheme | undefined) ?? site;
   const out: Vars = {};
   const bg = colorVar(s.bg);
   if (bg) out.background = bg;
@@ -112,6 +114,15 @@ export function bgZoomStyle(crop: Crop | null): CSSProperties {
   const size = `${Math.round(zoom * 10000) / 100}%`;
   return { position: "absolute", left: at(x), top: at(y), width: size, height: size };
 }
+
+/** The colours of the site's own look, on a block that keeps them in the other one (set by looks.ts, never saved). */
+function keptColors(b: Block, bp: Breakpoint): CSSProperties {
+  const kept = b.props.ownLook as { vars: CSSProperties; on?: Breakpoint[] } | undefined;
+  return kept && (!kept.on || kept.on.includes(bp)) ? kept.vars : {};
+}
+
+/** Of some CSS variables, the ones that say how words and buttons look. */
+export const bandVars = (vars: object) => Object.fromEntries(Object.entries(vars).filter(([k]) => k.startsWith("--fg") || k.startsWith("--btn"))) as Record<string, string>;
 
 /** Typography overrides. On containers they are inherited by every child. */
 export function textStyle(s: Style, container: boolean): Vars {
@@ -227,6 +238,10 @@ export function sectionGrid(rows: number, bp: Breakpoint, frame: Frame = FULL_FR
  * the section's layer order (1 = bottom), so overlapping blocks stack as the Layers panel shows.
  */
 export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block, layer = 1): CSSProperties {
+  return { ...cellPlace(cell, bp, b, layer), ...keptColors(b, bp) };
+}
+
+function cellPlace(cell: Cell | undefined, bp: Breakpoint, b: Block, layer: number): CSSProperties {
   if (!cell) return { minWidth: 0 };
   const place: CSSProperties = { gridColumn: `${cell.col} / span ${cell.w}`, gridRow: `${cell.row} / span ${cell.h}`, minWidth: 0, minHeight: 0, maxWidth: "100%", overflowWrap: "anywhere", position: "relative", zIndex: layer };
   // A picture or video takes exactly its squares. Without this its own shape sets the height: made
@@ -236,7 +251,7 @@ export function cellPlacement(cell: Cell | undefined, bp: Breakpoint, b: Block, 
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
   // "safe": content taller than its squares starts at the top instead of spilling above it, where its first lines would be cut off.
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
 }
 
 /**
@@ -260,6 +275,10 @@ export function sectionPlacement(b: Block, bp: Breakpoint): CSSProperties {
 
 /** Grid children take one cell; others span columns of 12. */
 export function spanPlacement(b: Block, bp: Breakpoint, parent: Block | null, live: number | null): CSSProperties {
+  return { ...spanPlace(b, bp, parent, live), ...keptColors(b, bp) };
+}
+
+function spanPlace(b: Block, bp: Breakpoint, parent: Block | null, live: number | null): CSSProperties {
   // Children never run past their container: they shrink to it and long words wrap.
   if (usesCells(parent)) return { minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" };
   if (parent?.type === "page") {

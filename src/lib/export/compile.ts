@@ -72,6 +72,7 @@ import {
 } from "../styles";
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
+import { LOOK_CSS, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
 import { EFFECTS_CSS } from "../effects/css";
 import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle, zoomedBg } from "../effects/model";
 import { compareOf, storyOf, strip } from "../effects/blocks";
@@ -154,16 +155,33 @@ class Sheet {
     this.hidden.set(selector, on);
   }
 
-  toString(): string {
+  /** `other`: the same rules in the site's other look. What differs is written right after each rule, so the order still decides. */
+  toString(other?: { sheet: Sheet; look: Look }): string {
     const blocks: Record<Breakpoint, string[]> = { desktop: [], tablet: [], mobile: [] };
     for (const [sel, per] of this.rules) {
       let prev = new Map<string, string>();
+      const theirs = other?.sheet.rules.get(sel);
+      /** What a screen in the other look has so far. */
+      const now = new Map<string, string>();
       for (const bp of BPS) {
         const cur = per[bp];
         const lines: string[] = [];
         for (const [p, v] of cur) if (prev.get(p) !== v) lines.push(`  ${p}: ${v};`);
         for (const p of prev.keys()) if (!cur.has(p)) lines.push(`  ${p}: unset;`);
         if (lines.length) blocks[bp].push(`${sel} {\n${lines.join("\n")}\n}`);
+        if (theirs) {
+          for (const [p, v] of cur) if (prev.get(p) !== v) now.set(p, v);
+          for (const p of prev.keys()) if (!cur.has(p)) now.delete(p);
+          const want = theirs[bp];
+          const diff = new Set([...want].filter(([p, v]) => now.get(p) !== v).map(([p]) => p));
+          // A shorthand resets its parts, so they are said again.
+          for (const short of ["background", "border"]) if (diff.has(short)) for (const p of want.keys()) if (p.startsWith(`${short}-`)) diff.add(p);
+          const gone = [...now.keys()].filter((p) => !want.has(p));
+          const more = [...[...want].filter(([p]) => diff.has(p)).map(([p, v]) => `  ${p}: ${v};`), ...gone.map((p) => `  ${p}: unset;`)];
+          if (more.length) blocks[bp].push(`${inLook(sel, other!.look)} {\n${more.join("\n")}\n}`);
+          now.clear();
+          for (const [p, v] of want) now.set(p, v);
+        }
         prev = cur;
       }
     }
@@ -176,6 +194,9 @@ class Sheet {
     return css;
   }
 }
+
+/** A selector for one look. `:where` adds no weight, so later rules still win. */
+const inLook = (sel: string, look: Look) => `:where([data-look="${look}"]) ${sel}`;
 
 const cls = (b: Block) => `b-${b.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 const js = (s: string) => JSON.stringify(s);
@@ -235,11 +256,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks";
+type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -307,9 +328,15 @@ type Ctx = {
   /** Name of the page being written, for warnings; its address. */
   page: string;
   route: string;
+  /** Each logo block's picture, by id. In the pass for the site's own look, `other` is what the pass for the other look found. */
+  logos: Map<string, string>;
+  other: OtherLook | null;
   /** Names in links of this page's sections, by block id: the ones a link leads to or that were named by hand. */
   sectionIds: Map<string, string>;
 };
+
+/** The site in the look visitors can switch to: the rules that go with it, each page's colours, and the logos. */
+type OtherLook = { look: Look; sheet: Sheet; colors: Map<string, Record<string, string>>; logos: Map<string, string> };
 
 /** An upload's or link's own address. Pictures shown on a page go through `media` or `picture` instead. */
 function original(ctx: Ctx, src: unknown): string | null {
@@ -637,12 +664,17 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
       const tall = num(b.props.height, 36);
       const logo = picture(ctx, logoSrc(b, theme), (ratio) => `${Math.ceil(tall * ratio)}px`);
       const { src } = logo;
+      ctx.logos.set(b.id, logoSrc(b, theme));
+      // Another logo for the other look: both are on the page, and CSS shows one.
+      const swap = ctx.other && ctx.other.logos.get(b.id) !== logoSrc(b, theme) ? picture(ctx, ctx.other.logos.get(b.id), (ratio) => `${Math.ceil(tall * ratio)}px`) : null;
       const to = safeHref(str(b.props.href, "/") || "/");
       checkLink(to, ctx);
       const href = siteHref(to, ctx);
       if (src) {
         ctx.sheet.add(`.${c}__i`, () => logoImgStyle(b));
-        return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i" src={${js(src)}}${imgAttrs(ctx, logo)} alt={${js(name)}} />\n</a>`);
+        const img = (p: typeof logo, look = "") => `\n  {/* eslint-disable-next-line @next/next/no-img-element */}\n  <img className="${c}__i${look && ` only-${look}`}" src={${js(p.src!)}}${imgAttrs(ctx, p)} alt={${js(name)}} />`;
+        const both = swap?.src ? img(logo, lookOf(ctx.other!.look)) + img(swap, ctx.other!.look) : img(logo);
+        return wrap(`<a className="${c}__e" href={${js(href)}} aria-label={${js(name)}}>${both}\n</a>`);
       }
       ctx.sheet.add(`.${c}__t`, () => logoTextStyle(b));
       return wrap(`<a className="${c}__e" href={${js(href)}}>\n  <span className="${c}__t">{${js(name)}}</span>\n</a>`);
@@ -745,6 +777,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "openingHours":
     case "mapEmbed":
     case "contactButton":
+    case "lookSwitch":
     case "socialLinks": {
       const inner = siteBlock(b, parent, ctx, c, fill);
       return inner ? wrap(inner) : "";
@@ -810,9 +843,14 @@ function fullMenu(b: Block, ctx: Ctx, c: string, wrap: (inner: string) => string
   if (logo) {
     const brand = theme.brandName || "Your brand";
     const tall = num(logo.props.height, 34);
-    const file = picture(ctx, logoSrc(logo, theme), (ratio) => `${Math.ceil(tall * ratio)}px`);
+    const sized = (ratio: number) => `${Math.ceil(tall * ratio)}px`;
+    const file = picture(ctx, logoSrc(logo, theme), sized);
+    ctx.logos.set(b.id, logoSrc(logo, theme));
+    // Another logo for the other look, as in a Logo block.
+    const swap = ctx.other && ctx.other.logos.get(b.id) !== logoSrc(logo, theme) ? picture(ctx, ctx.other.logos.get(b.id), sized) : null;
     ctx.sheet.add(`.${c}__i`, () => (file.src ? logoImgStyle(logo) : logoTextStyle(logo)));
-    mark = file.src ? `<img className="${c}__i" src={${js(file.src)}}${imgAttrs(ctx, file)} alt={${js(brand)}} />` : `<span className="${c}__i">{${js(brand)}}</span>`;
+    const img = (p: typeof file, look = "") => `<img className="${c}__i${look && ` only-${look}`}" src={${js(p.src!)}}${imgAttrs(ctx, p)} alt={${js(brand)}} />`;
+    mark = file.src ? (swap?.src ? `<>${img(file, lookOf(ctx.other!.look))}${img(swap, ctx.other!.look)}</>` : img(file)) : `<span className="${c}__i">{${js(brand)}}</span>`;
   }
   const props = [
     `className="${c}__e"`,
@@ -821,7 +859,7 @@ function fullMenu(b: Block, ctx: Ctx, c: string, wrap: (inner: string) => string
     `name={${js(label || name.menu)}}`,
     `close={${js(name.close)}}`,
     ...(b.props.menuAlign === "center" ? [`align="center"`] : []),
-    ...(mark ? [`logo={\n    ${mark.startsWith("<img") ? "// eslint-disable-next-line @next/next/no-img-element\n    " : ""}${mark}\n  }`] : []),
+    ...(mark ? [`logo={\n    ${/^(<>)?<img/.test(mark) ? "// eslint-disable-next-line @next/next/no-img-element\n    " : ""}${mark}\n  }`] : []),
     `items={[\n${indent(items.join(",\n"), 4)}\n  ]}`,
     ...(cta.label ? [`cta={{ label: ${words(cta.label)}, href: ${to(cta.href)} }}`] : []),
     ...(note ? [`note={${js(note)}}`] : []),
@@ -1034,6 +1072,9 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       ctx.sheet.add(`.${c}__e`, () => contactStyle(b, theme));
       return use("ContactButton", contactSettings(b, language));
+    case "lookSwitch":
+      ctx.sheet.add(`.${c}__e`, () => switchStyle(b, theme));
+      return use("LookSwitch", switchSettings(b, ctx.project));
     default: {
       if (socialItems(b).some((x) => x.raw.trim() && !x.url)) ctx.warnings.push(`A social link on “${ctx.page}” isn't a web address, so it was left out.`);
       ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false), ...socialVars(b) }));
@@ -1393,7 +1434,10 @@ function introMarkup(ctx: Ctx): string {
   ctx.effectsCss = true;
   const { theme } = ctx.project;
   const src = media(ctx, theme.logo, 800);
-  const logo = src ? `{/* eslint-disable-next-line @next/next/no-img-element */}\n  <img src={${js(src)}} alt="" />` : `<span>{${js(theme.brandName || siteName(ctx.project.settings))}}</span>`;
+  // On a dark look, the logo made for it.
+  const dark = src && ctx.other?.look === "dark" ? media(ctx, theme.logoDark, 800) : null;
+  const img = (from: string, more = "") => `{/* eslint-disable-next-line @next/next/no-img-element */}\n  <img${more} src={${js(from)}} alt="" />`;
+  const logo = src ? (dark ? `${img(src, ` className="only-light"`)}\n  ${img(dark, ` className="only-dark"`)}` : img(src)) : `<span>{${js(theme.brandName || siteName(ctx.project.settings))}}</span>`;
   const once = `(function(s){try{if(sessionStorage.getItem("intro"))s.previousElementSibling.hidden=true;else sessionStorage.setItem("intro","1")}catch(e){}})(document.currentScript)`;
   return `<div className="fx-intro" aria-hidden="true" suppressHydrationWarning>\n  ${logo}\n</div>\n<script dangerouslySetInnerHTML={{ __html: ${js(once)} }} />`;
 }
@@ -1495,7 +1539,17 @@ function linkedSections(pages: Page[], project: Project, ctx: Ctx): Map<Page, Ma
   return out;
 }
 
-export function compileSite({ pages: raw, project, assetPath, pictureSize }: ExportInput): ExportResult {
+export function compileSite(input: ExportInput): ExportResult {
+  const { pages, project } = input;
+  // The other look is the same site compiled again with its colours; the result has one page with both looks' CSS.
+  const other = looksOn(pages.map((p) => p.root)) ? compileLook(input, null, true).other : null;
+  return compileLook(input, other).result;
+}
+
+const lookOf = (other: Look): Look => (other === "dark" ? "light" : "dark");
+
+/** One look of the site: its own (with what the other one changes, if there is one), or `asOther`, the other one. */
+function compileLook({ pages: raw, project, assetPath, pictureSize }: ExportInput, other: OtherLook | null, asOther = false): { result: ExportResult; other: OtherLook } {
   // Blocks linked to a saved style are written with its look.
   const pages = raw.map((p) => ({ ...p, root: resolveStyles(p.root, project.styles ?? []) }));
   const ctx: Ctx = {
@@ -1541,6 +1595,8 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     pageRoutes: new Map(pages.map((p) => [p.id, p.route])),
     page: "",
     route: "",
+    logos: new Map(),
+    other,
     sectionIds: new Map(),
   };
   const sectionIds = linkedSections(pages, project, ctx);
@@ -1549,7 +1605,12 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
   // The site's colours, in globals.css. A page with its own background lists only what differs.
   const siteVars = pageVars(pageTheme(project.theme));
   const cssValue = (v: string) => v.replace(/[;{}<>]/g, "");
-  for (const p of pages) {
+  const pageLooks: OtherLook["colors"] = new Map();
+  // The pages in the other look, their colours included.
+  const drawn = pages.map((p) => ({ p, ...(asOther ? otherPage(p.root, project.theme) : { root: p.root, theme: pageTheme(project.theme, p.root) }) }));
+  const otherVars = other ? pageVars(pageTheme(otherTheme(project.theme))) : {};
+  for (const { p: page, root: drawnRoot, theme: drawnWith } of drawn) {
+    const p = asOther ? { ...page, root: drawnRoot } : page;
     const depth = p.route.split("/").filter(Boolean).length;
     const up = "../".repeat(depth + 1);
     const itemPage = ctx.itemPages.get(p.id);
@@ -1558,13 +1619,17 @@ export function compileSite({ pages: raw, project, assetPath, pictureSize }: Exp
     if (item && !item.items.some((i) => i.status === "published")) ctx.warnings.push(`“${item.name}” has no published items, so “${pageName(p)}” has no pages yet.`);
     if (!item && pageCollection(p.route, p.root.props.rowCollection)) ctx.warnings.push(`“${pageName(p)}” shows items of a collection that was deleted.`);
     else if (routeParam(p.route) && !record && !item) ctx.warnings.push(`“${pageName(p)}” has an address with :${routeParam(p.route)} but no table chosen, so it shows no row.`);
-    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSort: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(p)! });
+    Object.assign(ctx, { imports: new Map(), needsVideo: false, needsTable: false, needsForm: false, widgets: new Set(), site: new Set(), textFxObserver: false, effects: false, sticky: false, rowParts: new Set(), record, item, needsSrcSet: false, needsShow: false, needsSort: false, needsSave: false, motion: [], page: pageName(p), route: p.route, sectionIds: sectionIds.get(page)! });
     // The page's own background, with text that can be read on it: its blocks are drawn with this theme.
-    const drawnWith = pageTheme(project.theme, p.root);
     ctx.project = drawnWith === project.theme ? project : { ...project, theme: drawnWith };
     const pageColors = Object.entries(pageVars(drawnWith)).filter(([k, v]) => siteVars[k] !== v);
     // On the whole document, so the colour reaches the window edges and the cookie banner follows it.
-    const colors = pageColors.length ? `<style>{${js(`:root:root{${pageColors.map(([k, v]) => `${k}:${cssValue(v)}`).join(";")}}`)}}</style>` : "";
+    const list = (vars: [string, string][]) => vars.map(([k, v]) => `${k}:${cssValue(v)}`).join(";");
+    pageLooks.set(p.id, pageVars(drawnWith));
+    // In the other look: what this page has different from the site there, or has changed above.
+    const changed = new Set(pageColors.map(([k]) => k));
+    const theirs = Object.entries(other?.colors.get(p.id) ?? {}).filter(([k, v]) => changed.has(k) || otherVars[k] !== v);
+    const colors = pageColors.length || theirs.length ? `<style>{${js(`${pageColors.length ? `:root:root{${list(pageColors)}}` : ""}${theirs.length ? `:root:root[data-look="${other!.look}"]{${list(theirs)}}` : ""}`)}}</style>` : "";
     // The page's own effects: a reading bar or a cursor, and the logo intro.
     const pageFx = fxAttr(p.root);
     if (pageFx) ctx.effects = ctx.effectsCss = true;
@@ -1669,6 +1734,8 @@ ${indent(content, 6)}
   }
   ctx.project = project;
   const { settings, theme } = project;
+  // Its CSS also sets the browser's own controls to the look.
+  if (other) used.widgets.add("LookSwitch");
   const name = slugify(settings.name) || "site";
 
   const vars = Object.entries(siteVars)
@@ -1690,7 +1757,7 @@ ${vars}
 
 ${margins}
 
-html {
+${other ? `/* The other look */\n\n:root[data-look="${other.look}"] {\n${Object.entries(otherVars).filter(([k, v]) => siteVars[k] !== v).map(([k, v]) => `  ${k}: ${cssValue(v)};`).join("\n")}\n}\n\nhtml[data-look="light"] .only-dark,\nhtml[data-look="dark"] .only-light {\n  display: none;\n}\n\n` : ""}html {
   -webkit-text-size-adjust: 100%;
   /* Here and on body: with only one of them, a block coming in from the side widens the page on phones. */
   overflow-x: clip;
@@ -1747,7 +1814,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
 
 ${[...used.widgets].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
-${ctx.sheet.toString()}
+${ctx.sheet.toString(other ?? undefined)}
 ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${hasAnnouncement(project.announcement) ? `\n/* Announcement bar */\n\n${ANNOUNCEMENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
@@ -1779,14 +1846,14 @@ export const metadata: Metadata = {${origin ? `\n  metadataBase: new URL(${js(or
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang=${js(settings.language || "en")}>${
-      fontsHref
+    <html lang=${js(settings.language || "en")}${other ? ` data-look="${lookOf(other.look)}" suppressHydrationWarning` : ""}>${
+      fontsHref || other
         ? `
-      <head>
+      <head>${other ? `\n        <script dangerouslySetInnerHTML={{ __html: ${js(lookScript(project))} }} />` : ""}${fontsHref ? `
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link rel="stylesheet" href={${js(fontsHref)}} />
+        <link rel="stylesheet" href={${js(fontsHref)}} />` : ""}
       </head>`
         : ""
     }
@@ -1909,6 +1976,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     files["scripts/pictures.mjs"] = PICTURES_SCRIPT;
   }
   if (used.srcSet) files["lib/pictures.ts"] = PICTURES_LIB;
-  return { files, usedAssets: [...ctx.used], warnings: [...new Set(ctx.warnings)] };
+  return { result: { files, usedAssets: [...ctx.used], warnings: [...new Set(ctx.warnings)] }, other: { look: otherLook(project.theme), sheet: ctx.sheet, colors: pageLooks, logos: ctx.logos } };
 }
 

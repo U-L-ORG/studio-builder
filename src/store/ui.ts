@@ -20,6 +20,9 @@ type UiState = {
   setPalette: (open: boolean) => void;
   setSectionBrowser: (open: boolean) => void;
   setZoom: (zoom: number | null) => void;
+  /** The canvas shows the site's other look (dark for a light site), while visitors can switch. Not saved. */
+  otherLook: boolean;
+  setOtherLook: (on: boolean) => void;
   /** Whether the panel beside the rail is folded away. Opening any panel brings it back. */
   drawerClosed: boolean;
   closeDrawer: () => void;
@@ -43,6 +46,8 @@ export const useUi = create<UiState>((set) => ({
   palette: false,
   sectionBrowser: false,
   zoom: null,
+  otherLook: false,
+  setOtherLook: (otherLook) => set({ otherLook }),
   drawerClosed: false,
   // Motion and Data bring their workspace (the keyframe editor, the database switch). Layers and Comments
   // are useful beside either, so they keep it; the others go back to designing.

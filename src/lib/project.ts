@@ -48,6 +48,8 @@ export type ProjectSettings = {
   noindex: boolean;
   /** Pages the last starter template filled, so the next template replaces them instead of mixing in. */
   templatePages?: string[];
+  /** The light/dark switch for visitors (see lib/looks.ts): the look a first visit starts with. */
+  look?: { start: "site" | "device" };
 };
 
 /** A block kept for reuse: a preset (a starting point, copies are independent) or a reusable block (copies stay linked). */
@@ -131,6 +133,7 @@ const ThemeSchema = z.object({
   logo: z.string().default(""),
   logoDark: z.string().default(""),
   autoText: z.boolean().optional(),
+  otherColors: z.record(z.string()).optional(),
 });
 
 export const ProjectSchema = z.object({
@@ -144,6 +147,7 @@ export const ProjectSchema = z.object({
     siteUrl: z.string().default(""),
     noindex: z.boolean().default(false),
     templatePages: z.array(z.string()).optional(),
+    look: z.object({ start: z.enum(["site", "device"]).default("site") }).optional(),
   }),
   theme: ThemeSchema,
   collections: z.array(

@@ -476,6 +476,20 @@ export const BLOCKS: Record<string, BlockDef> = {
     ],
     style: ["text", "box"],
   },
+  lookSwitch: {
+    type: "lookSwitch",
+    label: "Dark/light switch",
+    category: "Interactive",
+    hint: "Lets visitors change the site between light and dark",
+    container: false,
+    defaultSpan: 2,
+    defaultProps: { kind: "icon", size: 22, style: {} },
+    fields: [
+      { key: "kind", label: "Look", kind: "select", options: ["icon", "switch", "words"], labels: ["Icon", "Switch", "Icon and words"] },
+      { key: "size", label: "Icon size", kind: "number", min: 14, max: 48, step: 2, unit: "px" },
+    ],
+    style: ["text", "box"],
+  },
   mobileMenu: {
     type: "mobileMenu",
     label: "Full-screen menu",

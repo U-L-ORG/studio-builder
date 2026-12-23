@@ -5,6 +5,9 @@
 
 export type ThemeColorKey = "background" | "surface" | "text" | "muted" | "accent" | "onAccent" | "dark" | "onDark";
 
+/** A light or a dark look. */
+export type Look = "light" | "dark";
+
 export type Swatch = { id: string; name: string; value: string };
 
 export type SiteTheme = {
@@ -22,6 +25,10 @@ export type SiteTheme = {
   logoDark: string;
   /** The site's background was changed on its own: text that can't be read on it is swapped (see page-color.ts). */
   autoText?: boolean;
+  /** Colours picked by hand for the look visitors can switch to; the rest are worked out (see looks.ts). */
+  otherColors?: Partial<Record<ThemeColorKey, string>>;
+  /** Only on a theme from otherTheme(): the look it is. Never saved. */
+  look?: Look;
   /** Only on a theme from pageTheme(): the text colour it replaced. Never saved. */
   flippedFrom?: string;
 };

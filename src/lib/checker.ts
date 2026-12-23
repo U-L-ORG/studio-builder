@@ -8,6 +8,7 @@ import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
 import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { pageTheme } from "./page-color";
 import { contrastRatio } from "./theme";
+import { looksOn, otherLook, otherTheme } from "./looks";
 import { dropdownOptions, isDropdown } from "./dropdown";
 import { announcementOff, hasAnnouncement } from "./announcement";
 import { menuCta, menuLinks } from "./mobile-menu";
@@ -130,6 +131,15 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
       if (blocks.some((b) => b.t === "img" && !b.alt)) add({ level: "review", area: "Accessibility", message: `The post “${name}” has a picture without a description.`, fix: "Click the picture in CMS and describe it.", panel: "cms" });
       for (const href of textLinks(str(i.data[f.article!]).replace(/!\[[^\]]*\]\([^)]*\)/g, ""))) if (linkProblem(href, routes) === "missing") add({ level: "fix", area: "Links", message: `The post “${name}” links to ${href}, which isn't a page.`, fix: "Change the link in CMS.", panel: "cms" });
     }
+  }
+
+  // The look visitors can switch to.
+  if (looksOn(pages.map((p) => p.root))) {
+    const look = otherLook(theme);
+    const o = pageTheme(otherTheme(theme)).colors;
+    pair(o.text, o.background, `In the ${look} look, text and background colours`, 4.5);
+    pair(o.onAccent, o.accent, `In the ${look} look, button text and accent colours`, 4.5);
+    if (look === "dark" && theme.logo && !theme.logoDark) add({ level: "review", area: "Accessibility", message: "Visitors can switch to a dark look, but there is no logo for dark backgrounds.", fix: "Add one in the Brand kit, unless the logo reads well on both.", panel: "theme" });
   }
 
   // Titles used by more than one page.
