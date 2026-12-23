@@ -18,7 +18,7 @@ export type PropField =
   | { key: string; label: string; kind: "toggle"; hint?: string }
   | { key: string; label: string; kind: "media"; accept: "image" | "video" }
   | { key: string; label: string; kind: "collection" }
-  | { key: string; label: string; kind: "collectionField"; fieldTypes?: readonly string[] }
+  | { key: string; label: string; kind: "collectionField"; fieldTypes?: readonly string[]; none?: string }
   | { key: string; label: string; kind: "table" }
   | { key: string; label: string; kind: "tableColumn"; none: string }
   | { key: string; label: string; kind: "tableColumns" }
@@ -742,6 +742,13 @@ export const BLOCKS: Record<string, BlockDef> = {
       colsTablet: 2,
       colsMobile: 1,
       limit: 6,
+      look: "cards",
+      firstBig: false,
+      dateField: "",
+      tagField: "",
+      sortField: "",
+      sortDesc: true,
+      skipCurrent: false,
       showDrafts: false,
       itemPage: "",
       style: {},
@@ -751,12 +758,44 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "titleField", label: "Title field", kind: "collectionField", fieldTypes: ["text", "textarea", "number", "date", "url"] },
       { key: "textField", label: "Text field", kind: "collectionField", fieldTypes: ["text", "textarea", "number", "date", "url"] },
       { key: "imageField", label: "Image field", kind: "collectionField", fieldTypes: ["image"] },
+      { key: "tagField", label: "Small label field", kind: "collectionField", fieldTypes: ["text", "number"] },
+      { key: "dateField", label: "Date field", kind: "collectionField", fieldTypes: ["date"] },
+      { key: "look", label: "Look", kind: "select", options: ["cards", "plain", "rows"], labels: ["Cards", "Large pictures", "Picture beside text"] },
+      { key: "firstBig", label: "Show the first one large", kind: "toggle" },
+      { key: "sortField", label: "Sort by", kind: "collectionField", fieldTypes: ["date", "text", "number"], none: "Order in the CMS" },
+      { key: "sortDesc", label: "Newest or largest first", kind: "toggle" },
       { key: "colsDesktop", label: "Columns on desktop", kind: "number", min: 1, max: 6, step: 1 },
       { key: "colsTablet", label: "Columns on tablet", kind: "number", min: 1, max: 4, step: 1 },
       { key: "colsMobile", label: "Columns on mobile", kind: "number", min: 1, max: 2, step: 1 },
-      { key: "limit", label: "Max items", kind: "number", min: 1, max: 100, step: 1 },
+      { key: "limit", label: "Max items", kind: "number", min: 1, max: 500, step: 1 },
+      { key: "skipCurrent", label: "Leave out the open item", kind: "toggle", hint: "For “More posts” on an item's own page" },
       { key: "showDrafts", label: "Show drafts in the editor", kind: "toggle", hint: "Visitors only see published items" },
     ],
+    style: ["text", "box"],
+  },
+  article: {
+    type: "article",
+    label: "Article",
+    category: "Data",
+    hint: "The text of the page's post, with its headings and pictures",
+    container: false,
+    defaultSpan: 12,
+    defaultProps: { width: 720, size: "md", style: {} },
+    fields: [
+      { key: "width", label: "Text width", kind: "number", min: 320, max: 1200, step: 20, unit: "px" },
+      { key: "size", label: "Text size", kind: "select", options: ["sm", "md", "lg"], labels: ["Small", "Medium", "Large"] },
+    ],
+    style: ["box"],
+  },
+  postInfo: {
+    type: "postInfo",
+    label: "Post details",
+    category: "Data",
+    hint: "Date, author, category and reading time in one line",
+    container: false,
+    defaultSpan: 12,
+    defaultProps: { size: "sm", align: "start", style: {} },
+    fields: [{ key: "size", label: "Size", kind: "select", options: ["sm", "md", "lg"], labels: ["Small", "Medium", "Large"] }, textAlign],
     style: ["text", "box"],
   },
   table: {

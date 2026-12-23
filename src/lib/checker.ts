@@ -20,6 +20,8 @@ import { contactHref, contactSettings, hoursOf, mapSrc, mapWait, socialItems } f
 import { photosOf } from "./gallery";
 import { CONSENT_SETTINGS_HREF } from "./consent";
 import { PASSWORD_ENV, isLocked } from "./access";
+import { EXAMPLE_TITLES, blogFields, isBlog } from "./blog";
+import { parseArticle } from "./article";
 
 /**
  * The site check: what to fix before a site is handed over or published. Pure, so it runs on any project
@@ -37,8 +39,8 @@ export type Issue = {
   fix?: string;
   pageId?: string;
   blockId?: string;
-  /** Where the fix is made, for site-wide issues: Settings, the Brand kit or the announcement bar. */
-  panel?: "settings" | "theme" | "announcement";
+  /** Where the fix is made, for site-wide issues: Settings, the Brand kit, the CMS or the announcement bar. */
+  panel?: "settings" | "theme" | "cms" | "announcement";
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -115,6 +117,21 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
   pair(c.onAccent, c.accent, "Button text and accent colours", 4.5);
   pair(c.muted, c.background, "Muted text and background colours", 3);
   pair(c.onDark, c.dark, "Light text on the dark colour", 4.5);
+
+  // Posts visitors would see that aren't finished.
+  for (const col of project.collections.filter(isBlog)) {
+    const f = blogFields(col);
+    const live = col.items.filter((i) => i.status === "published");
+    const examples = live.filter((i) => EXAMPLE_TITLES.includes(str(i.data[f.title ?? ""]))).length;
+    if (examples) add({ level: "fix", area: "Content", message: `“${col.name}” still shows ${examples === 1 ? "an example post" : `${examples} example posts`}.`, fix: "Write your own over them, or delete them in CMS.", panel: "cms" });
+    for (const i of live) {
+      const name = str(i.data[f.title ?? ""]) || "Untitled post";
+      const blocks = parseArticle(str(i.data[f.article!]));
+      if (!blocks.length) add({ level: "review", area: "Content", message: `The post “${name}” is published without any text.`, fix: "Write it in CMS, or make it a draft.", panel: "cms" });
+      if (blocks.some((b) => b.t === "img" && !b.alt)) add({ level: "review", area: "Accessibility", message: `The post “${name}” has a picture without a description.`, fix: "Click the picture in CMS and describe it.", panel: "cms" });
+      for (const href of textLinks(str(i.data[f.article!]).replace(/!\[[^\]]*\]\([^)]*\)/g, ""))) if (linkProblem(href, routes) === "missing") add({ level: "fix", area: "Links", message: `The post “${name}” links to ${href}, which isn't a page.`, fix: "Change the link in CMS.", panel: "cms" });
+    }
+  }
 
   // The look visitors can switch to.
   if (looksOn(pages.map((p) => p.root))) {

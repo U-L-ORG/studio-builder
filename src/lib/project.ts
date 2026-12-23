@@ -21,7 +21,9 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   toggle: "Toggle",
 };
 
-export type CmsField = { id: string; name: string; type: FieldType };
+/** `rich`: a long text written as an article, with headings, lists and pictures (lib/article.ts). A mark on the field, not a type of its own, so an older copy of the builder can still open the project. */
+export type CmsField = { id: string; name: string; type: FieldType; rich?: boolean };
+export const isRich = (f: Pick<CmsField, "type" | "rich">) => f.type === "textarea" && !!f.rich;
 export type CmsItem = {
   id: string;
   status: "draft" | "published";
@@ -153,7 +155,7 @@ export const ProjectSchema = z.object({
       id: z.string(),
       name: z.string(),
       slug: z.string(),
-      fields: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(FIELD_TYPES) })),
+      fields: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(FIELD_TYPES), rich: z.boolean().optional() })),
       items: z.array(
         z.object({
           id: z.string(),

@@ -416,6 +416,18 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="m8.5 10.7 6.5-3.800M8.5 13.300l6.5 3.8" />
     </>
   ),
+  article: (
+    <>
+      <path d="M5 4h14v16H5z" />
+      <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+    </>
+  ),
+  postInfo: (
+    <>
+      <rect x="4" y="5.500" width="16" height="14.500" rx="2" />
+      <path d="M4 10h16M8.500 3v4M15.500 3v4" />
+    </>
+  ),
   page: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />

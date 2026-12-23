@@ -17,6 +17,13 @@ Reusable block definitions carry a revision. A copy that is behind is refreshed 
 ## Site data
 `project.data` holds the site's own Supabase connections (Dev, Prod: URL and publishable key) and the tables it uses. Secret keys are refused (`connectionProblem`). Table and Form blocks read and write with the publishable key through REST, so the site's row level security decides access. Preview sends forms to Dev only. Exports write the URL to `.env.example` and never the key.
 
+## Blog
+"Add a blog" (CMS) makes a collection, a `/blog` page and a `/blog/:slug` page out of ordinary blocks (`src/lib/blog.ts`). The menu bar and footer are copied from the home page. Nothing marks a project as "having a blog": a collection is one when it has an article field.
+
+An article is a string in a `textarea` field with `rich: true`. It is a flag and not a field type of its own, so an older builder can still open the project. The string is a small, fixed set of markdown (headings, lists, quotes, bold, italic, links, pictures, lines). `src/lib/article.ts` is the only place that reads or writes it, and it never lets HTML through. The writer (`ArticleEditor.tsx`) turns it into elements and back.
+
+The export works out what a post needs ahead of time and stores it beside the item in `content/*.json` as `_<field>_article` (parsed), `_long` (the date in the site's language), `_minutes` and `_picture`. So a new post shows on the site after the next publish or export.
+
 ## Export and import
 Export's zip holds the site plus an editable copy of the project in `studio-project/` (`src/lib/project-file.ts`): the pages and project as stored (drafts and the publishable key included) and the uploads the site doesn't use. `exportFiles` adds it; `buildSite`, which Publish uses, never does, and `.vercelignore` keeps it out of a deploy made from the zip. Projects › Import project reads the zip (`src/lib/export/unzip.ts`, also when it was unzipped and zipped again) and always makes a new project. Pages and uploads get new ids, and `withNewIds` updates every reference: a new setting that holds a page's id must be added to `PAGE_KEYS` there. Version history, comments, sharing and the link to the published Vercel site are not in the file.
 

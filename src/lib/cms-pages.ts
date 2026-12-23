@@ -1,4 +1,4 @@
-import type { CmsCollection, CmsField } from "./project";
+import { isRich, type CmsCollection, type CmsField } from "./project";
 
 /**
  * CMS item pages: one design (a page with an address like /blog/:slug and `root.props.rowCollection`)
@@ -22,6 +22,10 @@ export const addressPart = (s: string) =>
 /** The field that names an item, for its page's title and address. */
 export const titleField = (col: Pick<CmsCollection, "fields">): CmsField | undefined =>
   col.fields.find((f) => /^(full )?(name|title)$/i.test(f.name)) ?? col.fields.find((f) => f.type === "text");
+
+/** The field that sums an item up, for descriptions: the first long text that isn't the article itself, else the article. */
+export const summaryField = (col: Pick<CmsCollection, "fields">): CmsField | undefined =>
+  col.fields.find((f) => f.type === "textarea" && !isRich(f)) ?? col.fields.find(isRich);
 
 /**
  * Address of every item, by item id: typed by hand (`item.slug`), else made from its title.
@@ -57,3 +61,19 @@ export const ADDRESS = "_address";
 
 /** Address the page made for a collection gets. */
 export const itemRoute = (col: Pick<CmsCollection, "slug">) => `/${col.slug}/:slug`;
+
+/**
+ * Order of a list: by a field's value, items without one last. Numbers count as numbers; dates and text go by letters
+ * (dates are kept as 2026-12-23). The export has the same rules as code (SORT_LIB in lib/export/item-page.ts).
+ */
+export function sortItems<T>(items: T[], value: (item: T) => unknown, desc: boolean): T[] {
+  const none = (v: unknown) => v === undefined || v === null || v === "";
+  const list = desc ? [...items].reverse() : [...items]; // the last one added wins a tie
+  return list.sort((x, y) => {
+    const a = value(x);
+    const b = value(y);
+    if (none(a) || none(b)) return none(a) === none(b) ? 0 : none(a) ? 1 : -1;
+    const order = typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+    return desc ? -order : order;
+  });
+}

@@ -19,6 +19,23 @@ export function show(v: unknown): string {
 }
 `;
 
+/** lib/sort.ts. The same rules as sortItems in src/lib/cms-pages.ts. */
+export const SORT_LIB = `type Item = Record<string, unknown>;
+const none = (v: unknown) => v === undefined || v === null || v === "";
+
+/** A list in the order of one field; items without a value go last. */
+export function sortBy(items: Item[], key: string, desc: boolean): Item[] {
+  const list = desc ? [...items].reverse() : [...items]; // the last one added wins a tie
+  return list.sort((x, y) => {
+    const a = x[key];
+    const b = y[key];
+    if (none(a) || none(b)) return none(a) === none(b) ? 0 : none(a) ? 1 : -1;
+    const order = typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+    return desc ? -order : order;
+  });
+}
+`;
+
 export type ItemHead = {
   /** The content file's import, and the address part's name. */
   items: string;
@@ -30,6 +47,8 @@ export type ItemHead = {
   title: string | null;
   description: string | null;
   image: string | null;
+  /** Key of the date it was published, for articles. */
+  date?: string | null;
   /** Some items' pictures are uploaded photos, which have a copy for link previews. */
   sharePhotos: boolean;
   /** The page's own values, for items without one. */
@@ -62,7 +81,7 @@ export async function generateMetadata({ params }: { params: Promise<{ ${h.param
     ...metadata,
     title,
     description,${h.origin ? "\n    alternates: { canonical: url }," : ""}
-    openGraph: { ...metadata.openGraph, title, description, images${h.origin ? ", url" : ""} },
+    openGraph: { ...metadata.openGraph, ${h.date === undefined ? "" : `type: "article", ${h.date ? `publishedTime: text(${js(h.date)}) || undefined, ` : ""}`}title, description, images${h.origin ? ", url" : ""} },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }

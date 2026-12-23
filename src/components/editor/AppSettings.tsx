@@ -27,6 +27,7 @@ import {
 import { Icon } from "./icons";
 import { humanize, isAutoColumn, type TableDef } from "@/lib/data/types";
 import { pageName, type PageMeta } from "@/lib/pages";
+import { isRich } from "@/lib/project";
 import { useEditor } from "@/store/editor";
 import { usePages } from "@/store/pages";
 import { useProject } from "@/store/project";
@@ -130,8 +131,8 @@ export function AppSection({ b }: { b: Block }) {
   const record = col ? null : pageRecord(route, rowTable);
   const def = record ? tables.find((t) => t.name === record.table) : undefined;
   /** What the page's row or item offers to its blocks. */
-  const fields: RowField[] = col ? col.fields.map((f) => ({ key: f.id, label: f.name, image: f.type === "image" })) : (def?.columns ?? []).map((c) => ({ key: c.name, label: humanize(c.name) }));
-  const bindable = fields.length ? (BINDABLE[b.type] ?? []) : [];
+  const fields: RowField[] = col ? col.fields.map((f) => ({ key: f.id, label: f.name, kind: f.type === "image" ? ("image" as const) : isRich(f) ? ("article" as const) : f.type === "date" ? ("date" as const) : undefined })) : (def?.columns ?? []).map((c) => ({ key: c.name, label: humanize(c.name) }));
+  const bindable = fields.length ? (BINDABLE[b.type] ?? []).filter((x) => col || !x.cms) : [];
   const detailPages = pages.filter((p) => routeParam(p.route));
   const others = pages.filter((p) => p.id !== pageId);
   const parts: React.ReactNode[] = [];
@@ -140,13 +141,13 @@ export function AppSection({ b }: { b: Block }) {
     parts.push(
       <section key="bind" className="sb-section">
         <h3 className="sb-section-title">From this page&apos;s {col ? "item" : "row"}</h3>
-        {bindable.map(({ prop, label }) => (
+        {bindable.map(({ prop, label, only, cms }) => (
           <label key={prop} className="sb-field">
             <span>{label}</span>
             <select value={boundColumn(b, prop) ?? ""} disabled={disabled} onChange={(e) => patch(b.id, { bindings: withBinding(b, prop, e.target.value || null, col ? "cms" : "table") })}>
-              <option value="">{prop === "src" ? "Chosen above" : "Typed in"}</option>
+              <option value="">{cms ? "Don't show" : prop === "src" ? "Chosen above" : "Typed in"}</option>
               {fields
-                .filter((f) => !col || !!f.image === (prop === "src"))
+                .filter((f) => !col || (only ? f.kind === only : f.kind !== "image" && f.kind !== "article"))
                 .map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.label}
@@ -274,7 +275,7 @@ export function AppSection({ b }: { b: Block }) {
   return parts.length ? <>{parts}</> : null;
 }
 
-type RowField = { key: string; label: string; image?: boolean };
+type RowField = { key: string; label: string; kind?: "image" | "article" | "date" };
 
 /** The table and values a button saves. */
 function SaveSettings({ a, tables, def, fields, onDetailPage, disabled, onChange }: { a: SaveAction; tables: TableDef[]; def?: TableDef; fields: RowField[]; onDetailPage: boolean; disabled: boolean; onChange: (a: SaveAction) => void }) {

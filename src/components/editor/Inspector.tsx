@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
 import { START_OPTIONS, blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
-import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
+import { FIELD_TYPE_LABELS, isRich, type SavedStyle } from "@/lib/project";
 import { findBlock, findParent, flatten, hiddenAt, spanAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { canCrop, useCrop } from "@/store/crop";
@@ -325,12 +325,12 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
     case "collectionField": {
       const col = collections.find((c) => c.id === b.props.collectionId);
       if (!col) return null;
-      const opts = col.fields.filter((fl) => !f.fieldTypes || f.fieldTypes.includes(fl.type));
+      const opts = col.fields.filter((fl) => !isRich(fl) && (!f.fieldTypes || f.fieldTypes.includes(fl.type)));
       return (
         <label className="sb-field">
           <span>{f.label}</span>
           <select value={String(value ?? "")} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-            <option value="">Don&apos;t show</option>
+            <option value="">{f.none ?? "Don't show"}</option>
             {opts.map((fl) => (
               <option key={fl.id} value={fl.id}>
                 {fl.name} · {FIELD_TYPE_LABELS[fl.type]}

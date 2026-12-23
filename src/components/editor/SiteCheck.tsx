@@ -105,7 +105,7 @@ export function SiteCheckPanel() {
                       {i.fix && <span className="sb-hint">{i.fix}</span>}
                       {i.panel && (
                         <button className="sb-link" onClick={() => useUi.getState().setPanel(i.panel!)}>
-                          {i.panel === "theme" ? "Open the Brand kit" : i.panel === "announcement" ? "Open the announcement bar" : "Open Settings"}
+                          {i.panel === "theme" ? "Open the Brand kit" : i.panel === "cms" ? "Open CMS" : i.panel === "announcement" ? "Open the announcement bar" : "Open Settings"}
                         </button>
                       )}
                       {i.pageId && (

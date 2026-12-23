@@ -3,7 +3,7 @@ import { makeBlock } from "../blocks";
 import { humanize, inputFor, isAutoColumn, type FormField, type TableDef } from "./types";
 import type { RowQuery } from "./client";
 import { withBinding, withClickAction, withSubmitAction } from "./app";
-import { slugify, type CmsCollection } from "../project";
+import { isRich, slugify, type CmsCollection } from "../project";
 import { titleField } from "../cms-pages";
 
 /** How Table and Form blocks read their settings, shared by the canvas and the export. */
@@ -104,6 +104,10 @@ export function generateItemPage(col: CmsCollection): { rowCollection: string; c
       const bound = { ...image, bindings: withBinding(image, "src", f.id, "cms") };
       blocks.push(title ? { ...bound, bindings: withBinding(bound, "alt", title.id, "cms") } : bound);
       row += 7;
+    } else if (isRich(f)) {
+      const article = place("article", {}, row, 18, 4);
+      blocks.push({ ...article, bindings: withBinding(article, "text", f.id, "cms") });
+      row += 4;
     } else {
       const h = f.type === "textarea" ? 3 : 1;
       const text = place("text", { text: "" }, row, 18, h);
