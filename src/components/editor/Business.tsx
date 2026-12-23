@@ -15,13 +15,13 @@ import { EmbedBlock } from "./EmbedBlock";
 
 /** Business blocks on the canvas and in Preview: the site's own components (src/site) with this block's settings. */
 
-const Css = ({ name, css }: { name: string; css: string }) => (
+export const Css = ({ name, css }: { name: string; css: string }) => (
   <style href={`sb-${name}`} precedence="default">
     {css}
   </style>
 );
 
-const hint: CSSProperties = { display: "grid", placeItems: "center", minHeight: 44, padding: 10, textAlign: "center", background: "color-mix(in srgb, var(--fg) 6%, transparent)", color: "color-mix(in srgb, var(--fg) 65%, transparent)", fontFamily: "var(--site-font-body)", fontSize: 13 };
+export const hint: CSSProperties = { display: "grid", placeItems: "center", minHeight: 44, padding: 10, textAlign: "center", background: "color-mix(in srgb, var(--fg) 6%, transparent)", color: "color-mix(in srgb, var(--fg) 65%, transparent)", fontFamily: "var(--site-font-body)", fontSize: 13 };
 
 export function HoursBlock({ b }: { b: Block }) {
   const theme = useSite((p) => p.theme);

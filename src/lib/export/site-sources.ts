@@ -384,6 +384,72 @@ export default function ContactForm({ className, style, id, fields, button, than
   );
 }
 `,
+  "Countdown.tsx": `"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { timeLeft, unitWord, untilChange, type Unit } from "./time-left";
+
+export type CountdownProps = {
+  className?: string;
+  style?: CSSProperties;
+  /** The moment it counts to, in milliseconds since 1970, so it is the same for visitors everywhere. */
+  until: number;
+  smallest: Unit;
+  look: "boxes" | "accent" | "outline" | "clock" | "plain";
+  /** Words used in place of the language's own. */
+  words: Partial<Record<Unit, string>>;
+  language: string;
+  /** What visitors see once the time has come. */
+  after: "message" | "zeros" | "hide";
+  message: string;
+  /** Numbers slide in when they change. */
+  moves: boolean;
+};
+
+/** Counts down to a moment. The numbers appear once the page runs in the browser, because only it knows the time. */
+export default function Countdown({ className, style, until, smallest, look, words, language, after, message, moves }: CountdownProps) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      // Wakes when a number changes, and at least once a minute in case the visitor's clock was put right.
+      if (time < until) timer = setTimeout(tick, Math.min(60000, untilChange(until - time, smallest)));
+    };
+    tick();
+    // Browsers slow timers down in tabs that aren't looked at.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [until, smallest]);
+
+  const over = now !== null && now >= until;
+  if (over && after === "hide") return null;
+  const parts = timeLeft(now === null ? 0 : until - now, smallest);
+  return (
+    <div className={className} style={{ ...style, "--cd-units": parts.length } as CSSProperties} data-countdown={look} data-moves={moves ? "" : undefined} data-wait={now === null ? "" : undefined}>
+      {over && after === "message" ? (
+        <p className="cd-over">{message}</p>
+      ) : (
+        <div className="cd-row" role="timer">
+          {parts.map(({ unit, n }) => (
+            <div key={unit} className="cd-unit">
+              <span key={n} className="cd-n">
+                {String(n).padStart(2, "0")}
+              </span>{" "}
+              <span className="cd-word">{now === null ? "\\u00a0" : words[unit] || unitWord(language, unit, n)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+`,
   "Dropdown.tsx": `"use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -1563,6 +1629,43 @@ export function upcoming(special: SpecialDay[], today: string, days: number): { 
     }
   }
   return out.sort((a, b) => (a.from < b.from ? -1 : 1));
+}
+`,
+  "time-left.ts": `/** The countdown's sums and words, apart from the component so they can be tested. */
+
+export type Unit = "days" | "hours" | "minutes" | "seconds";
+export const UNITS: Unit[] = ["days", "hours", "minutes", "seconds"];
+const MS: Record<Unit, number> = { days: 86400000, hours: 3600000, minutes: 60000, seconds: 1000 };
+
+/**
+ * What is left, from days down to the smallest unit shown. That one is rounded up, so the last day of a
+ * countdown in days says 1, and it only reads 0 when the time has come.
+ */
+export function timeLeft(ms: number, smallest: Unit): { unit: Unit; n: number }[] {
+  let left = Math.ceil(Math.max(0, ms) / MS[smallest]) * MS[smallest];
+  return UNITS.slice(0, UNITS.indexOf(smallest) + 1).map((unit) => {
+    const n = Math.floor(left / MS[unit]);
+    left -= n * MS[unit];
+    return { unit, n };
+  });
+}
+
+/** Milliseconds until the shown numbers change. */
+export const untilChange = (ms: number, smallest: Unit): number => ms % MS[smallest] || MS[smallest];
+
+/** "day" or "days", "dan" or "dana": the word that goes with a number in any language. */
+export function unitWord(language: string, unit: Unit, n: number): string {
+  const write = (locale: string) =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: unit.slice(0, -1), unitDisplay: "long" })
+      .formatToParts(n)
+      .filter((p) => p.type === "unit")
+      .map((p) => p.value)
+      .join("");
+  try {
+    return write(language);
+  } catch {
+    return write("en");
+  }
 }
 `,
 } as const;

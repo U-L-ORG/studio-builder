@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { Block } from "@/lib/schema";
 import type { Range } from "@/site/hours";
 import { DAY_NAMES, hoursOf, wordFields } from "@/lib/business";
+import { countdownWordFields } from "@/lib/countdown";
 import { useProject } from "@/store/project";
 import { Toggle } from "./controls";
 import { Icon } from "./icons";
@@ -113,7 +114,7 @@ export function SpecialDaysField({ b, disabled, onChange }: { b: Block; disabled
   );
 }
 
-export function TimeZoneField({ label, value, disabled, onChange }: { label: string; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
+export function TimeZoneField({ label, hint, value, disabled, onChange }: { label: string; hint?: string; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   const v = String(value ?? "");
   const zones = useMemo(() => {
     const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
@@ -129,7 +130,7 @@ export function TimeZoneField({ label, value, disabled, onChange }: { label: str
           </option>
         ))}
       </select>
-      <small className="sb-hint">Where the business is. “Open now” follows its clock, not the visitor&apos;s.</small>
+      <small className="sb-hint">{hint ?? "Where the business is. “Open now” follows its clock, not the visitor's."}</small>
     </label>
   );
 }
@@ -137,12 +138,12 @@ export function TimeZoneField({ label, value, disabled, onChange }: { label: str
 export function WordsField({ b, disabled, onChange }: { b: Block; disabled: boolean; onChange: (v: unknown) => void }) {
   const language = useProject((s) => s.project.settings.language);
   const own = (b.props.words && typeof b.props.words === "object" ? b.props.words : {}) as Record<string, string>;
-  const fields = wordFields(b, language);
+  const fields = b.type === "countdown" ? countdownWordFields(language) : wordFields(b, language);
   const changed = fields.filter((f) => own[f.key]?.trim()).length;
   return (
     <details className="sb-rules">
       <summary>Words{changed ? ` (${changed} changed)` : ""}</summary>
-      <small className="sb-hint">They follow the site&apos;s language (Settings). Type here to change one.{b.type === "openingHours" ? " {time} and {day} are filled in." : ""}</small>
+      <small className="sb-hint">They follow the site&apos;s language (Settings). Type here to change one.{b.type === "openingHours" ? " {time} and {day} are filled in." : ""}{b.type === "countdown" ? " Your own word is used for every number, 1 included." : ""}</small>
       {fields.map((f) => (
         <label key={f.key} className="sb-field">
           <span>{f.label}</span>

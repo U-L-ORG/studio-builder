@@ -72,6 +72,7 @@ import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
 import { ContactBlock, ContactFormBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
+import { CountdownBlock } from "./Countdown";
 import { LookSwitchBlock } from "./Looks";
 import { hoverCss, hoverOf } from "@/lib/hover";
 import { cropAt, withCrop, zoomsIn } from "@/lib/crop";
@@ -500,6 +501,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       return <ContactFormBlock b={b} editable={editable} />;
     case "contactButton":
       return <ContactBlock b={b} editable={editable} />;
+    case "countdown":
+      return <CountdownBlock b={b} editable={editable} />;
     case "lookSwitch":
       return <LookSwitchBlock b={b} editable={editable} />;
     case "socialLinks":
