@@ -966,6 +966,8 @@ a.sb-rail-btn, a.sb-rail-btn:hover { text-decoration: none; }
 .sb-sec-bar select { min-height: 36px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); color: var(--ink); font-size: 13.5px; }
 /* Previews stand still: no moving backgrounds, and no extra height for sections that hold while the page scrolls. */
 .sb-sec-preview *, .sb-sec-preview *::before, .sb-sec-preview *::after { animation-play-state: paused !important; }
+/* Letters and numbers that come in would be held at their first, invisible step. */
+.sb-sec-preview .fx-u, .sb-sec-preview .cd-n { animation: none !important; }
 .sb-sec-preview [data-fx-hold]::after { display: none !important; }
 .sb-sec-preview [data-fx-hold] { margin-bottom: 0 !important; }
 /* A section is being dragged out of the dialog: out of sight, but still laid out, as the drag began on it. */
