@@ -56,8 +56,8 @@ export function Library() {
     [query, chip],
   );
 
-  // Ready-made designs: under the Sections chip, and the matching ones in a search.
-  const ready = query ? filterSections({ q: query }).length > 0 : chip === "Sections";
+  // The ready-made designs have their own window; here they show only when a search matches them.
+  const ready = !!query && filterSections({ q: query }).length > 0;
 
   return (
     <div className="sb-panel">

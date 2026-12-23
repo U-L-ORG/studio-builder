@@ -8,7 +8,7 @@ import { DEVICE_NAME, DEVICE_WIDTH } from "./Canvas";
 import { EditorLogo } from "./EditorLogo";
 import { Icon } from "./icons";
 import { useExport } from "./use-export";
-import { Dialog } from "@/components/cloud/ui";
+import { Dialog, Menu } from "@/components/cloud/ui";
 import { PublishDialog } from "@/components/cloud/PublishDialog";
 import { isBuilding, liveRelease, siteHost, usePublish } from "@/lib/cloud/publish";
 import { hasOwnKey, ownBuilding, ownSite } from "@/lib/cloud/own-vercel";
@@ -118,7 +118,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
         <strong className="sb-crumb" title={projectName}>
           {projectName}
         </strong>
-        <PageSwitch />
+        <PageSwitch manage={!preview && panels.some((p) => p.id === "pages")} />
         {cloud && !canEdit(cloud.role) ? (
           <span className="sb-pill" title="Ask the owner for edit access">{ROLE_LABELS[cloud.role]}</span>
         ) : (
@@ -265,22 +265,36 @@ function SiteLink({ projectId, own, tight }: { projectId: string; own: string | 
 }
 
 /** The open page; choose another to switch. */
-function PageSwitch() {
+function PageSwitch({ manage }: { manage: boolean }) {
   const pages = usePages((s) => s.list);
   const busy = usePages((s) => s.busy);
   const page = useEditor((s) => s.page);
+  const all = pages.some((p) => p.id === page.id) ? pages : [page, ...pages];
   return (
-    <span className="sb-page-pick">
-      <Icon name="page" size={16} />
-      <select className="sb-page-switch" aria-label="Page" value={page.id} disabled={busy} onChange={(e) => void usePages.getState().open(e.target.value)}>
-        {!pages.some((p) => p.id === page.id) && <option value={page.id}>{pageName(page)}</option>}
-        {pages.map((p) => (
-          <option key={p.id} value={p.id}>
-            {pageName(p)}
-          </option>
-        ))}
-      </select>
-    </span>
+    <Menu
+      label={`Page: ${pageName(page)}. Choose another`}
+      className="sb-page-switch"
+      below
+      trigger={
+        <>
+          <Icon name="page" size={16} />
+          <span>{pageName(page)}</span>
+          <Icon name="chevron" size={14} />
+        </>
+      }
+      items={[
+        ...all.map((p) => ({
+          label: pageName(p),
+          icon: "page",
+          checked: p.id === page.id,
+          disabled: busy,
+          run: () => {
+            if (p.id !== page.id) void usePages.getState().open(p.id);
+          },
+        })),
+        ...(manage ? ["line" as const, { label: "Manage pages", icon: "settings", run: () => useUi.getState().setPanel("pages") }] : []),
+      ]}
+    />
   );
 }
 
