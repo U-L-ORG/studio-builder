@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type { Project } from "@/lib/project";
 import type { Page } from "@/lib/schema";
 import type { OutFile } from "@/lib/vercel/types";
+import { CONTACT_WARNING } from "@/lib/contact-form";
 import { supabase } from "./browser";
 
 /**
@@ -48,7 +49,7 @@ type PublishState = {
 
 class NotDeployed extends Error {}
 
-async function call(projectId: string, action: string, body: Record<string, unknown> = {}): Promise<{ connected?: boolean }> {
+async function call(projectId: string, action: string, body: Record<string, unknown> = {}): Promise<{ connected?: boolean; mail?: boolean }> {
   const { data, error } = await supabase().functions.invoke("publish", { body: { ...body, project: projectId, action } });
   if (!error) return data;
   const res = (error as { context?: unknown }).context;
@@ -116,11 +117,14 @@ export async function siteFiles(pages: Page[], project: Project): Promise<{ file
   return { files, warnings: site.warnings.filter((w) => w !== DATA_WARNING) };
 }
 
+/** Publishing says whether it gave the site its email key; then there is nothing left to set. */
+export const withoutMailNote = (warnings: string[], mail?: boolean) => (mail ? warnings.filter((w) => w !== CONTACT_WARNING) : warnings);
+
 /** Build the site and send it to staging. Returns what the compiler warned about. */
 export async function publishToStaging(projectId: string, pages: Page[], project: Project, note: string): Promise<string[]> {
   const { files, warnings } = await siteFiles(pages, project);
-  await call(projectId, "stage", { files, note });
-  return warnings;
+  const { mail } = await call(projectId, "stage", { files, note });
+  return withoutMailNote(warnings, mail);
 }
 
 export const requestApproval = (projectId: string, release: string) => call(projectId, "request", { release });

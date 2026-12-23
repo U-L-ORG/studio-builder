@@ -40,5 +40,6 @@ Next.js (App Router) · TypeScript · Supabase (auth, Postgres, realtime) · Zus
 
 - `docs/SPEC.md`: what the builder must do
 - `docs/ARCHITECTURE.md`: data model and how the editor works
+- `docs/CONTACT-FORMS.md`: setting up contact forms and their emails
 - `docs/ROADMAP.md`: build order, P0 first
 - `CLAUDE.md`: guide for coding sessions

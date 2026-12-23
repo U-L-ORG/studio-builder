@@ -15,8 +15,8 @@ const pageOf = (s: Block): Page => ({ id: "p0", name: "Home", route: "/", access
 const colours = (b: Block) =>
   [b.props.style, b.props.hover].flatMap((o) => (o && typeof o === "object" ? Object.entries(o) : [])).filter(([k, v]) => /^(bg|fg|color|border|borderColor)$/.test(k) && v);
 
-/** Photos and addresses the person still has to fill in. */
-const WAITS = /has no photos|has no address/;
+/** Photos, addresses and databases the person still has to fill in. */
+const WAITS = /has no photos|has no address|has no email address|reads your database|^Contact forms save/;
 
 describe("ready-made sections", () => {
   it("has several designs of every kind, each with its own id", () => {
