@@ -69,7 +69,7 @@ export function RowProvider({ children }: { children: ReactNode }) {
   return <RowCtx.Provider value={value}>{children}</RowCtx.Provider>;
 }
 
-/** Editor frame: which row the detail page is showing. */
+/** Just above a detail page: which row it is showing. Other pages have nothing there. */
 export function RowTag() {
   const { record, collection, row, status } = useRow();
   const pageId = useEditor((s) => s.page.id);
@@ -87,10 +87,10 @@ export function RowTag() {
         ? `${record.table} · loading`
         : `${record.table} · no row`;
   return (
-    <span title="The row or item shown while you edit. Follow a link to this page in Preview to show another." style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
-      {text}
+    <span className="sb-row-tag" title="The row or item shown while you edit. Follow a link to this page in Preview to show another.">
+      <span>{text}</span>
       {chosen !== undefined && (
-        <button type="button" aria-label="Show the first one" title="Show the first one" onClick={() => useUi.getState().setRowParam(pageId, null)} style={{ marginLeft: 6 }}>
+        <button type="button" aria-label="Show the first one" title="Show the first one" onClick={() => useUi.getState().setRowParam(pageId, null)}>
           ×
         </button>
       )}
