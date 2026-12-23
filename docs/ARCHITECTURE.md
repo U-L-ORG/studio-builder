@@ -10,7 +10,7 @@ One React renderer takes the tree and a mode (edit, preview, export). Edit mode 
 Zustand stores hold the open page (`src/store/editor.ts`) and project (`src/store/project.ts`). Without Supabase they save to localStorage; the cloud editor (`src/components/cloud/CloudEditor.tsx`) swaps in database savers, a version backend and a Storage backend for files.
 
 ## Pages
-A project has many pages, one open at a time in the editor store. `src/store/pages.ts` lists, opens and changes them through a swappable backend (this browser, or the `pages` table). Opening a page saves the current one first and stays put if that fails. History and comments follow the open page. Live editing uses one Yjs document per project with a `nodes:<pageId>` map per page.
+A project has many pages, one open at a time in the editor store. `src/store/pages.ts` lists, opens and changes them through a swappable backend (this browser, or the `pages` table). Opening a page saves the current one first and stays put if that fails. History and comments follow the open page. An undo step holds the page's tree and the Brand kit (`theme`), so both undo in order; Brand kit steps go along to the next page opened, as they change the whole site (`src/store/editor.ts`, `src/lib/theme-changes.ts`). Live editing uses one Yjs document per project with a `nodes:<pageId>` map per page.
 
 Reusable block definitions carry a revision. A copy that is behind is refreshed when its page opens and on export, so one update reaches every page.
 
