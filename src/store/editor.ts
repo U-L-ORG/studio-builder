@@ -11,6 +11,9 @@ import { forNewPicture } from "@/lib/crop";
 import type { SavedBlock } from "@/lib/project";
 import { clampCell, colsOf, fitCols, frameFor, freeCell, isCellParent, overlaps, stackOrder, isNarrow, layoutCells, migrateSection, scaleCols, sectionFrame, shiftSection, placeKey, settleSection, type Apart, type Frame } from "@/lib/cells";
 import type { Motion } from "@/lib/motion/model";
+import type { SiteTheme } from "@/lib/theme";
+import { rebaseTheme, themeChanges } from "@/lib/theme-changes";
+import { useProject, watchTheme } from "./project";
 import { useVersions } from "./versions";
 import {
   cloneWithNewIds,
@@ -29,6 +32,11 @@ export const pageKey = (id: string) => `sb:page:${id}`;
 const STORAGE_KEY = pageKey("home");
 const CLIPBOARD_KEY = "sb:clipboard";
 const HISTORY_LIMIT = 100;
+/** Changes to one Brand kit value closer together than this are one undo step (a colour picker sends many while dragged). */
+const SAME_EDIT_MS = 1000;
+
+/** A point in the undo history: the open page, and the site's theme (Brand kit) at that time. */
+export type Step = { root: Block; theme: SiteTheme };
 
 /**
  * Live state of a resize handle being dragged; committed once on release.
@@ -43,8 +51,8 @@ type EditorState = {
   page: Page;
   selection: string[];
   breakpoint: Breakpoint;
-  past: Block[];
-  future: Block[];
+  past: Step[];
+  future: Step[];
   saveState: SaveState;
   savedAt: number | null;
   /** Set when stored data could not be read. Shown as a banner, never silently dropped. */
@@ -56,8 +64,11 @@ type EditorState = {
   /** Viewers and commenters can look but not change the page. */
   readOnly: boolean;
 
-  /** Open a page loaded from elsewhere (the database), with fresh history. */
-  hydrate: (page: Page, opts: { readOnly: boolean }) => void;
+  /**
+   * Open a page loaded from elsewhere (the database), with fresh history. `sameSite`: another page of the open
+   * project, so Brand kit changes, which reach every page, can still be undone there.
+   */
+  hydrate: (page: Page, opts: { readOnly: boolean; sameSite?: boolean }) => void;
   /**
    * A collaborator changed the page. Applied without an undo step; `rebase` replays their change on
    * each step of local history, so undo never brings back what they changed.
@@ -115,8 +126,8 @@ type EditorState = {
   setVariant: (id: string, saved: SavedBlock, variant: string | undefined) => void;
   /** Definitions changed elsewhere (a collaborator): refresh linked copies, without an undo step. */
   refreshComponents: (components: SavedBlock[]) => void;
-  /** Replace the page (restoring a version). Undoable. */
-  restoreRoot: (root: Block) => void;
+  /** Replace the page (restoring a version). Undoable. `withTheme`: as one step with the Brand kit change just before it. */
+  restoreRoot: (root: Block, opts?: { withTheme: boolean }) => void;
   removeSelected: () => void;
   /** Remove every block from the current page, as one undoable step. */
   clearCanvas: () => void;
@@ -214,17 +225,52 @@ function wrapForPage(b: Block, cell?: Cell): Block {
 }
 
 export const useEditor = create<EditorState>((set, get) => {
+  const theme = () => useProject.getState().project.theme;
+
   /** Apply a tree change as one undoable step, then autosave. */
-  const commit = (next: Block, selection?: string[]) => {
+  const commit = (next: Block, selection?: string[], withTheme = false) => {
     const { page, past, readOnly } = get();
     if (next === page.root || readOnly) return;
+    // The step before is the Brand kit's: leaving out the point in between makes the two one step.
+    const joined = withTheme && past.at(-1)?.root === page.root && past.at(-1)?.theme !== theme();
     set({
       page: { ...page, root: next },
-      past: [...past, page.root].slice(-HISTORY_LIMIT),
+      past: joined ? past : [...past, { root: page.root, theme: theme() }].slice(-HISTORY_LIMIT),
       future: [],
       ...(selection ? { selection } : {}),
     });
     scheduleSave();
+  };
+
+  /** The last Brand kit step, while more changes to the same value still belong to it. */
+  let lastEdit: { path: string; at: number; past: Step[] } | null = null;
+  watchTheme({
+    edited: (before, after) => {
+      const { page, past, readOnly } = get();
+      const paths = themeChanges(before, after);
+      if (readOnly || !paths.length) return;
+      const path = paths.length === 1 ? paths[0] : "";
+      const at = Date.now();
+      // Any other step in between made a new `past`.
+      const goesOn = !!path && lastEdit?.path === path && lastEdit.past === past && at - lastEdit.at < SAME_EDIT_MS;
+      const next = goesOn ? past : [...past, { root: page.root, theme: before }].slice(-HISTORY_LIMIT);
+      lastEdit = { path, at, past: next };
+      set({ past: next, future: [] });
+    },
+    merged: (before, after) => {
+      const rebase = (s: Step): Step => ({ ...s, theme: rebaseTheme(s.theme, before, after) });
+      set({ past: get().past.map(rebase), future: get().future.map(rebase) });
+    },
+  });
+
+  /** Go to a point in the history: undo, redo and jumps. */
+  const goTo = (to: Step, past: Step[], future: Step[]) => {
+    const { page, selection } = get();
+    const ids = new Set(flatten(to.root).map((b) => b.id));
+    const pageChanged = to.root !== page.root;
+    set({ page: pageChanged ? { ...page, root: to.root } : page, past, future, selection: selection.filter((id) => ids.has(id)) });
+    if (pageChanged) scheduleSave();
+    if (themeChanges(theme(), to.theme).length) useProject.getState().restoreTheme(to.theme);
   };
 
   const scheduleSave = () => {
@@ -274,16 +320,24 @@ export const useEditor = create<EditorState>((set, get) => {
     preview: false,
     readOnly: false,
 
-    hydrate: (page, { readOnly }) =>
-      set({ page, readOnly, loaded: true, loadError: null, past: [], future: [], selection: [], saveState: "saved", savedAt: null }),
+    hydrate: (page, { readOnly, sameSite }) => {
+      const { past, future } = get();
+      const here = theme();
+      // Only the Brand kit's steps go along, on this page.
+      const all = sameSite ? [...past.map((s) => s.theme), here, ...future.map((s) => s.theme)] : [here];
+      const kept = all.map((t, i) => ({ t, now: i === (sameSite ? past.length : 0) })).filter(({ t, now }, i) => now || themeChanges(t, all[i < past.length ? i + 1 : i - 1]).length);
+      const now = kept.findIndex((k) => k.now);
+      const steps = kept.map((k): Step => ({ root: page.root, theme: k.t }));
+      set({ page, readOnly, loaded: true, loadError: null, past: steps.slice(0, now), future: steps.slice(now + 1), selection: [], saveState: "saved", savedAt: null });
+    },
 
     applyRemote: (root, rebase) => {
       const { page, past, future, selection } = get();
       const ids = new Set(flatten(root).map((b) => b.id));
       set({
         page: { ...page, root },
-        past: past.map(rebase),
-        future: future.map(rebase),
+        past: past.map((s) => ({ ...s, root: rebase(s.root) })),
+        future: future.map((s) => ({ ...s, root: rebase(s.root) })),
         selection: selection.filter((id) => ids.has(id)),
       });
       // Save it here too, in case its author closes their tab before their own save runs.
@@ -515,7 +569,7 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!readOnly) scheduleSave();
     },
 
-    restoreRoot: (next) => commit(next, []),
+    restoreRoot: (next, opts) => commit(next, [], opts?.withTheme),
 
     resizeSection: (id, rows, cells, frame) => {
       const root = migrated(get().page.root, id);
@@ -701,51 +755,17 @@ export const useEditor = create<EditorState>((set, get) => {
       commit(settle(root, [parentId]), fresh);
     },
 
-    undo: () => {
-      const { past, future, page, readOnly } = get();
-      if (readOnly) return;
-      const prev = past[past.length - 1];
-      if (!prev) return;
-      const ids = new Set(flatten(prev).map((b) => b.id));
-      set({
-        page: { ...page, root: prev },
-        past: past.slice(0, -1),
-        future: [page.root, ...future],
-        selection: get().selection.filter((id) => ids.has(id)),
-      });
-      scheduleSave();
-    },
-
-    redo: () => {
-      const { past, future, page, readOnly } = get();
-      if (readOnly) return;
-      const next = future[0];
-      if (!next) return;
-      const ids = new Set(flatten(next).map((b) => b.id));
-      set({
-        page: { ...page, root: next },
-        past: [...past, page.root],
-        future: future.slice(1),
-        selection: get().selection.filter((id) => ids.has(id)),
-      });
-      scheduleSave();
-    },
+    undo: () => get().jump(-1),
+    redo: () => get().jump(1),
 
     jump: (steps) => {
       const { past, future, page, readOnly } = get();
       if (readOnly || !steps) return;
       // All states in order, with the current one at index past.length.
-      const all = [...past, page.root, ...future];
+      const all = [...past, { root: page.root, theme: theme() }, ...future];
       const to = Math.max(0, Math.min(all.length - 1, past.length + steps));
       if (to === past.length) return;
-      const ids = new Set(flatten(all[to]).map((b) => b.id));
-      set({
-        page: { ...page, root: all[to] },
-        past: all.slice(0, to),
-        future: all.slice(to + 1),
-        selection: get().selection.filter((id) => ids.has(id)),
-      });
-      scheduleSave();
+      goTo(all[to], all.slice(0, to), all.slice(to + 1));
     },
 
     dismissLoadError: () => set({ loadError: null }),
