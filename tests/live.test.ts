@@ -38,7 +38,7 @@ async function openEditor(name: string, project: Project) {
   const { startLive, useLive } = await import("@/lib/cloud/live");
   setProjectSaver({ save: async () => {}, delay: 60_000 });
   useProject.getState().hydrate(structuredClone(project), { readOnly: false });
-  const stop = startLive({ projectId: "p", me: { id: name, email: "", name }, role: "editor" });
+  const stop = startLive({ projectId: "p", me: { id: name, email: "", name, test: false }, role: "editor" });
   await vi.advanceTimersByTimeAsync(2000);
   expect(useLive.getState().status).toBe("live");
   return { store: useProject, stop };
