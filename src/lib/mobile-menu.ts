@@ -35,7 +35,7 @@ export const menuIcon = (b: Block): "three" | "two" | "dots" => (b.props.icon ==
 
 /** The logo block drawn inside the menu, or null when it is turned off. */
 export const menuLogo = (b: Block): Block | null =>
-  b.props.logo === false ? null : { ...b, type: "logo", props: { version: b.props.look === "page" || !b.props.look ? "main" : "dark", height: 34, align: "start", style: {} } };
+  b.props.logo === false ? null : { ...b, type: "logo", props: { version: b.props.look === "page" || !b.props.look ? str(b.props.pageLogo, "main") : "dark", height: 34, align: "start", style: {} } };
 
 /** The menu button: 44px or more to tap, in the header's text colour. */
 export function menuButtonStyle(b: Block, theme: SiteTheme): CSSProperties {

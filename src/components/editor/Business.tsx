@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Block } from "@/lib/schema";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, contactHref, contactSettings, contactStyle, floats, hoursSettings, mapSettings, mapSrc, socialSettings, socialVars } from "@/lib/business";
 import { boxStyle, num, str, styleOf, textStyle } from "@/lib/styles";

@@ -70,6 +70,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   dropdown: { w: 3, h: 1 },
   mobileMenu: { w: 2, h: 1 },
   popup: { w: 3, h: 1 },
+  lookSwitch: { w: 2, h: 1 },
   chart: { w: 9, h: 5 },
   embed: { w: 9, h: 6 },
   photoGallery: { w: 18, h: 6 },
