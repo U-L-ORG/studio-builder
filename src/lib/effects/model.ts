@@ -14,13 +14,14 @@ import { styleOf } from "../styles";
 export type Slot = "scroll" | "bg" | "picture" | "pointer" | "loop" | "bar" | "cursor" | "intro";
 export const SLOTS: Slot[] = ["scroll", "bg", "picture", "pointer", "loop", "bar", "cursor", "intro"];
 
-export type EffectGroup = "Scrolling" | "Backgrounds" | "Pictures" | "Mouse" | "Always moving" | "Whole page";
+/** When an effect moves, which is how the picker sorts the effects for one kind of element. */
+export type When = "appear" | "scroll" | "mouse" | "always" | "background" | "page";
 
 export type Effect = {
   id: string;
   slot: Slot;
   name: string;
-  group: EffectGroup;
+  when: When;
   hint: string;
   /** What its 0 to 100 slider changes, if it has one. */
   knob?: "Strength" | "Speed" | "Length";
@@ -44,55 +45,110 @@ const cropped = (b: Block) => (b.props.fit === false ? null : "Looks best with â
 
 export const EFFECTS: Effect[] = [
   // Sections, as the page scrolls
-  { id: "pin", slot: "scroll", name: "Build up", group: "Scrolling", hint: "The section stays in place while its blocks appear one by one", knob: "Length", on: "a section", fits: free, needs: (b) => (b.children.length > 1 ? null : "Add a few blocks to this section, so there is something to bring in.") },
-  { id: "zoom", slot: "scroll", name: "Picture fills screen", group: "Scrolling", hint: "The section stays while its first picture grows to fill the window", knob: "Length", on: "a section", fits: free, needs: (b) => (b.children.some((c) => c.type === "image" || c.type === "video") ? null : "Add a picture or video to this section. The first one grows to fill the window.") },
-  { id: "stack", slot: "scroll", name: "Slide over", group: "Scrolling", hint: "The section stays while the next one slides over it", on: "a section", fits: free },
-  { id: "recede", slot: "scroll", name: "Slide over and fade", group: "Scrolling", hint: "Shrinks back and fades while the next section slides over it", knob: "Strength", on: "a section", fits: free },
-  { id: "grow", slot: "scroll", name: "Open up", group: "Scrolling", hint: "Starts as a rounded card and opens to full width", knob: "Strength", on: "a section", fits: free },
-  { id: "leave", slot: "scroll", name: "Fade away", group: "Scrolling", hint: "The content drifts and fades as the section scrolls off. Good for the first screen", knob: "Strength", on: "a section", fits: free },
-  { id: "reveal", slot: "scroll", name: "Reveal from under", group: "Scrolling", hint: "The page lifts to uncover it. For the last section, such as a footer", on: "the last section", fits: free },
+  { id: "pin", slot: "scroll", name: "Build up", when: "scroll", hint: "The section stays in place while its blocks appear one by one", knob: "Length", on: "a section", fits: free, needs: (b) => (b.children.length > 1 ? null : "Add a few blocks to this section, so there is something to bring in.") },
+  { id: "zoom", slot: "scroll", name: "Picture fills screen", when: "scroll", hint: "The section stays while its first picture grows to fill the window", knob: "Length", on: "a section", fits: free, needs: (b) => (b.children.some((c) => c.type === "image" || c.type === "video") ? null : "Add a picture or video to this section. The first one grows to fill the window.") },
+  { id: "stack", slot: "scroll", name: "Slide over", when: "scroll", hint: "The section stays while the next one slides over it", on: "a section", fits: free },
+  { id: "recede", slot: "scroll", name: "Slide over and fade", when: "scroll", hint: "Shrinks back and fades while the next section slides over it", knob: "Strength", on: "a section", fits: free },
+  { id: "grow", slot: "scroll", name: "Open up", when: "scroll", hint: "Starts as a rounded card and opens to full width", knob: "Strength", on: "a section", fits: free },
+  { id: "leave", slot: "scroll", name: "Fade away", when: "scroll", hint: "The content drifts and fades as the section scrolls off. Good for the first screen", knob: "Strength", on: "a section", fits: free },
+  { id: "arrive", slot: "scroll", name: "Rise into view", when: "scroll", hint: "The content rises and fades in as the section comes up", knob: "Strength", on: "a section", fits: free },
+  { id: "gather", slot: "scroll", name: "Come together", when: "scroll", hint: "Blocks slide in from both sides and meet in their places", knob: "Strength", on: "a section", fits: free, needs: (b) => (b.children.length ? null : "Add a few blocks to this section, so there is something to bring in.") },
+  { id: "depth", slot: "scroll", name: "Layers", when: "scroll", hint: "Each block moves at its own speed, so the section feels deep", knob: "Strength", on: "a section", fits: free, needs: (b) => (b.children.length > 1 ? null : "Add a few blocks to this section. Each one moves at its own speed.") },
+  { id: "stand", slot: "scroll", name: "Tip up", when: "scroll", hint: "The content lies back and stands up as it scrolls in", knob: "Strength", on: "a section", fits: free },
+  { id: "circle", slot: "scroll", name: "Open from a circle", when: "scroll", hint: "A circle grows until the whole section shows", on: "a section", fits: free },
+  { id: "slant", slot: "scroll", name: "Slanted edge", when: "scroll", hint: "Comes in with a slanted top edge that straightens", knob: "Strength", on: "a section", fits: free },
+  { id: "reveal", slot: "scroll", name: "Reveal from under", when: "scroll", hint: "The page lifts to uncover it. For the last section, such as a footer", on: "the last section", fits: free },
 
   // Behind a section
-  { id: "parallax", slot: "bg", name: "Parallax", group: "Backgrounds", hint: "The background picture moves slower than the page", knob: "Strength", on: "a section", fits: section, needs: hasPicture },
-  { id: "bgzoom", slot: "bg", name: "Scroll zoom", group: "Backgrounds", hint: "The background picture grows as the page scrolls", knob: "Strength", on: "a section", fits: section, needs: hasPicture },
-  { id: "bgdrift", slot: "bg", name: "Slow zoom", group: "Backgrounds", hint: "The background picture slowly zooms and drifts by itself", knob: "Speed", on: "a section", fits: section, needs: hasPicture },
-  { id: "aurora", slot: "bg", name: "Aurora", group: "Backgrounds", hint: "Soft glows in your accent colour drift behind the content", knob: "Strength", on: "a section", fits: section },
-  { id: "gradient", slot: "bg", name: "Flowing gradient", group: "Backgrounds", hint: "A wide gradient in your accent colour slowly flows across", knob: "Speed", on: "a section", fits: section },
-  { id: "spotlight", slot: "bg", name: "Spotlight", group: "Backgrounds", hint: "A soft light follows the mouse", knob: "Strength", on: "a section", fits: section },
-  { id: "shapes", slot: "bg", name: "Floating shapes", group: "Backgrounds", hint: "Rings and dots float slowly behind the content", knob: "Speed", on: "a section", fits: section },
-  { id: "lines", slot: "bg", name: "Moving grid", group: "Backgrounds", hint: "Fine lines glide behind the content", knob: "Speed", on: "a section", fits: section },
-  { id: "dust", slot: "bg", name: "Rising dust", group: "Backgrounds", hint: "Tiny specks rise slowly, like dust in light", knob: "Speed", on: "a section", fits: section },
-  { id: "grain", slot: "bg", name: "Film grain", group: "Backgrounds", hint: "A moving film texture", knob: "Strength", on: "a section", fits: section },
+  { id: "parallax", slot: "bg", name: "Parallax", when: "background", hint: "The background picture moves slower than the page", knob: "Strength", on: "a section", fits: section, needs: hasPicture },
+  { id: "bgzoom", slot: "bg", name: "Scroll zoom", when: "background", hint: "The background picture grows as the page scrolls", knob: "Strength", on: "a section", fits: section, needs: hasPicture },
+  { id: "bgdrift", slot: "bg", name: "Slow zoom", when: "background", hint: "The background picture slowly zooms and drifts by itself", knob: "Speed", on: "a section", fits: section, needs: hasPicture },
+  { id: "bgpan", slot: "bg", name: "Slow pan", when: "background", hint: "The background picture slowly moves from side to side", knob: "Speed", on: "a section", fits: section, needs: hasPicture },
+  { id: "bgmouse", slot: "bg", name: "Look around", when: "background", hint: "The background picture shifts with the mouse", knob: "Strength", on: "a section", fits: section, needs: hasPicture },
+  { id: "aurora", slot: "bg", name: "Aurora", when: "background", hint: "Soft glows in your accent colour drift behind the content", knob: "Strength", on: "a section", fits: section },
+  { id: "gradient", slot: "bg", name: "Flowing gradient", when: "background", hint: "A wide gradient in your accent colour slowly flows across", knob: "Speed", on: "a section", fits: section },
+  { id: "spotlight", slot: "bg", name: "Spotlight", when: "background", hint: "A soft light follows the mouse", knob: "Strength", on: "a section", fits: section },
+  { id: "shapes", slot: "bg", name: "Floating shapes", when: "background", hint: "Rings and dots float slowly behind the content", knob: "Speed", on: "a section", fits: section },
+  { id: "lines", slot: "bg", name: "Moving grid", when: "background", hint: "Fine lines glide behind the content", knob: "Speed", on: "a section", fits: section },
+  { id: "dust", slot: "bg", name: "Rising dust", when: "background", hint: "Tiny specks rise slowly, like dust in light", knob: "Speed", on: "a section", fits: section },
+  { id: "grain", slot: "bg", name: "Film grain", when: "background", hint: "A moving film texture", knob: "Strength", on: "a section", fits: section },
+  { id: "waves", slot: "bg", name: "Waves", when: "background", hint: "Soft waves roll along the bottom", knob: "Speed", on: "a section", fits: section },
+  { id: "blobs", slot: "bg", name: "Soft blobs", when: "background", hint: "Large rounded shapes turn slowly", knob: "Speed", on: "a section", fits: section },
+  { id: "bokeh", slot: "bg", name: "Lights out of focus", when: "background", hint: "Large soft circles drift like city lights at night", knob: "Speed", on: "a section", fits: section },
+  { id: "stars", slot: "bg", name: "Twinkling stars", when: "background", hint: "Small stars fade in and out", knob: "Speed", on: "a section", fits: section },
+  { id: "snow", slot: "bg", name: "Falling snow", when: "background", hint: "Soft flakes fall slowly", knob: "Speed", on: "a section", fits: section },
+  { id: "beams", slot: "bg", name: "Light beams", when: "background", hint: "Slanted beams of light glide across", knob: "Speed", on: "a section", fits: section },
+  { id: "sweep", slot: "bg", name: "Light sweep", when: "background", hint: "A wide band of light passes over now and then", knob: "Speed", on: "a section", fits: section },
+  { id: "rays", slot: "bg", name: "Sun rays", when: "background", hint: "Rays turn slowly around the middle", knob: "Speed", on: "a section", fits: section },
+  { id: "ripples", slot: "bg", name: "Ripples", when: "background", hint: "Rings spread out from the middle", knob: "Speed", on: "a section", fits: section },
+  { id: "dots", slot: "bg", name: "Breathing dots", when: "background", hint: "A grid of dots lights up here and there", knob: "Speed", on: "a section", fits: section },
 
-  // Pictures
-  { id: "drift", slot: "picture", name: "Window", group: "Pictures", hint: "The picture moves inside its frame as the page scrolls", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
-  { id: "slowzoom", slot: "picture", name: "Living photo", group: "Pictures", hint: "Slowly zooms while it is on screen", knob: "Speed", on: "a picture", fits: picture, needs: cropped },
-  { id: "wipe", slot: "picture", name: "Wipe in", group: "Pictures", hint: "A clean wipe uncovers the picture when it scrolls into view", on: "a picture", fits: picture },
-  { id: "unzoom", slot: "picture", name: "Zoom in view", group: "Pictures", hint: "Opens from the middle and settles from close up", on: "a picture", fits: picture, needs: cropped },
-  { id: "hoverzoom", slot: "picture", name: "Hover zoom", group: "Pictures", hint: "Zooms inside its frame under the mouse", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
-  { id: "tone", slot: "picture", name: "Grey to colour", group: "Pictures", hint: "Black and white until the mouse is on it, or it is mid-screen on phones", on: "a picture", fits: picture },
+  // Pictures: coming in, scrolling, by themselves and under the mouse
+  { id: "drift", slot: "picture", name: "Window", when: "scroll", hint: "The picture moves inside its frame as the page scrolls", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "slowzoom", slot: "picture", name: "Living photo", when: "always", hint: "Slowly zooms while it is on screen", knob: "Speed", on: "a picture", fits: picture, needs: cropped },
+  { id: "wipe", slot: "picture", name: "Wipe in", when: "appear", hint: "A clean wipe uncovers the picture when it scrolls into view", on: "a picture", fits: picture },
+  { id: "unzoom", slot: "picture", name: "Zoom in view", when: "appear", hint: "Opens from the middle and settles from close up", on: "a picture", fits: picture, needs: cropped },
+  { id: "hoverzoom", slot: "picture", name: "Hover zoom", when: "mouse", hint: "Zooms inside its frame under the mouse", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "tone", slot: "picture", name: "Grey to colour", when: "mouse", hint: "Black and white until the mouse is on it, or it is mid-screen on phones", on: "a picture", fits: picture },
+  { id: "wipeside", slot: "picture", name: "Wipe across", when: "appear", hint: "A clean wipe from left to right uncovers the picture", on: "a picture", fits: picture },
+  { id: "doors", slot: "picture", name: "Double doors", when: "appear", hint: "Opens from the middle to both sides", on: "a picture", fits: picture },
+  { id: "iris", slot: "picture", name: "Iris", when: "appear", hint: "A circle opens until the whole picture shows", on: "a picture", fits: picture },
+  { id: "diagonal", slot: "picture", name: "Diagonal wipe", when: "appear", hint: "A slanted edge uncovers the picture", on: "a picture", fits: picture },
+  { id: "develop", slot: "picture", name: "Develop", when: "appear", hint: "Pale and blurred at first, then clear, like an old photo", on: "a picture", fits: picture },
+  { id: "sidedrift", slot: "picture", name: "Sideways window", when: "scroll", hint: "The picture slides sideways inside its frame as the page scrolls", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "scrollzoom", slot: "picture", name: "Zoom on scroll", when: "scroll", hint: "Zooms in inside its frame as the page scrolls", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "colour", slot: "picture", name: "Colour on scroll", when: "scroll", hint: "Black and white at first, in full colour by the middle of the window", on: "a picture", fits: picture },
+  { id: "slowpan", slot: "picture", name: "Slow pan", when: "always", hint: "Slowly moves from side to side inside its frame", knob: "Speed", on: "a picture", fits: picture, needs: cropped },
+  { id: "hoverpan", slot: "picture", name: "Look around", when: "mouse", hint: "The picture shifts inside its frame with the mouse", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "hoverout", slot: "picture", name: "Hover zoom out", when: "mouse", hint: "Starts close up and shows more under the mouse", knob: "Strength", on: "a picture", fits: picture, needs: cropped },
+  { id: "tint", slot: "picture", name: "Tinted until hover", when: "mouse", hint: "Tinted in your accent colour until the mouse is on it, or it is mid-screen on phones", on: "a picture", fits: picture },
 
   // Following the mouse
-  { id: "tilt", slot: "pointer", name: "3D tilt", group: "Mouse", hint: "Leans towards the mouse", knob: "Strength", on: "a card, picture or button", fits: box },
-  { id: "magnet", slot: "pointer", name: "Magnetic", group: "Mouse", hint: "Is pulled towards the mouse", knob: "Strength", on: "a button, card or picture", fits: thing },
-  { id: "glow", slot: "pointer", name: "Light under the mouse", group: "Mouse", hint: "A soft light follows the mouse across it", knob: "Strength", on: "a card, picture or button", fits: box },
-  { id: "shine", slot: "pointer", name: "Shine", group: "Mouse", hint: "A streak of light sweeps across on hover", on: "a card, picture or button", fits: box },
+  { id: "tilt", slot: "pointer", name: "3D tilt", when: "mouse", hint: "Leans towards the mouse", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "magnet", slot: "pointer", name: "Magnetic", when: "mouse", hint: "Is pulled towards the mouse", knob: "Strength", on: "a button, card, picture or text", fits: thing },
+  { id: "glow", slot: "pointer", name: "Light under the mouse", when: "mouse", hint: "A soft light follows the mouse across it", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "shine", slot: "pointer", name: "Shine", when: "mouse", hint: "A streak of light sweeps across on hover", on: "a card, picture or button", fits: box },
+  { id: "holo", slot: "pointer", name: "3D tilt with light", when: "mouse", hint: "Leans towards the mouse while a light moves across", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "edge", slot: "pointer", name: "Lit edge", when: "mouse", hint: "The edge lights up where the mouse is", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "ripple", slot: "pointer", name: "Ripple", when: "mouse", hint: "A circle of light spreads from where the mouse comes in", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "fillup", slot: "pointer", name: "Fill up", when: "mouse", hint: "A lighter layer rises from below on hover", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "jelly", slot: "pointer", name: "Jelly", when: "mouse", hint: "Wobbles like jelly when the mouse comes in", knob: "Strength", on: "a button, card, picture or text", fits: thing },
+  { id: "swing", slot: "pointer", name: "Swing", when: "mouse", hint: "Swings like a sign when the mouse comes in", knob: "Strength", on: "a button, card, picture or text", fits: thing },
 
   // By themselves
-  { id: "float", slot: "loop", name: "Float", group: "Always moving", hint: "Gently bobs up and down", knob: "Strength", on: "any block", fits: thing },
-  { id: "sway", slot: "loop", name: "Sway", group: "Always moving", hint: "Rocks slowly from side to side", knob: "Strength", on: "any block", fits: thing },
-  { id: "pulse", slot: "loop", name: "Pulse", group: "Always moving", hint: "Slowly grows and shrinks", knob: "Strength", on: "any block", fits: thing },
-  { id: "spin", slot: "loop", name: "Spin", group: "Always moving", hint: "Turns slowly. Good for a round badge", knob: "Speed", on: "any block", fits: thing },
-  { id: "ring", slot: "loop", name: "Running light", group: "Always moving", hint: "A light runs around the edge", knob: "Speed", on: "a card, picture or button", fits: box },
+  { id: "float", slot: "loop", name: "Float", when: "always", hint: "Gently bobs up and down", knob: "Strength", on: "any block", fits: thing },
+  { id: "sway", slot: "loop", name: "Sway", when: "always", hint: "Rocks slowly from side to side", knob: "Strength", on: "any block", fits: thing },
+  { id: "pulse", slot: "loop", name: "Pulse", when: "always", hint: "Slowly grows and shrinks", knob: "Strength", on: "any block", fits: thing },
+  { id: "spin", slot: "loop", name: "Spin", when: "always", hint: "Turns slowly. Good for a round badge", knob: "Speed", on: "any block", fits: thing },
+  { id: "ring", slot: "loop", name: "Running light", when: "always", hint: "A light runs around the edge", knob: "Speed", on: "a card, picture or button", fits: box },
+  { id: "halo", slot: "loop", name: "Halo", when: "always", hint: "A glow in your accent colour breathes around it", knob: "Strength", on: "a card, picture or button", fits: box },
+  { id: "passing", slot: "loop", name: "Passing light", when: "always", hint: "A streak of light crosses it every few seconds", knob: "Speed", on: "a card, picture or button", fits: box },
+  { id: "bounce", slot: "loop", name: "Bounce", when: "always", hint: "Hops now and then", knob: "Strength", on: "any block", fits: thing },
+  { id: "orbit", slot: "loop", name: "Drift around", when: "always", hint: "Moves in a small slow circle", knob: "Strength", on: "any block", fits: thing },
+  { id: "heartbeat", slot: "loop", name: "Heartbeat", when: "always", hint: "Two quick beats, then a rest", knob: "Strength", on: "any block", fits: thing },
+  { id: "turn", slot: "loop", name: "Turn in 3D", when: "always", hint: "Slowly turns left and right in depth", knob: "Strength", on: "any block", fits: thing },
+  { id: "nudge", slot: "loop", name: "Little shake", when: "always", hint: "Shakes for a moment every few seconds. Good for one important button", knob: "Strength", on: "any block", fits: thing },
 
   // The page
-  { id: "progress", slot: "bar", name: "Reading bar", group: "Whole page", hint: "A thin line at the top shows how far the visitor has scrolled", on: "the page", fits: page },
-  { id: "ringcursor", slot: "cursor", name: "Ring cursor", group: "Whole page", hint: "A ring follows the mouse and grows over links. Best kept for showpiece sites", on: "the page", fits: page },
-  { id: "dotcursor", slot: "cursor", name: "Soft glow cursor", group: "Whole page", hint: "A soft light follows the mouse over the whole page", on: "the page", fits: page },
-  { id: "intro", slot: "intro", name: "Logo intro", group: "Whole page", hint: "Your logo shows briefly when a visitor arrives, once per visit. Use it on the home page", on: "the page", fits: page },
+  { id: "progress", slot: "bar", name: "Reading bar", when: "page", hint: "A thin line at the top shows how far the visitor has scrolled", on: "the page", fits: page },
+  { id: "footbar", slot: "bar", name: "Reading bar below", when: "page", hint: "The same thin line, at the bottom of the window", on: "the page", fits: page },
+  { id: "ringcursor", slot: "cursor", name: "Ring cursor", when: "page", hint: "A ring follows the mouse and grows over links. Best kept for showpiece sites", on: "the page", fits: page },
+  { id: "dotcursor", slot: "cursor", name: "Soft glow cursor", when: "page", hint: "A soft light follows the mouse over the whole page", on: "the page", fits: page },
+  { id: "bigdot", slot: "cursor", name: "Colour-flipping dot", when: "page", hint: "A solid dot follows the mouse and flips the colours under it", on: "the page", fits: page },
+  { id: "trail", slot: "cursor", name: "Dot and ring", when: "page", hint: "A small dot with a ring that follows a moment later", on: "the page", fits: page },
+  { id: "intro", slot: "intro", name: "Logo intro", when: "page", hint: "Your logo shows briefly when a visitor arrives, once per visit. Use it on the home page", on: "the page", fits: page },
 ];
 
-export const EFFECT_GROUPS: EffectGroup[] = ["Scrolling", "Backgrounds", "Pictures", "Mouse", "Always moving", "Whole page"];
+/** Backgrounds that move the section's own picture rather than draw something. */
+export const MOVES_BG_PICTURE = new Set(["parallax", "bgzoom", "bgdrift", "bgpan", "bgmouse"]);
+
+/** Why an effect can't go on this block where it is now, though it fits it; null when it can. */
+export function blockedBy(e: Effect, b: Block, root: Block): string | null {
+  const last = root.children.filter((c) => !c.hidden).at(-1)?.id === b.id;
+  if (e.id === "reveal" && !last) return "Only works on the page's last section.";
+  if ((e.id === "stack" || e.id === "recede") && last) return "Needs a section after it, to slide over.";
+  return null;
+}
 
 export type Active = { effect: Effect; amount: number };
 const DEFAULT_AMOUNT = 50;
@@ -209,7 +265,7 @@ export function bgLayers(b: Block, held: boolean): Layer[] | null {
   if (!a && !(picture && (held || zoomedBg(b)))) return null;
   const out: Layer[] = [];
   if (picture) out.push({ className: "fx-pic", style: zoomedBg(b) ? { overflow: "clip" } : {} });
-  if (a && !["parallax", "bgzoom", "bgdrift"].includes(a.effect.id)) out.push({ className: `fx-deco fx-${a.effect.id}`, style: { "--fx-a": a.amount / 100, "--fx-s": speed(a.amount) } });
+  if (a && !MOVES_BG_PICTURE.has(a.effect.id)) out.push({ className: `fx-deco fx-${a.effect.id}`, style: { "--fx-a": a.amount / 100, "--fx-s": speed(a.amount) } });
   return out;
 }
 

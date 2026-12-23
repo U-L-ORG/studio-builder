@@ -12,7 +12,7 @@ import { itemHead, itemLib } from "./item-page";
 import { saveButtonComponent } from "./save-button";
 import { boundColumn, clickAction, conditionOf, fillRoute, matchRoute, pageCollection, pageRecord, planSave, routeFolder, routeParam, splitVars, submitAction, type Effect, type PageRecord } from "../data/app";
 import { siteComponent } from "./site";
-import { PAGE_ENTER_CSS, TEXT_FX_CSS, byWord, fxDelay, fxPieces, pageTransitionOf, playsOnce, splits, textFxOf, type TextFx } from "../motion/textfx";
+import { PAGE_ENTER_CSS, TEXT_FX_CSS, byWord, followsScroll, fxDelay, fxPieces, pageTransitionOf, playsOnce, splits, textFxOf, type TextFx } from "../motion/textfx";
 import type { CmsCollection, Project } from "../project";
 import { slugify } from "../project";
 import { ADDRESS, cmsAddresses, titleField } from "../cms-pages";
@@ -464,7 +464,7 @@ function fxAttrs(b: Block, ctx: Ctx): string {
   ctx.textFx = true;
   if (!playsOnce(fx.kind)) {
     ctx.effectsCss = true;
-    if (fx.kind === "fill") ctx.effects = true;
+    if (followsScroll(fx.kind)) ctx.effects = true;
     return ` data-textfx=${js(fx.kind)}`;
   }
   if (fx.trigger === "inView") ctx.textFxObserver = true;

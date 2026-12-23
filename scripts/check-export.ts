@@ -11,6 +11,7 @@ import { BLOCKS, PRESETS, makeBlock } from "../src/lib/blocks";
 import { generateItemPage } from "../src/lib/data/blocks";
 import { EFFECTS } from "../src/lib/effects/model";
 import { MOTION_PRESETS } from "../src/lib/motion/model";
+import { TEXT_FX } from "../src/lib/motion/textfx";
 import { DEFAULT_PROJECT, type Project } from "../src/lib/project";
 import { SECTIONS } from "../src/lib/sections";
 import type { Block, Page } from "../src/lib/schema";
@@ -154,7 +155,7 @@ const effects: Page = {
       ...slot("scroll").filter((e) => e.id !== "reveal").map((e) => mk("section", { rows: 6, ...effect(e.id) }, { children: [mk("image", photo), mk("heading", { text: e.name })] })),
       ...slot("bg").map((e) => mk("section", { rows: 6, ...effect(e.id), style: { bgImage: "asset:photo", bgDim: 30 } }, { children: [mk("heading", { text: e.name })] })),
       mk("section", { rows: 12 }, { children: [...slot("picture"), ...slot("pointer"), ...slot("loop")].map((e) => mk("image", { ...photo, fit: false, ...effect(e.id) })) }),
-      ...["letters", "focus", "fill", "gradient"].map((textFx) => mk("heading", { text: "A **big** headline", textFx })),
+      ...TEXT_FX.map(({ id: textFx }) => mk("heading", { text: "A **big** headline", textFx })),
       mk("marquee", { items: [{ src: "asset:photo", text: "Logo" }, { src: "", text: "Words" }] }),
       mk("section", { rows: 8 }, { children: [mk("story", { items: [{ title: "One", text: "**First**", ...photo }, { title: "Two", text: "Second", src: "", alt: "" }] }, { place: { desktop: { col: 1, row: 1, w: 18, h: 8 } } })] }),
       mk("story", { kind: "side" }),

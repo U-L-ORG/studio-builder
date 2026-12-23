@@ -1,6 +1,6 @@
 import type { Block } from "../schema";
 import { effectIn, type Slot } from "./model";
-import { entrance, loop, pointer, scrub, story } from "./runtime";
+import { entrance, loop, muted, pointer, scrub, story } from "./runtime";
 
 /**
  * Shows an effect once on the canvas, where nothing scrolls by itself: a scroll effect runs from start to end,
@@ -57,7 +57,7 @@ export function demoEffect(b: Block, el: HTMLElement, slot: Slot, done: () => vo
       undo.push(() => (el.style.overflow = was));
     }
     // Backgrounds and pictures go there and back, so they end where they began.
-    const back = fx.id === "parallax" || fx.id === "bgzoom" || fx.id === "drift";
+    const back = ["parallax", "bgzoom", "drift", "sidedrift", "scrollzoom", "depth"].includes(fx.id);
     run(back ? 3200 : st ? 5000 : 2600, (t) => s.set(back ? 0.5 + Math.sin(t * Math.PI * 2) / 2 : fx.id === "pin" || st ? t : smooth(t)));
     return finish;
   }
@@ -89,7 +89,7 @@ export function demoEffect(b: Block, el: HTMLElement, slot: Slot, done: () => vo
   const p = pointer(el, fx);
   if (p) {
     undo.push(p.clear);
-    if (fx.id === "shine" || fx.id === "hoverzoom") {
+    if (["shine", "hoverzoom", "hoverout", "ripple", "fillup", "jelly", "swing"].includes(fx.id)) {
       raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => p.move(0.5, 0.5))));
       timer = setTimeout(() => (p.leave(), (timer = setTimeout(finish, 800))), 1300);
     } else run(3000, (t) => (t < 0.9 ? p.move(0.5 + Math.sin(t * 7) * 0.42, 0.5 + Math.cos(t * 7) * 0.38) : p.leave()), 600);
@@ -100,16 +100,14 @@ export function demoEffect(b: Block, el: HTMLElement, slot: Slot, done: () => vo
   if (enter) {
     enter.forEach((x) => x.play());
     undo.push(() => enter.forEach((x) => x.cancel()));
-    timer = setTimeout(finish, 1700);
+    timer = setTimeout(finish, 1900);
     return finish;
   }
 
-  if (fx.id === "tone") {
-    const img = el.querySelector("img");
-    if (!img) return finish(), () => {};
-    img.setAttribute("data-fx-tone", "");
-    undo.push(() => (img.removeAttribute("data-fx-tone"), img.removeAttribute("data-fx-over")));
-    timer = setTimeout(() => (img.setAttribute("data-fx-over", ""), (timer = setTimeout(finish, 1200))), 900);
+  const mute = muted(el, fx);
+  if (mute) {
+    undo.push(mute.clear);
+    timer = setTimeout(() => (mute.over(true), (timer = setTimeout(finish, 1200))), 900);
     return finish;
   }
 
