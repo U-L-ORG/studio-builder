@@ -253,7 +253,7 @@ function cellPlace(cell: Cell | undefined, bp: Breakpoint, b: Block, layer: numb
   // (text spans the width and follows its own Align, which defaults to centre).
   // "safe": content taller than its squares starts at the top instead of spilling above it, where its first lines would be cut off.
   // A list with a filter starts at the top, so its buttons stay under the pointer when a category has fewer entries.
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: isFiltered(b) ? "flex-start" : "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: isFiltered(b) ? "flex-start" : "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" || (b.type === "siteSearch" && (b.props.look === "icon" || b.props.look === "word")) ? textAlign(b) : "stretch" };
 }
 
 /**
