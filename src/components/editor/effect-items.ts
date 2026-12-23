@@ -137,7 +137,7 @@ export function targetOf(b: Block): Target {
   if (b.type === "page" || b.type === "section") return b.type;
   if (isText(b)) return "text";
   if (b.type === "image") return "picture";
-  return b.type === "button" || b.type === "dropdown" || b.type === "contactButton" ? "button" : "box";
+  return b.type === "button" || b.type === "dropdown" || b.type === "mobileMenu" || b.type === "contactButton" ? "button" : "box";
 }
 
 /** One block of each kind, to ask an effect whether it goes on it. */

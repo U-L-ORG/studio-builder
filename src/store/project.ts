@@ -1,5 +1,6 @@
 "use client";
 
+import type { Announcement } from "@/lib/announcement";
 import type { ConsentSettings } from "@/lib/consent";
 import { createContext, useContext } from "react";
 import { create } from "zustand";
@@ -65,6 +66,8 @@ type ProjectState = {
   setVariables: (variables: Variable[]) => void;
   /** Cookie banner settings. */
   setConsent: (patch: Partial<ConsentSettings>) => void;
+  /** The bar above every page. */
+  setAnnouncement: (patch: Partial<Announcement>) => void;
   reset: () => void;
   /** Open a project loaded from the database. */
   hydrate: (project: Project, opts: { readOnly: boolean }) => void;
@@ -287,6 +290,7 @@ export const useProject = create<ProjectState>((set, get) => {
     removeSaved: (kind, id) => put((p) => ({ ...p, [kind]: p[kind].filter((s) => s.id !== id) })),
     setVariables: (variables) => put((p) => ({ ...p, variables })),
     setConsent: (patch) => put((p) => ({ ...p, consent: { ...p.consent, ...patch } })),
+    setAnnouncement: (patch) => put((p) => ({ ...p, announcement: { ...p.announcement, ...patch } })),
 
     reset: () => {
       if (get().readOnly) return;

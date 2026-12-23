@@ -95,6 +95,11 @@ export function Library() {
             )}
           </section>
         ))}
+        {!!query && "announcement bar banner notice news".includes(query) && (
+          <button className="sb-btn sb-sec-open" onClick={() => useUi.getState().setPanel("announcement")}>
+            Announcement bar for the whole site
+          </button>
+        )}
         {ready && <SectionShelf query={query} />}
       </div>
       <p className="sb-panel-foot">Drag a block onto the canvas, or double-click to add it below the selection.</p>

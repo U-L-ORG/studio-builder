@@ -9,6 +9,8 @@ import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { pageTheme } from "./page-color";
 import { contrastRatio } from "./theme";
 import { dropdownOptions, isDropdown } from "./dropdown";
+import { announcementOff, hasAnnouncement } from "./announcement";
+import { menuCta, menuLinks } from "./mobile-menu";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
 import { compareOf, storyOf } from "./effects/blocks";
@@ -34,8 +36,8 @@ export type Issue = {
   fix?: string;
   pageId?: string;
   blockId?: string;
-  /** Where the fix is made, for site-wide issues: Settings or the Brand kit. */
-  panel?: "settings" | "theme";
+  /** Where the fix is made, for site-wide issues: Settings, the Brand kit or the announcement bar. */
+  panel?: "settings" | "theme" | "announcement";
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -208,6 +210,20 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           if (action.kind === "navigate" && !pages.some((x) => x.id === action.page)) add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” goes to a page that no longer exists.`, fix: "Choose another page in its actions.", ...here });
           break;
         }
+        case "mobileMenu": {
+          const links = menuLinks(b);
+          const cta = menuCta(b);
+          if (!links.length) add({ level: "fix", area: "Content", message: `${label(b)} on “${name}” has no links.`, fix: "Add a link with a label, or delete the block.", ...here });
+          // A link without an address above smaller ones is their title.
+          for (const o of [...links.filter((x) => x.href), ...(cta.label ? [cta] : [])]) {
+            const pr = linkProblem(o.href, routes);
+            const what = `“${o.label}” in ${label(b)} on “${name}”`;
+            if (pr === "empty") add({ level: "fix", area: "Links", message: `${what} doesn't go anywhere.`, fix: "Set its link.", ...here });
+            if (pr === "missing") add({ level: "fix", area: "Links", message: `${what} goes to ${o.href}, which isn't a page.`, fix: "Point it at an existing page.", ...here });
+            if (pr === "insecure") add({ level: "tip", area: "Links", message: `${what} links with http://.`, fix: "Use https:// if the site supports it.", ...here });
+          }
+          break;
+        }
         case "image":
           if (boundColumn(b, "src")) break;
           if (!str(b.props.src)) add({ level: "review", area: "Content", message: `An image on “${name}” has no picture.`, fix: "Choose a picture or delete the block.", ...here });
@@ -275,6 +291,19 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
       }
     }
   }
+  const bar = project.announcement;
+  if (bar.enabled) {
+    const panel = "announcement" as const;
+    const off = announcementOff(bar);
+    if (!hasAnnouncement(bar)) add({ level: "review", area: "Content", message: "The announcement bar has no text, so visitors don't see it.", fix: "Write the text or turn the bar off.", panel });
+    else if (off === "ended") add({ level: "tip", area: "Content", message: "The announcement bar's last day has passed, so visitors no longer see it.", fix: "Write a new one or turn the bar off.", panel });
+    if (hasAnnouncement(bar) && bar.href.trim()) {
+      const pr = linkProblem(bar.href, routes);
+      if (pr === "missing") add({ level: "fix", area: "Links", message: `The announcement bar links to ${bar.href}, which isn't a page.`, fix: "Point it at an existing page.", panel });
+      else if (pages[0] && linkedSection(bar.href, pages[0], pages, anchors) === "missing") add({ level: "fix", area: "Links", message: `The announcement bar links to ${bar.href}, but there is no section with that name.`, fix: "Pick the section again.", panel });
+    }
+  }
+
   // Cookie consent: a way back to the choice, and tracking code that would skip the banner.
   const all = pages.flatMap((p) => [...walk(p.root)].map((b) => ({ p, b })));
   const reopen = all.some(({ b }) => linksIn(b).includes(CONSENT_SETTINGS_HREF) || str(b.props.text).includes(`(${CONSENT_SETTINGS_HREF})`));

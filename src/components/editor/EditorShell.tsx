@@ -48,6 +48,7 @@ import { TopBar } from "./TopBar";
 import { useFx } from "@/store/fx";
 import { usePages } from "@/store/pages";
 import { PANEL_KEYS, useUi, type Mode, type Panel } from "@/store/ui";
+import { AnnouncementPanel } from "./Announcement";
 import { CmsView, SettingsView } from "./views";
 import { CloudContext, type CloudInfo } from "@/components/cloud/context";
 import { CommentsPanel } from "@/components/cloud/CommentsPanel";
@@ -80,6 +81,7 @@ const PANELS: PanelDef[] = [
   { id: "cms", label: "CMS", icon: "cms", place: "rail" },
   { id: "data", label: "Data", icon: "table", place: "rail" },
   { id: "check", label: "Check", icon: "check", place: "foot" },
+  { id: "announcement", label: "Announcement bar", icon: "announcement", place: "more" },
   { id: "history", label: "History", icon: "history", place: "more" },
   { id: "settings", label: "Settings", icon: "settings", place: "more" },
   { id: "comments", label: "Comments", icon: "comment", place: "bar" },
@@ -391,6 +393,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
               {panel === "layers" && <Layers />}
               {panel === "assets" && <AssetsPanel />}
               {panel === "theme" && <ThemePanel />}
+              {panel === "announcement" && <AnnouncementPanel />}
               {panel === "history" && <HistoryPanel />}
               {panel === "check" && <SiteCheckPanel />}
               {panel === "comments" && <CommentsPanel />}
@@ -519,7 +522,8 @@ function useKeyboardShortcuts() {
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       const s = useEditor.getState();
       if (s.preview) {
-        if (e.key === "Escape") s.setPreview(false);
+        // In an open menu or popup of the site, Escape closes that first.
+        if (e.key === "Escape" && !document.querySelector("dialog:modal")) s.setPreview(false);
         return;
       }
       // An open dialog has the keyboard: Escape closes it, and Delete must not reach the blocks behind it.
