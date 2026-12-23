@@ -68,7 +68,7 @@ class EditorPointerSensor extends PointerSensor {
 }
 
 /** `from`: the library tile it was dragged out of. */
-type DragData = { kind: "new"; build: () => Block; label: string; from?: string } | { kind: "move"; id: string; label: string } | { kind: "motion"; motion: Motion; label: string };
+type DragData = { kind: "new"; build: () => Block; label: string; } | { kind: "move"; id: string; label: string } | { kind: "motion"; motion: Motion; label: string };
 
 const PANELS: PanelDef[] = [
   { id: "add", label: "Add", icon: "plus", place: "rail" },
@@ -175,7 +175,6 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     });
   }, [load, loadProject, cloud]);
   useKeyboardShortcuts();
-  useEffect(() => useUi.getState().loadRecent(), []);
 
   const allSensors = useSensors(useSensor(EditorPointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const noSensors = useSensors();
@@ -329,7 +328,6 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     if (t.apart && t.cell) s.placeApart(data.kind === "new" ? (built.current ?? data.build()) : data.id, t.apart, t.cell);
     else if (data.kind === "new") s.insert(built.current ?? data.build(), t.parentId, t.index, t.cell, t.offset);
     else s.move(data.id, t.parentId, t.index, t.cell, t.offset, t.layer);
-    if (data.kind === "new" && data.from) useUi.getState().addRecent(data.from);
     info.current = null;
     built.current = null;
   };

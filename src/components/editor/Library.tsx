@@ -41,7 +41,6 @@ export function addBelowSelection(block: Block) {
   insert(block, page.root.id, page.root.children.length);
 }
 
-const ITEMS = new Map(GROUPS.flatMap((g) => g.items).map((i) => [i.id, i]));
 const CHIPS = ["All", ...GROUPS.map((g) => g.name)];
 
 export function Library() {
@@ -79,7 +78,6 @@ export function Library() {
         )}
       </div>
       <div className="sb-panel-body">
-        {!query && chip === "All" && <RecentGroup />}
         {(query || chip === "All") && <SavedGroup query={query} />}
         {groups.length === 0 && !ready && <p className="sb-hint">No blocks match “{q}”.</p>}
         {groups.map((g) => (
@@ -114,31 +112,10 @@ const WIREFRAMES: Record<string, [number, number, number, number, 1 | 2 | 3][]> 
   footer: [[8, 14, 18, 6, 1], [8, 26, 24, 4, 2], [46, 14, 12, 4, 2], [46, 22, 12, 4, 2], [64, 14, 12, 4, 2], [64, 22, 12, 4, 2], [8, 44, 84, 1.5, 2]],
 };
 
-/** The elements added last, so the ones used over and over are always at hand. */
-function RecentGroup() {
-  const recent = useUi((s) => s.recent);
-  const items = recent.flatMap((id) => ITEMS.get(id) ?? []);
-  if (!items.length) return null;
-  return (
-    <section className="sb-lib-group">
-      <h3 className="sb-lib-group-head">Used recently</h3>
-      <div className="sb-lib-grid">
-        {items.map((i) => (
-          <LibraryTile key={i.id} item={i} small />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** `small`: in Used recently, where a section shows as an icon like the rest. */
-function LibraryTile({ item, small }: { item: Item; small?: boolean }) {
-  const drag = useDraggable({ id: `${small ? "recent" : "lib"}:${item.id}`, data: { kind: "new", build: item.build, label: item.label, from: item.id } });
-  const wire = small ? undefined : WIREFRAMES[item.icon];
-  const add = () => {
-    addBelowSelection(item.build());
-    useUi.getState().addRecent(item.id);
-  };
+function LibraryTile({ item }: { item: Item }) {
+  const drag = useDraggable({ id: `lib:${item.id}`, data: { kind: "new", build: item.build, label: item.label } });
+  const wire = WIREFRAMES[item.icon];
+  const add = () => addBelowSelection(item.build());
   return (
     <button
       ref={drag.setNodeRef}
