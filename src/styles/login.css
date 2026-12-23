@@ -71,7 +71,7 @@
 .sb-scene-block[data-at="image"] { grid-area: 2 / 8 / 6 / 13; background: var(--accentfill); animation: sb-scene-carry 1500ms 700ms cubic-bezier(0.45, 0, 0.15, 1) backwards; }
 .sb-scene-block[data-at="image"] > svg:first-child { width: 100%; height: 100%; border-radius: inherit; }
 .sb-scene .sky { fill: var(--accentlight); }
-.sb-scene .sun { fill: var(--onaccent); }
+.sb-scene .sun { fill: color-mix(in oklab, var(--accentlight) 20%, white); }
 .sb-scene .far { fill: var(--accentfill); }
 .sb-scene .near { fill: var(--accentdeep); }
 .sb-scene-select { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--accent); }

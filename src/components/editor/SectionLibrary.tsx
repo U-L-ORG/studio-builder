@@ -242,35 +242,12 @@ function Browser() {
   );
 }
 
-/** The ready-made sections in the Add panel: one kind at a time, to drag onto the page. A search looks through all of them. */
+/** The ready-made sections that match a search in the Add panel, to drag onto the page. */
 export function SectionShelf({ query }: { query: string }) {
-  const [kind, setKind] = useState<SectionKind | "All">("Heroes");
-  const [filter, setFilter] = useState<SectionFilter>({});
-  const found = useMemo(() => filterSections({ ...(query ? {} : filter), q: query }), [filter, query]);
-  const kinds = SECTION_KINDS.filter((k) => (query || kind === "All" || k === kind) && found.some((s) => s.kind === k));
+  const found = useMemo(() => filterSections({ q: query }), [query]);
+  const kinds = SECTION_KINDS.filter((k) => found.some((s) => s.kind === k));
   return (
     <>
-      {!query && (
-        <div className="sb-sec-pick">
-          <select aria-label="Kind of section" value={kind} onChange={(e) => setKind(e.target.value as SectionKind | "All")}>
-            <option>All</option>
-            {KIND_GROUPS.map((g) => (
-              <optgroup key={g.name} label={g.name}>
-                {g.kinds.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <SectionFilters
-            value={filter}
-            onChange={(f) => {
-              if (f.sector && f.sector !== filter.sector) setKind("All");
-              setFilter(f);
-            }}
-          />
-        </div>
-      )}
       {kinds.map((k) => (
         <section key={k} className="sb-lib-group">
           <h3 className="sb-lib-group-head">{k}</h3>
@@ -281,7 +258,6 @@ export function SectionShelf({ query }: { query: string }) {
           </div>
         </section>
       ))}
-      {!query && !kinds.length && <p className="sb-hint">No sections match. Try another kind, business or look.</p>}
     </>
   );
 }

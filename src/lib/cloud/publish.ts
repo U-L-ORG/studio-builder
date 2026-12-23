@@ -96,7 +96,8 @@ export const liveRelease = (list: Release[]) =>
   list.filter((r) => r.live_status === "ready").sort((a, b) => (b.live_at ?? "").localeCompare(a.live_at ?? ""))[0] ?? null;
 /** The address of every live site this person can see, by project. Empty while publishing isn't set up. */
 export async function liveSites(): Promise<Record<string, string>> {
-  const { data } = await supabase().from("releases").select("project_id, live_url").eq("live_status", "ready").not("live_url", "is", null).order("live_at", { ascending: true });
+  const { data, error } = await supabase().from("releases").select("project_id, live_url").eq("live_status", "ready").not("live_url", "is", null).order("live_at", { ascending: true });
+  if (error) throw new Error(error.message);
   // Oldest first, so the latest one to go live is kept.
   return Object.fromEntries((data ?? []).map((r) => [r.project_id as string, r.live_url as string]));
 }

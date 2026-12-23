@@ -110,7 +110,7 @@ export function RowNotice({ editable }: { editable: boolean }) {
   if (!record || status === "ready" || status === "loading") return null;
   const text =
     status === "offline"
-      ? "This page shows a database row. Connect a database in App → Data to see one."
+      ? "This page shows a database row. Connect a database in the Data panel to see one."
       : status === "missing"
         ? editable
           ? `“${record.table}” has no row to show here (it may be empty, or row level security hides its rows).`

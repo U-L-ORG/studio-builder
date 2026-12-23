@@ -39,7 +39,7 @@ const box = (b: Block) => BOXES.has(b.type);
 const thing = (b: Block) => box(b) || b.type === "heading" || b.type === "text";
 const picture = (b: Block) => b.type === "image";
 
-const hasPicture = (b: Block) => (styleOf(b).bgImage ? null : "This one moves the section's background picture. Add one in the Style tab first.");
+const hasPicture = (b: Block) => (styleOf(b).bgImage ? null : "This one moves the section's background picture. Add one in All settings, Style, first.");
 const cropped = (b: Block) => (b.props.fit === false ? null : "Looks best with “Auto-fit to block” off (Content tab), so the picture fills its frame.");
 
 export const EFFECTS: Effect[] = [

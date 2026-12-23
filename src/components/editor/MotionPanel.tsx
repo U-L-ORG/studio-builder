@@ -99,9 +99,9 @@ export function MotionPanel() {
             />
           ))}
         </div>
-        {!list.length && <p className="sb-hint">{tab === "mine" && !mine.length ? "Animations you save from the inspector show up here, for every page in this project." : `No presets match “${q}”.`}</p>}
+        {!list.length && <p className="sb-hint">{tab === "mine" && !mine.length ? "Animations you save from a block's settings show up here, for every page in this project." : `No presets match “${q}”.`}</p>}
       </div>
-      <p className="sb-panel-foot">{current ? "Click a preset to use it on the selection." : "Drag a preset onto any block."} It stays editable in the inspector.</p>
+      <p className="sb-panel-foot">{current ? "Click a preset to use it on the selection." : "Drag a preset onto any block."} It stays editable in All settings.</p>
       </>
       )}
     </div>

@@ -55,20 +55,20 @@ export function Library() {
     [query, chip],
   );
 
-  // Ready-made designs: under the Sections chip, and the matching ones in a search.
-  const ready = query ? filterSections({ q: query }).length > 0 : chip === "Sections";
+  // The ready-made designs have their own window; here they show only when a search matches them.
+  const ready = !!query && filterSections({ q: query }).length > 0;
 
   return (
     <div className="sb-panel">
       <div className="sb-panel-head">
-        <h2 className="sb-panel-title">Blocks</h2>
+        <h2 className="sb-visually-hidden">Add</h2>
         <label className="sb-search">
-          <Icon name="search" size={14} />
-          <span className="sb-visually-hidden">Search blocks</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search blocks" />
+          <Icon name="search" size={17} />
+          <span className="sb-visually-hidden">Search elements</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search elements" />
         </label>
         {!query && (
-          <div className="sb-chips" role="group" aria-label="Show">
+          <div className="sb-chips sb-chips--row" role="group" aria-label="Show">
             {CHIPS.map((c) => (
               <button key={c} aria-pressed={chip === c} onClick={() => setChip(c)}>
                 {c}
@@ -83,16 +83,16 @@ export function Library() {
         {groups.map((g) => (
           <section key={g.name} className="sb-lib-group">
             <h3 className="sb-lib-group-head">{g.name}</h3>
-            {g.name === "Sections" && !query && (
-              <button className="sb-btn sb-btn--primary sb-sec-open" onClick={() => useUi.getState().setSectionBrowser(true)}>
-                Browse ready-made sections
-              </button>
-            )}
             <div className={g.name === "Sections" ? "sb-lib-cards" : "sb-lib-grid"}>
               {g.items.map((i) => (
                 <LibraryTile key={i.id} item={i} />
               ))}
             </div>
+            {g.name === "Sections" && !query && (
+              <button className="sb-btn sb-sec-open" onClick={() => useUi.getState().setSectionBrowser(true)}>
+                Browse ready-made sections
+              </button>
+            )}
           </section>
         ))}
         {ready && <SectionShelf query={query} />}
@@ -114,37 +114,38 @@ const WIREFRAMES: Record<string, [number, number, number, number, 1 | 2 | 3][]> 
 
 function LibraryTile({ item }: { item: Item }) {
   const drag = useDraggable({ id: `lib:${item.id}`, data: { kind: "new", build: item.build, label: item.label } });
+  const wire = WIREFRAMES[item.icon];
+  const add = () => addBelowSelection(item.build());
   return (
     <button
       ref={drag.setNodeRef}
       {...drag.listeners}
       {...drag.attributes}
       className="sb-tile"
-      data-wire={item.icon in WIREFRAMES || undefined}
+      data-wire={wire ? "" : undefined}
       title={item.hint}
       aria-label={`${item.label}: ${item.hint}. Press Enter to add below the selection.`}
-      onDoubleClick={() => addBelowSelection(item.build())}
+      onDoubleClick={add}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          addBelowSelection(item.build());
+          add();
         }
       }}
     >
-      {WIREFRAMES[item.icon] ? (
-        // Section cards: the name sits bold in the middle of the faded wireframe, poster style.
-        <span className="sb-wire-card">
+      {wire ? (
+        <>
           <svg className="sb-wire" viewBox="0 0 100 60" aria-hidden="true">
-            {WIREFRAMES[item.icon].map(([x, y, w, h, shade], i) => (
+            {wire.map(([x, y, w, h, shade], i) => (
               <rect key={i} x={x} y={y} width={w} height={h} rx="1.5" data-shade={shade} />
             ))}
           </svg>
-          <span className="sb-wire-name">{item.label}</span>
-        </span>
+          <span className="sb-tile-label">{item.label}</span>
+        </>
       ) : (
         <>
           <span className="sb-tile-icon">
-            <Icon name={item.icon} size={20} />
+            <Icon name={item.icon} size={22} />
           </span>
           <span className="sb-tile-label">{item.label}</span>
         </>

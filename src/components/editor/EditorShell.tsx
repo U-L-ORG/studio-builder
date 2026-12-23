@@ -41,10 +41,12 @@ import { PagesPanel } from "./PagesPanel";
 import { CanvasBar } from "./CanvasBar";
 import { CropBar } from "./PictureCrop";
 import { canCrop, useCrop } from "@/store/crop";
-import { TopBar, type PanelDef } from "./TopBar";
+import { QuickBar } from "./QuickBar";
+import { Rail, type PanelDef } from "./Rail";
+import { TopBar } from "./TopBar";
 import { useFx } from "@/store/fx";
 import { usePages } from "@/store/pages";
-import { useUi, type Mode, type Panel } from "@/store/ui";
+import { PANEL_KEYS, useUi, type Mode, type Panel } from "@/store/ui";
 import { CmsView, SettingsView } from "./views";
 import { CloudContext, type CloudInfo } from "@/components/cloud/context";
 import { CommentsPanel } from "@/components/cloud/CommentsPanel";
@@ -65,22 +67,22 @@ class EditorPointerSensor extends PointerSensor {
   ];
 }
 
-type DragData = { kind: "new"; build: () => Block; label: string } | { kind: "move"; id: string; label: string } | { kind: "motion"; motion: Motion; label: string };
+/** `from`: the library tile it was dragged out of. */
+type DragData = { kind: "new"; build: () => Block; label: string; } | { kind: "move"; id: string; label: string } | { kind: "motion"; motion: Motion; label: string };
 
-/** `mode`: shown only in that workspace. Others are in all of them. */
-const PANELS: (PanelDef & { mode?: Mode })[] = [
-  { id: "motion", label: "Effects", icon: "motion", place: "tab", mode: "motion" },
-  { id: "data", label: "Data", icon: "table", place: "tab", mode: "app" },
-  { id: "add", label: "Elements", icon: "plus2", place: "tab" },
-  { id: "pages", label: "Pages", icon: "page", place: "tab" },
-  { id: "layers", label: "Layers", icon: "layers", place: "tab" },
-  { id: "assets", label: "Assets", icon: "assets", place: "tab" },
-  { id: "theme", label: "Brand kit", icon: "theme", place: "left" },
-  { id: "cms", label: "CMS", icon: "cms", place: "left" },
-  { id: "comments", label: "Comments", icon: "comment", place: "right" },
-  { id: "history", label: "History", icon: "history", place: "right" },
-  { id: "check", label: "Site check", icon: "check", place: "right" },
-  { id: "settings", label: "Settings", icon: "settings", place: "right" },
+const PANELS: PanelDef[] = [
+  { id: "add", label: "Add", icon: "plus", place: "rail" },
+  { id: "pages", label: "Pages", icon: "page", place: "rail" },
+  { id: "layers", label: "Layers", icon: "layers", place: "rail" },
+  { id: "assets", label: "Assets", icon: "assets", place: "rail" },
+  { id: "theme", label: "Brand kit", icon: "theme", place: "rail" },
+  { id: "motion", label: "Motion", icon: "motion", place: "rail" },
+  { id: "cms", label: "CMS", icon: "cms", place: "rail" },
+  { id: "data", label: "Data", icon: "table", place: "rail" },
+  { id: "check", label: "Check", icon: "check", place: "foot" },
+  { id: "history", label: "History", icon: "history", place: "more" },
+  { id: "settings", label: "Settings", icon: "settings", place: "more" },
+  { id: "comments", label: "Comments", icon: "comment", place: "bar" },
 ];
 
 type OverData = { blockId: string; zone: "canvas" | "layers" };
@@ -129,8 +131,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
   // Which panels this person can use. Comments only exist with accounts.
   const panels = PANELS.filter((r) => {
     if (r.id === "comments") return !!cloud;
-    if (!editable) return r.id === "layers" || r.id === "pages";
-    return !r.mode || r.mode === mode;
+    return editable || r.id === "layers" || r.id === "pages";
   });
   const panel: Panel = panels.some((r) => r.id === wantedPanel) ? wantedPanel : "layers";
   // Clicking a comment pin on the canvas opens the comments panel.
@@ -138,6 +139,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
   useEffect(() => {
     if (commentFocus) setPanel("comments");
   }, [commentFocus, setPanel]);
+  const drawerClosed = useUi((s) => s.drawerClosed);
   const [zoom, setZoom] = useState(1);
   const [inspectorHidden, toggleInspector] = usePanelHidden("inspector");
   const [timelineHidden, toggleTimeline] = usePanelHidden("timeline");
@@ -375,17 +377,9 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
         )}
         {preview && <MotionOff preview />}
         <main style={{ flex: 1, display: "flex", minHeight: 0, position: "relative" }}>
-          {!preview && !fullView && (
-            <aside className="sb-side sb-side--left">
-              <div className="sb-tabs" role="group" aria-label="Left panel">
-                {panels
-                  .filter((p) => p.place === "tab")
-                  .map((p) => (
-                    <button key={p.id} aria-pressed={panel === p.id} onClick={() => setPanel(p.id)}>
-                      {p.label}
-                    </button>
-                  ))}
-              </div>
+          {!preview && <Rail panels={panels} panel={panel} full={fullView} editable={editable} />}
+          {!preview && !fullView && !drawerClosed && (
+            <aside className="sb-side sb-side--left" aria-label="Left panel">
               <div className="sb-side-body">
               {panel === "add" && <Library />}
               {panel === "data" && <DataPanel />}
@@ -410,6 +404,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                     <Canvas onZoom={setZoom} />
                   </CanvasBoundary>
                   <CanvasBar zoom={zoom} />
+                  {editable && !preview && <QuickBar off={!!drag} settingsOpen={!inspectorHidden} onSettings={toggleInspector} />}
                   <CropBar />
                 </div>
                 {!preview && mode === "motion" && (
@@ -440,10 +435,10 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
                   <button
                     className="sb-icon-btn sb-panel-toggle sb-inspector-toggle"
                     data-floating={inspectorHidden || undefined}
-                    aria-label="Right panel"
+                    aria-label="All settings"
                     aria-expanded={!inspectorHidden}
                     aria-controls="sb-inspector"
-                    title={inspectorHidden ? "Show the right panel" : "Hide the right panel"}
+                    title={inspectorHidden ? "Show all settings" : "Close all settings"}
                     onClick={toggleInspector}
                   >
                     <Icon name="panelRight" size={17} />
@@ -490,7 +485,11 @@ function usePanelHidden(panel: "inspector" | "timeline") {
   const hidden = useUi((s) => s.hiddenPanels[panel]);
   const { hidePanel } = useUi.getState();
   // Before the first paint, so a hidden panel doesn't flash open.
-  useLayoutEffect(() => hidePanel(panel, localStorage.getItem(`sb:${panel}`) === "hidden"), [hidePanel, panel]);
+  // All settings start closed, so the page gets the room; the keyframe editor starts open.
+  useLayoutEffect(() => {
+    const kept = localStorage.getItem(PANEL_KEYS[panel]);
+    if (kept) hidePanel(panel, kept === "hidden");
+  }, [hidePanel, panel]);
   return [hidden, () => hidePanel(panel, !hidden)] as const;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/editor/icons";
 
 /** A dialog that opens when it is mounted. */
@@ -95,16 +95,25 @@ export function AskDialog({
   );
 }
 
-export type MenuItem = { label: string; icon?: string; danger?: boolean; checked?: boolean; run: () => void } | "line";
+export type MenuItem = { label: string; icon?: string; danger?: boolean; checked?: boolean; disabled?: boolean; keys?: string; run: () => void } | "line";
 
-/** A button that opens a list of actions. Arrow keys move, Escape closes. */
-export function Menu({ label, className, trigger, items, align = "left" }: { label: string; className: string; trigger: ReactNode; items: MenuItem[]; align?: "left" | "right" }) {
+/** A button that opens a list of actions. Arrow keys move, Escape closes. `beside` and `below`: opens there, out of any scrolling list or bar it sits in. */
+export function Menu({ label, className, trigger, items, align = "left", beside, below, pressed }: { label: string; className: string; trigger: ReactNode; items: MenuItem[]; align?: "left" | "right"; beside?: boolean; below?: boolean; pressed?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const buttons = () => [...(box.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? [])];
+  const buttons = () => [...(box.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+  const [spot, setSpot] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    const list = box.current?.querySelector<HTMLElement>(".sb-menu");
+    if (!open || !(beside || below) || !list) return;
+    const at = box.current!.getBoundingClientRect();
+    if (below) return setSpot({ position: "fixed", left: Math.max(8, Math.min(at.left, innerWidth - list.offsetWidth - 8)), top: at.bottom + 6 });
+    setSpot({ position: "fixed", left: at.right + 6, top: Math.max(8, Math.min(at.top, innerHeight - list.offsetHeight - 8)), bottom: "auto" });
+  }, [open, beside, below]);
   useEffect(() => {
     if (!open) return;
-    buttons()[0]?.focus();
+    const list = buttons();
+    (list.find((b) => b.ariaChecked === "true") ?? list[0])?.focus();
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -128,11 +137,11 @@ export function Menu({ label, className, trigger, items, align = "left" }: { lab
         e.preventDefault();
       }}
     >
-      <button type="button" className={className} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={className} aria-label={label} data-on={pressed || undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {trigger}
       </button>
       {open && (
-        <div className="sb-menu" role="menu" aria-label={label} data-align={align}>
+        <div className="sb-menu" role="menu" aria-label={label} data-align={align} style={beside || below ? spot : undefined}>
           {items.map((it, i) =>
             it === "line" ? (
               <hr key={i} />
@@ -143,13 +152,15 @@ export function Menu({ label, className, trigger, items, align = "left" }: { lab
                 role={it.checked === undefined ? "menuitem" : "menuitemradio"}
                 aria-checked={it.checked}
                 data-danger={it.danger || undefined}
+                disabled={it.disabled}
                 onClick={() => {
                   setOpen(false);
                   it.run();
                 }}
               >
                 <span className="sb-menu-icon">{it.checked ? <Icon name="check" size={14} /> : it.icon ? <Icon name={it.icon} size={15} /> : null}</span>
-                {it.label}
+                <span className="sb-menu-text">{it.label}</span>
+                {it.keys && <kbd>{it.keys}</kbd>}
               </button>
             ),
           )}

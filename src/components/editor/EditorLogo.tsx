@@ -3,6 +3,8 @@
 import { useState, type MouseEvent } from "react";
 import { HOME, HomeLogo } from "@/components/HomeLogo";
 import { AskDialog } from "@/components/cloud/ui";
+import { cloudEnabled } from "@/lib/cloud/config";
+import { Icon } from "./icons";
 import { flushPage, useEditor } from "@/store/editor";
 import { flushProject, projectSaving, useProject } from "@/store/project";
 
@@ -23,7 +25,7 @@ async function saveAll(): Promise<boolean> {
   return useEditor.getState().saveState !== "error" && !useProject.getState().saveError;
 }
 
-/** The SB mark in the editor: saves first, and asks before leaving if that didn't work. */
+/** The way back to the projects: saves first, and asks before leaving if that didn't work. */
 export function EditorLogo() {
   const [asking, setAsking] = useState(false);
   const leave = async (e: MouseEvent) => {
@@ -35,7 +37,14 @@ export function EditorLogo() {
   };
   return (
     <>
-      <HomeLogo onClick={(e) => void leave(e)} />
+      <HomeLogo onClick={(e) => void leave(e)}>
+        {cloudEnabled ? (
+          <>
+            <Icon name="back" size={18} />
+            <span className="sb-bar-word">Projects</span>
+          </>
+        ) : null}
+      </HomeLogo>
       {asking && (
         <AskDialog
           title="Leave without saving?"

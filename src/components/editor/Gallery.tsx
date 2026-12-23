@@ -65,7 +65,7 @@ export function GalleryBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; ed
           {Array.from({ length: gridCols(b, bp) * 2 }, (_, i) => (
             <div key={i} style={{ aspectRatio: "var(--pg-shape)", borderRadius: "var(--pg-radius)", background: "color-mix(in srgb, var(--site-accent) 10%, var(--site-surface))" }} />
           ))}
-          <div style={note}>Drop photos here, or add them in the panel on the right</div>
+          <div style={note}>Drop photos here, or add them in All settings</div>
         </div>
       )}
       {(progress || error) && (

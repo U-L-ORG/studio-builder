@@ -53,7 +53,12 @@ Whole sites, grouped by type of business (`src/lib/templates/index.ts`). A type'
 Integrations store a `secret_ref`, never the secret. A server-side vault encrypts values with `VAULT_ENCRYPTION_KEY`. The builder calls integrations through server routes only.
 
 ## Theme
-Tokens in `src/styles/tokens.css`, switched by `data-theme` on `<html>`.
+Tokens in `src/styles/tokens.css`, switched by `data-theme` on `<html>`. Every colour is worked out from two, `--ui-base` (bars and panels) and `--ui-accent` (buttons, the open tab), so a new token must follow from them too. Each person can change the two (Account settings, or More in the editor): `src/lib/ui-colors.ts` keeps them in their Supabase user metadata (`builder_colors`), which needs no table, and a copy in the browser for the first paint. `--canvasaccent` is the accent used for outlines on the page itself, which can be white or dark.
+
+### Editor layout
+- `Rail.tsx`: the named buttons on the left. `PANELS` in `EditorShell.tsx` says where each panel's button is: the rail, its foot, its More menu or the top bar. Motion and Data also switch the workspace (`mode` in `store/ui.ts`); going to a design panel leaves it.
+- `QuickBar.tsx`: the settings used most, floating by the selection. Its style controls use the same `useBlockStyle` as the Style tab. "All settings" opens the Inspector, which is closed until then.
+- `CanvasBar.tsx`: zoom, page background and commands, in the canvas's corner. Undo and the device switch are in `TopBar.tsx`.
 
 ## Permissions
 Roles live in `project_members` (owner, editor, commenter, viewer). Row level security (`supabase/migrations/0002_accounts_collab.sql`) enforces: members read; owners and editors write pages, versions and files; commenters comment; only owners share, change link access or delete. Policies use the security-definer `project_role()` so they don't recurse. Tables not used yet have RLS on and no policies (closed). Table and column grants (`0003_table_grants.sql`) are explicit: a new table or column the app writes needs its own grant. Publish permissions and approvals are a later layer.

@@ -7,6 +7,19 @@ import { FONTS, THEME_COLOR_LABELS, colorValue, type ThemeColorKey } from "@/lib
 import { useProject } from "@/store/project";
 import { Icon } from "./icons";
 
+/** Font weights a block can have, for a select. */
+export function WeightOptions() {
+  return (
+    <>
+      <option value="">Auto</option>
+      <option value="400">Regular</option>
+      <option value="500">Medium</option>
+      <option value="600">Semibold</option>
+      <option value="700">Bold</option>
+    </>
+  );
+}
+
 /** Shared inspector controls: colour, font, media, number, segmented. */
 
 export function ColorField({ label, value, onChange, allowNone = true, none }: {
@@ -18,7 +31,6 @@ export function ColorField({ label, value, onChange, allowNone = true, none }: {
   none?: { label: string; color: string };
 }) {
   const theme = useProject((s) => s.project.theme);
-  const addSwatch = useProject((s) => s.addSwatch);
   const [open, setOpen] = useState(false);
   const v = typeof value === "string" ? value : "";
   const resolved = v ? colorValue(v, theme) : none?.color;
@@ -29,7 +41,6 @@ export function ColorField({ label, value, onChange, allowNone = true, none }: {
       : v.startsWith("swatch:")
         ? (theme.swatches.find((s) => s.id === v.slice(7))?.name ?? "Missing swatch")
         : v;
-  const hex = resolved && /^#[0-9a-f]{6}$/i.test(resolved) ? resolved : "#000000";
 
   return (
     <div className="sb-field">
@@ -47,55 +58,61 @@ export function ColorField({ label, value, onChange, allowNone = true, none }: {
       </div>
       {open && (
         <div className="sb-color-pop">
-          <div className="sb-color-group">Theme</div>
-          <div className="sb-swatches">
-            {(Object.keys(theme.colors) as ThemeColorKey[]).map((k) => (
-              <button
-                key={k}
-                className="sb-swatch-btn"
-                aria-label={THEME_COLOR_LABELS[k]}
-                title={THEME_COLOR_LABELS[k]}
-                aria-pressed={v === `theme:${k}`}
-                style={{ background: theme.colors[k] }}
-                onClick={() => {
-                  onChange(`theme:${k}`);
-                  setOpen(false);
-                }}
-              />
-            ))}
-          </div>
-          {theme.swatches.length > 0 && (
-            <>
-              <div className="sb-color-group">Saved</div>
-              <div className="sb-swatches">
-                {theme.swatches.map((s) => (
-                  <button
-                    key={s.id}
-                    className="sb-swatch-btn"
-                    aria-label={s.name}
-                    title={s.name}
-                    aria-pressed={v === `swatch:${s.id}`}
-                    style={{ background: s.value }}
-                    onClick={() => {
-                      onChange(`swatch:${s.id}`);
-                      setOpen(false);
-                    }}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-          <div className="sb-color-group">Custom</div>
-          <div className="sb-color-custom">
-            <input type="color" aria-label="Pick a custom colour" value={hex} onChange={(e) => onChange(e.target.value)} />
-            <HexInput value={v.startsWith("#") ? v : ""} onCommit={onChange} />
-            <button className="sb-btn sb-btn--sm" disabled={!resolved} onClick={() => resolved && addSwatch(resolved)} title="Save to the theme's swatches">
-              Save
-            </button>
-          </div>
+          <ColorChoices value={v} resolved={resolved} onChange={onChange} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>
+  );
+}
+
+/** The theme's colours, the saved ones, and any other. `onDone`: a ready-made one was picked. */
+export function ColorChoices({ value: v, resolved, onChange, onDone }: { value: string; resolved: string | undefined; onChange: (v: string) => void; onDone?: () => void }) {
+  const theme = useProject((s) => s.project.theme);
+  const addSwatch = useProject((s) => s.addSwatch);
+  const hex = resolved && /^#[0-9a-f]{6}$/i.test(resolved) ? resolved : "#000000";
+  return (
+    <>
+      <div className="sb-color-group">Theme</div>
+      <div className="sb-swatches">
+        {(Object.keys(theme.colors) as ThemeColorKey[]).map((k) => (
+          <button
+            key={k}
+            className="sb-swatch-btn"
+            aria-label={THEME_COLOR_LABELS[k]}
+            title={THEME_COLOR_LABELS[k]}
+            aria-pressed={v === `theme:${k}`}
+            style={{ background: theme.colors[k] }}
+            onClick={() => (onChange(`theme:${k}`), onDone?.())}
+          />
+        ))}
+      </div>
+      {theme.swatches.length > 0 && (
+        <>
+          <div className="sb-color-group">Saved</div>
+          <div className="sb-swatches">
+            {theme.swatches.map((s) => (
+              <button
+                key={s.id}
+                className="sb-swatch-btn"
+                aria-label={s.name}
+                title={s.name}
+                aria-pressed={v === `swatch:${s.id}`}
+                style={{ background: s.value }}
+                onClick={() => (onChange(`swatch:${s.id}`), onDone?.())}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      <div className="sb-color-group">Custom</div>
+      <div className="sb-color-custom">
+        <input type="color" aria-label="Pick a custom colour" value={hex} onChange={(e) => onChange(e.target.value)} />
+        <HexInput value={v.startsWith("#") ? v : ""} onCommit={onChange} />
+        <button className="sb-btn sb-btn--sm" disabled={!resolved} onClick={() => resolved && addSwatch(resolved)} title="Save to the theme's swatches">
+          Save
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -119,26 +136,35 @@ function HexInput({ value, onCommit }: { value: string; onCommit: (v: string) =>
 }
 
 export function FontField({ label, value, onChange, themeOptions = true }: { label: string; value: unknown; onChange: (v: string) => void; themeOptions?: boolean }) {
-  const theme = useProject((s) => s.project.theme);
   const v = typeof value === "string" ? value : "";
   return (
     <label className="sb-field">
       <span>{label}</span>
       <select value={v} onChange={(e) => onChange(e.target.value)} style={{ fontFamily: v && !v.startsWith("theme:") ? `'${v}'` : undefined }}>
-        {themeOptions && <option value="">Inherit</option>}
-        {themeOptions && <option value="theme:heading">Theme heading ({theme.headingFont})</option>}
-        {themeOptions && <option value="theme:body">Theme body ({theme.bodyFont})</option>}
-        {(["Sans", "Serif", "Display", "Mono"] as const).map((k) => (
-          <optgroup key={k} label={k}>
-            {FONTS.filter((f) => f.kind === k).map((f) => (
-              <option key={f.name} value={f.name}>
-                {f.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        <FontOptions themeOptions={themeOptions} />
       </select>
     </label>
+  );
+}
+
+/** Every font a block can have, for a select. `automatic`: the name of having none picked. */
+export function FontOptions({ themeOptions = true, automatic = "Inherit" }: { themeOptions?: boolean; automatic?: string }) {
+  const theme = useProject((s) => s.project.theme);
+  return (
+    <>
+      {themeOptions && <option value="">{automatic}</option>}
+      {themeOptions && <option value="theme:heading">Theme heading ({theme.headingFont})</option>}
+      {themeOptions && <option value="theme:body">Theme body ({theme.bodyFont})</option>}
+      {(["Sans", "Serif", "Display", "Mono"] as const).map((k) => (
+        <optgroup key={k} label={k}>
+          {FONTS.filter((f) => f.kind === k).map((f) => (
+            <option key={f.name} value={f.name}>
+              {f.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
   );
 }
 

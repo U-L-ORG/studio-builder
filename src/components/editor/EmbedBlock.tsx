@@ -34,7 +34,7 @@ export function EmbedBlock({ b, editable, fill }: { b: Block; editable: boolean;
     const bad = b.props.mode !== "html" && typeof b.props.url === "string" && b.props.url.trim();
     return (
       <div style={{ ...shell, display: "grid", placeItems: "center", padding: 12, textAlign: "center", background: "color-mix(in srgb, var(--fg) 6%, transparent)", color: "color-mix(in srgb, var(--fg) 60%, transparent)", fontSize: 13 }}>
-        {editable ? (bad ? "This link can't be embedded. Use an https:// address or the service's <iframe> code." : "Paste a link or code in the inspector") : ""}
+        {editable ? (bad ? "This link can't be embedded. Use an https:// address or the service's <iframe> code." : "Paste a link or code in All settings") : ""}
       </div>
     );
   }

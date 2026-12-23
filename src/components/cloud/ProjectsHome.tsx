@@ -29,6 +29,7 @@ import {
 import { liveSites, siteHost } from "@/lib/cloud/publish";
 import { ownSites } from "@/lib/cloud/own-vercel";
 import { HomeLogo } from "@/components/HomeLogo";
+import { UiColorsDialog } from "@/components/UiColors";
 import { Icon } from "@/components/editor/icons";
 import { AccountDialog } from "./AccountDialog";
 import { Avatar } from "./Avatar";
@@ -58,7 +59,7 @@ type Sort = keyof typeof SORTS;
 /** "all", "archive", "shared" (projects of workspaces this person isn't in) or a folder's id. */
 type View = string;
 type Ask =
-  | { kind: "account" | "team" | "workspace" | "project" | "import" | "folder" }
+  | { kind: "account" | "colors" | "team" | "workspace" | "project" | "import" | "folder" }
   | { kind: "renameFolder" | "deleteFolder"; folder: Folder }
   | { kind: "rename" | "move" | "copy" | "delete"; project: HomeProject };
 
@@ -71,6 +72,8 @@ export function ProjectsHome() {
   const [home, setHome] = useState<Home | null>(null);
   /** Addresses of the live sites, by project. */
   const [sites, setSites] = useState<Record<string, string>>({});
+  /** Whether both places sites are published to have answered. Until then a card doesn't say "Not published". */
+  const [sitesKnown, setSitesKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wsId, setWsId] = useState<string | null>(null);
   const [view, setView] = useState<View>("all");
@@ -97,8 +100,10 @@ export function ProjectsHome() {
     void currentUser().then(setMe);
     void load();
     // From the shared account first, then the builder's own key: that is where Publish sends sites when there is one.
-    void liveSites().then((s) => setSites((own) => ({ ...s, ...own })), () => {});
-    void ownSites().then((s) => setSites((shared) => ({ ...shared, ...s })), () => {});
+    void Promise.all([
+      liveSites().then((s) => setSites((own) => ({ ...s, ...own }))),
+      ownSites().then((s) => setSites((shared) => ({ ...shared, ...s }))),
+    ]).then(() => setSitesKnown(true), () => {});
     const saved = localStorage.getItem("sb:sort");
     if (saved && saved in SORTS) setSort(saved as Sort);
     setWsId(new URLSearchParams(location.search).get("w") ?? localStorage.getItem("sb:workspace"));
@@ -168,14 +173,15 @@ export function ProjectsHome() {
 
   const navItem = (id: View, icon: string, label: string, count?: number) => (
     <button
-      className="sb-home-nav-item"
+      className="sb-rail-btn"
       aria-current={(at === id && !words) || undefined}
+      title={count === undefined ? undefined : `${label}: ${count} ${count === 1 ? "project" : "projects"}`}
       onClick={() => {
         setView(id);
         setQ("");
       }}
     >
-      <Icon name={icon} size={16} />
+      <Icon name={icon} size={23} />
       <span>{label}</span>
       {!!count && <small>{count}</small>}
     </button>
@@ -183,203 +189,232 @@ export function ProjectsHome() {
 
   return (
     <div className="sb-home">
-      <aside className="sb-home-side">
-        {home?.ready && ws ? (
-          <Menu
-            label={`Workspace: ${ws.name}`}
-            className="sb-home-ws"
-            trigger={
-              <>
-                <span className="sb-home-ws-letter" aria-hidden="true">
-                  {ws.name[0].toUpperCase()}
-                </span>
-                <strong>{ws.name}</strong>
-                <Icon name="chevron" size={14} />
-              </>
-            }
-            items={[
-              ...spaces.map((w) => ({ label: w.name, checked: w.id === ws.id, run: () => pick(w.id) })),
-              "line",
-              { label: "New workspace…", icon: "plus", run: () => setAsk({ kind: "workspace" }) },
-              { label: "People and settings…", icon: "settings", run: () => setAsk({ kind: "team" }) },
-            ]}
-          />
-        ) : (
-          <div className="sb-home-ws">
-            <HomeLogo />
-            <strong>Studio Builder</strong>
-          </div>
-        )}
-        <label className="sb-search">
-          <Icon name="search" size={14} />
-          <span className="sb-visually-hidden">Search projects</span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" />
-        </label>
-        <nav className="sb-home-nav" aria-label="Projects">
-          <h2>Projects</h2>
-          {navItem("all", "grid", "All")}
-          {shared.length > 0 && home?.ready && navItem("shared", "share", "Shared with me", shared.length)}
-          {folders.map((f) => (
-            <div
-              key={f.id}
-              className="sb-home-folder"
-              onDragOver={(e) => {
-                if (!mayAdd || !e.dataTransfer.types.includes(DRAG)) return;
-                e.preventDefault();
-                e.currentTarget.dataset.over = "";
-              }}
-              onDragLeave={(e) => delete e.currentTarget.dataset.over}
-              onDrop={(e) => {
-                delete e.currentTarget.dataset.over;
-                const id = e.dataTransfer.getData(DRAG);
-                if (id) void run(() => fileProject(id, f.id));
-              }}
-            >
-              {navItem(f.id, "folder", f.name, inWs.filter((p) => p.folderId === f.id && !p.archived).length)}
-              {mayAdd && (
-                <Menu
-                  label={`Folder options: ${f.name}`}
-                  className="sb-icon-btn sb-icon-btn--sm"
-                  align="right"
-                  trigger={<Icon name="more" size={15} />}
-                  items={[
-                    { label: "Rename", icon: "rename", run: () => setAsk({ kind: "renameFolder", folder: f }) },
-                    { label: "Delete folder…", icon: "trash", danger: true, run: () => setAsk({ kind: "deleteFolder", folder: f }) },
-                  ]}
-                />
-              )}
-            </div>
-          ))}
-          {home?.ready && navItem("archive", "archive", "Archive")}
-          {home?.ready && mayAdd && (
-            <button className="sb-home-nav-item" onClick={() => setAsk({ kind: "folder" })}>
-              <Icon name="plus" size={16} />
-              <span>New folder…</span>
-            </button>
+      <header className="sb-home-top">
+        <div className="sb-topbar-start">
+          <HomeLogo />
+          {home?.ready && ws ? (
+            <Menu
+              label={`Workspace: ${ws.name}`}
+              className="sb-home-ws"
+              trigger={
+                <>
+                  <strong>{ws.name}</strong>
+                  <Icon name="chevron" size={15} />
+                </>
+              }
+              items={[
+                ...spaces.map((w) => ({ label: w.name, checked: w.id === ws.id, run: () => pick(w.id) })),
+                "line",
+                { label: "New workspace…", icon: "plus", run: () => setAsk({ kind: "workspace" }) },
+                { label: "People and settings…", icon: "settings", run: () => setAsk({ kind: "team" }) },
+              ]}
+            />
+          ) : (
+            <strong className="sb-home-ws">Studio Builder</strong>
           )}
-        </nav>
-        <div className="sb-home-foot">
+        </div>
+        <label className="sb-search">
+          <Icon name="search" size={17} />
+          <span className="sb-visually-hidden">Search projects</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" />
+        </label>
+        <div className="sb-topbar-end">
           {home?.ready && ws && (
-            <div className="sb-home-invite">
-              <button className="sb-btn" onClick={() => setAsk({ kind: "team" })}>
-                <Icon name="users" size={15} />
-                {isAdmin(ws.role) ? "Invite your team" : "See your team"}
+            <>
+              <button className="sb-btn sb-btn--quiet" onClick={() => setAsk({ kind: "team" })}>
+                <Icon name="users" size={18} />
+                <span className="sb-bar-word">{isAdmin(ws.role) ? "Invite your team" : "See your team"}</span>
               </button>
               {isAdmin(ws.role) && (
-                <button className="sb-btn" onClick={() => void copyLink()}>
-                  {copied ? "Copied" : "Copy link"}
+                <button className="sb-btn sb-btn--quiet" title="Copy the invite link" onClick={() => void copyLink()}>
+                  <Icon name={copied ? "check" : "link"} size={17} />
+                  <span className="sb-bar-word">{copied ? "Copied" : "Copy link"}</span>
                 </button>
               )}
-            </div>
+            </>
           )}
           {me && (
             <Menu
               label={`Account: ${me.email}`}
               className="sb-home-me"
+              align="right"
               trigger={
                 <>
-                  <Avatar name={me.name} id={me.id} size={24} />
+                  <Avatar name={me.name} id={me.id} size={30} />
                   <span>{me.name}</span>
                 </>
               }
               items={[
                 { label: "Account settings…", icon: "settings", run: () => setAsk({ kind: "account" }) },
+                { label: "Builder colours…", icon: "theme", run: () => setAsk({ kind: "colors" }) },
                 { label: "Sign out", icon: "back", run: () => void leave() },
               ]}
             />
           )}
         </div>
-      </aside>
-
-      <main className="sb-home-main">
-        {home && !home.ready && (
-          <p className="sb-home-note" role="status">
-            Workspaces, folders and the archive need a database update: run <code>supabase/migrations/0004_team_workspaces.sql</code>. Your projects work as before until then.
-          </p>
-        )}
-        <header className="sb-home-head">
-          <h1>{words ? `Results for “${q.trim()}”` : at === "archive" ? "Archive" : at === "shared" ? "Shared with me" : (folder?.name ?? "All")}</h1>
-          <select
-            className="sb-input"
-            aria-label="Sort by"
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value as Sort);
-              localStorage.setItem("sb:sort", e.target.value);
-            }}
-          >
-            {Object.entries(SORTS).map(([k, s]) => (
-              <option key={k} value={k}>
-                {s.label}
-              </option>
+      </header>
+      <div className="sb-home-body">
+        <nav className="sb-rail" aria-label="Projects">
+          <div className="sb-rail-list">
+            {navItem("all", "grid", "All")}
+            {shared.length > 0 && home?.ready && navItem("shared", "share", "Shared with me", shared.length)}
+            {folders.map((f) => (
+              <div
+                key={f.id}
+                className="sb-home-folder"
+                onDragOver={(e) => {
+                  if (!mayAdd || !e.dataTransfer.types.includes(DRAG)) return;
+                  e.preventDefault();
+                  e.currentTarget.dataset.over = "";
+                }}
+                onDragLeave={(e) => delete e.currentTarget.dataset.over}
+                onDrop={(e) => {
+                  delete e.currentTarget.dataset.over;
+                  const id = e.dataTransfer.getData(DRAG);
+                  if (id) void run(() => fileProject(id, f.id));
+                }}
+              >
+                {navItem(f.id, "folder", f.name, inWs.filter((p) => p.folderId === f.id && !p.archived).length)}
+                {mayAdd && (
+                  <Menu
+                    label={`Folder options: ${f.name}`}
+                    className="sb-icon-btn sb-icon-btn--sm"
+                    beside
+                    trigger={<Icon name="more" size={15} />}
+                    items={[
+                      { label: "Rename", icon: "rename", run: () => setAsk({ kind: "renameFolder", folder: f }) },
+                      { label: "Delete folder…", icon: "trash", danger: true, run: () => setAsk({ kind: "deleteFolder", folder: f }) },
+                    ]}
+                  />
+                )}
+              </div>
             ))}
-          </select>
-          {(mayAdd || (home && !home.ready)) && (
-            <>
-              <button className="sb-btn" title="Open a zip from the Export button as a new project" onClick={() => setAsk({ kind: "import" })}>
-                Import project
+            {home?.ready && navItem("archive", "archive", "Archive")}
+            {home?.ready && mayAdd && (
+              <button className="sb-rail-btn" onClick={() => setAsk({ kind: "folder" })}>
+                <Icon name="plus" size={23} />
+                <span>New folder</span>
               </button>
-              <button className="sb-btn sb-btn--primary" onClick={() => setAsk({ kind: "project" })}>
-                New project
-              </button>
-            </>
-          )}
-        </header>
-        {error && (
-          <p className="sb-error" role="alert">
-            {error}
-          </p>
-        )}
-        {!home && !error && <p className="sb-hint">Loading…</p>}
-        {home && !list.length && (
-          <div className="sb-home-empty">
-            <strong>{words ? "No projects match" : at === "archive" ? "Nothing archived" : folder ? "This folder is empty" : "No projects yet"}</strong>
-            <span>
-              {words
-                ? "Try another name, or look in the archive."
-                : at === "archive"
-                  ? "Archive finished projects to keep the list short. They stay here and still open."
-                  : folder
-                    ? "Drag a project onto the folder, or choose Move to… in its menu."
-                    : mayAdd || !home.ready
-                      ? "Create the first one, or invite your team to bring theirs."
-                      : "Projects people add to this workspace show up here."}
-            </span>
+            )}
           </div>
-        )}
-        <ul className="sb-home-grid">
-          {list.map((p) => (
-            <li
-              key={p.id}
-              className="sb-card"
-              draggable={mayAdd && at !== "shared"}
-              onDragStart={(e) => {
-                e.dataTransfer.setData(DRAG, p.id);
-                e.dataTransfer.effectAllowed = "move";
+          {me && (
+            <button className="sb-rail-btn" onClick={() => setAsk({ kind: "account" })}>
+              <Icon name="settings" size={23} />
+              <span>Settings</span>
+            </button>
+          )}
+        </nav>
+
+        <main className="sb-home-main">
+          {home && !home.ready && (
+            <p className="sb-home-note" role="status">
+              Workspaces, folders and the archive need a database update: run <code>supabase/migrations/0004_team_workspaces.sql</code>. Your projects work as before until then.
+            </p>
+          )}
+          <header className="sb-home-head">
+            <h1>{words ? `Results for “${q.trim()}”` : at === "archive" ? "Archive" : at === "shared" ? "Shared with me" : (folder?.name ?? "All projects")}</h1>
+            <select
+              className="sb-home-sort"
+              aria-label="Sort by"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as Sort);
+                localStorage.setItem("sb:sort", e.target.value);
               }}
             >
-              {/* Beside the link, not in it: the page drawn here has links of its own. */}
-              <ProjectThumb id={p.id} version={p.updatedAt} />
-              <Link href={`/p/${p.id}`} className="sb-card-link" draggable={false}>
-                <strong>{p.name}</strong>
-                <small>
-                  {p.viewedAt && sort !== "edited" ? `Viewed ${ago(p.viewedAt)}` : `Edited ${ago(p.updatedAt)}`}
-                  {p.role !== "owner" && ` · ${ROLE_LABELS[p.role]}`}
-                </small>
-              </Link>
-              {sites[p.id] && (
-                <a className="sb-btn sb-btn--sm sb-card-site" href={sites[p.id]} target="_blank" rel="noopener noreferrer" draggable={false} title={`Open the live site: ${siteHost(sites[p.id])}`}>
-                  <Icon name="external" size={14} />
-                  Access Live URL
-                </a>
-              )}
-              <Menu label={`Options for ${p.name}`} className="sb-icon-btn sb-icon-btn--sm" align="right" trigger={<Icon name="more" size={16} />} items={projectMenu(p)} />
-            </li>
-          ))}
-        </ul>
-      </main>
+              {Object.entries(SORTS).map(([k, s]) => (
+                <option key={k} value={k}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            {(mayAdd || (home && !home.ready)) && (
+              <>
+                <button className="sb-btn" title="Open a zip from the Export button as a new project" onClick={() => setAsk({ kind: "import" })}>
+                  <Icon name="upload" size={17} />
+                  Import project
+                </button>
+                <button className="sb-btn sb-btn--primary" onClick={() => setAsk({ kind: "project" })}>
+                  <Icon name="plus" size={17} />
+                  New project
+                </button>
+              </>
+            )}
+          </header>
+          {error && (
+            <p className="sb-error" role="alert">
+              {error}
+            </p>
+          )}
+          {!home && !error && <p className="sb-hint">Loading…</p>}
+          {home && !list.length && (
+            <div className="sb-home-empty">
+              <strong>{words ? "No projects match" : at === "archive" ? "Nothing archived" : folder ? "This folder is empty" : "No projects yet"}</strong>
+              <span>
+                {words
+                  ? "Try another name, or look in the archive."
+                  : at === "archive"
+                    ? "Archive finished projects to keep the list short. They stay here and still open."
+                    : folder
+                      ? "Drag a project onto the folder, or choose Move to… in its menu."
+                      : mayAdd || !home.ready
+                        ? "Create the first one, or invite your team to bring theirs."
+                        : "Projects people add to this workspace show up here."}
+              </span>
+            </div>
+          )}
+          <ul className="sb-home-grid">
+            {list.map((p) => (
+              <li
+                key={p.id}
+                className="sb-card"
+                draggable={mayAdd && at !== "shared"}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DRAG, p.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+              >
+                {/* Beside the link, not in it: the page drawn here has links of its own. */}
+                <ProjectThumb id={p.id} version={p.updatedAt} />
+                <Link href={`/p/${p.id}`} className="sb-card-link" draggable={false}>
+                  <strong>{p.name}</strong>
+                  <small>
+                    {p.viewedAt && sort !== "edited" ? `Viewed ${ago(p.viewedAt)}` : `Edited ${ago(p.updatedAt)}`}
+                    {p.role !== "owner" && ` · ${ROLE_LABELS[p.role]}`}
+                  </small>
+                </Link>
+                {(sites[p.id] || sitesKnown) && (
+                  <span className="sb-card-state" data-live={!!sites[p.id] || undefined}>
+                    {sites[p.id] ? "Live" : "Not published"}
+                  </span>
+                )}
+                <div className="sb-card-row">
+                  <Link href={`/p/${p.id}`} className="sb-btn sb-btn--plain" draggable={false} aria-label={`${canEdit(p.role) ? "Edit" : "Open"} ${p.name}`}>
+                    {canEdit(p.role) ? "Edit" : "Open"}
+                  </Link>
+                  {sites[p.id] ? (
+                    <a className="sb-btn" href={sites[p.id]} target="_blank" rel="noopener noreferrer" draggable={false} title={`Open the live site: ${siteHost(sites[p.id])}`}>
+                      <Icon name="external" size={15} />
+                      Access Live URL
+                    </a>
+                  ) : (
+                    canEdit(p.role) &&
+                    sitesKnown && (
+                      <Link href={`/p/${p.id}?publish`} className="sb-btn" draggable={false} aria-label={`Publish ${p.name}`}>
+                        Publish
+                      </Link>
+                    )
+                  )}
+                  <Menu label={`Options for ${p.name}`} className="sb-icon-btn" align="right" trigger={<Icon name="more" size={18} />} items={projectMenu(p)} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </main>
+      </div>
 
       {ask?.kind === "account" && me && <AccountDialog me={me} onChange={setMe} onClose={close} />}
+      {ask?.kind === "colors" && <UiColorsDialog onClose={close} />}
       {ask?.kind === "team" && ws && me && <TeamDialog key={ws.id} workspace={ws} meId={me.id} onChange={load} onClose={close} />}
       {ask?.kind === "workspace" && (
         <AskDialog
@@ -443,7 +478,7 @@ export function ProjectsHome() {
       {ask?.kind === "deleteFolder" && (
         <AskDialog
           title={`Delete “${ask.folder.name}”?`}
-          text="Its projects stay in the workspace, under All."
+          text="Its projects stay in the workspace, under All projects."
           action="Delete folder"
           danger
           onClose={close}

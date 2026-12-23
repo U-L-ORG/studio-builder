@@ -24,6 +24,8 @@ async function show(i: Issue) {
     return;
   }
   useEditor.getState().select(i.blockId);
+  // What to fix is in the block's settings.
+  useUi.getState().hidePanel("inspector", false);
   requestAnimationFrame(() => document.querySelector(`[data-block-id="${CSS.escape(i.blockId!)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
 }
 

@@ -289,7 +289,7 @@ function SaveSettings({ a, tables, def, fields, onDetailPage, disabled, onChange
         <label className="sb-field">
           <span>Table</span>
           <select value={def ? a.table : ""} disabled={disabled} onChange={(e) => onChange({ ...a, table: e.target.value, values: [] })}>
-            <option value="">{tables.length ? "Choose a table" : "No tables: connect one in App → Data"}</option>
+            <option value="">{tables.length ? "Choose a table" : "No tables: connect one in the Data panel"}</option>
             {tables.map((t) => (
               <option key={t.name} value={t.name}>
                 {humanize(t.name)}
