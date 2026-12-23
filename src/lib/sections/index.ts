@@ -3,6 +3,7 @@ import { findBlock, flatten } from "../tree";
 import { ABOUT } from "./about";
 import { BEFORE, HISTORY, JOBS, VIDEOS } from "./company";
 import { CONTACT } from "./contact";
+import { COUNTDOWNS } from "./countdowns";
 import { CTAS } from "./cta";
 import { EVENTS } from "./events";
 import { FAQS } from "./faqs";
@@ -42,6 +43,7 @@ const NAMES: Record<SectionKind, string> = {
   Menus: "Menu",
   Listings: "Listings",
   Events: "Events",
+  Countdowns: "Countdown",
   Comparisons: "Comparison",
   Portfolio: "Work",
   Galleries: "Gallery",
@@ -66,7 +68,7 @@ const NAMES: Record<SectionKind, string> = {
 export const KIND_GROUPS: { name: string; kinds: SectionKind[] }[] = [
   { name: "Top of the page", kinds: ["Headers", "Heroes"] },
   { name: "Your story", kinds: ["About", "Statements", "How it works", "History"] },
-  { name: "What you offer", kinds: ["Services", "Features", "Products", "Price lists", "Menus", "Listings", "Events", "Comparisons"] },
+  { name: "What you offer", kinds: ["Services", "Features", "Products", "Price lists", "Menus", "Listings", "Events", "Countdowns", "Comparisons"] },
   { name: "Your work", kinds: ["Portfolio", "Galleries", "Before and after", "Videos"] },
   { name: "Trust", kinds: ["Testimonials", "Numbers", "Client logos", "Awards and press", "Promises"] },
   { name: "People", kinds: ["Teams", "Jobs"] },
@@ -110,7 +112,7 @@ export function withBrand(b: Block, name: string): Block {
 export const SECTIONS: LibrarySection[] = [
   ...HEADERS, ...HEROES,
   ...ABOUT, ...STATEMENTS, ...STEPS_SECTIONS, ...HISTORY,
-  ...SERVICES, ...FEATURES, ...PRODUCTS, ...PRICES, ...MENUS, ...LISTINGS, ...EVENTS, ...COMPARISONS,
+  ...SERVICES, ...FEATURES, ...PRODUCTS, ...PRICES, ...MENUS, ...LISTINGS, ...EVENTS, ...COUNTDOWNS, ...COMPARISONS,
   ...PORTFOLIO, ...GALLERIES, ...BEFORE, ...VIDEOS,
   ...TESTIMONIALS, ...NUMBERS, ...LOGOS, ...AWARDS, ...PROMISES,
   ...TEAMS, ...JOBS,

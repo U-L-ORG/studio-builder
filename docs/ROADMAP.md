@@ -70,7 +70,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Dropdowns: a Dropdown element (Interactive) and a "Dropdown" switch on any button, each with a list of options that link like buttons do. The list is drawn above the whole page, so sections and sticky bars don't cut it off; works by tap and keyboard (`src/site/Dropdown.tsx`, `src/lib/dropdown.ts`)
    ✅ Dark and light look: visitors switch the site with a Dark/light switch element, which the Brand kit can put in a corner of the page; the second look's colours are worked out from the site's and can be changed (`src/lib/looks.ts`)
    ✅ Full-screen menu: a menu button whose links open over the whole screen, for phones. "Phone menu" on a selected header moves its links into one; bigger screens keep them (`src/site/FullMenu.tsx`, `src/lib/mobile-menu.ts`)
-   ✅ Countdown (Interactive): to a date and time in the business's time zone, the same moment for every visitor; five looks, words in the site's language, and a text, zeros or nothing once it is over (`src/site/Countdown.tsx`, `src/lib/countdown.ts`)
+   ✅ Countdown (Interactive): to a date and time in the business's time zone, the same moment for every visitor; five looks, words in the site's language, and a text, zeros or nothing once it is over; ten ready-made sections (`src/site/Countdown.tsx`, `src/lib/countdown.ts`)
    ✅ Announcement bar (More › Announcement bar): one line above every page, with a link, a close button and first and last day; stays closed for a visitor until the text changes (`src/site/AnnouncementBar.tsx`, `src/lib/announcement.ts`)
    ✅ Filters for visitors: buttons that narrow a Collection list, a Grid or a Photo gallery to one category (`src/site/Filter.tsx`, `src/lib/filter.ts`)
 
