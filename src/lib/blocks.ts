@@ -1,3 +1,4 @@
+import { startDate } from "./countdown";
 import type { Block } from "./schema";
 import { autoLabels, newId } from "./tree";
 
@@ -25,6 +26,8 @@ export type PropField =
   | { key: string; label: string; kind: "formFields" }
   /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx). */
   | { key: string; label: string; kind: "photos" | "week" | "specialDays" | "timeZone" | "words" }
+  /** A date and time, kept as "2026-12-31T20:00". */
+  | { key: string; label: string; kind: "dateTime"; hint?: string }
   /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
   | { key: string; label: string; kind: "items"; item: string; fields: readonly ItemField[]; blank: Record<string, unknown>; min?: number; max?: number };
 
@@ -490,6 +493,28 @@ export const BLOCKS: Record<string, BlockDef> = {
     ],
     style: ["text", "box"],
   },
+  countdown: {
+    type: "countdown",
+    label: "Countdown",
+    category: "Interactive",
+    hint: "Counts down to a sale, an event or an opening",
+    container: false,
+    defaultSpan: 6,
+    defaultProps: { until: "", timeZone: "Europe/Belgrade", smallest: "seconds", look: "boxes", size: 48, align: "center", after: "message", message: "", moves: true, words: {}, style: {} },
+    fields: [
+      { key: "until", label: "Counts down to", kind: "dateTime" },
+      { key: "timeZone", label: "Time zone", kind: "timeZone" },
+      { key: "smallest", label: "Counts in", kind: "select", options: ["seconds", "minutes", "hours", "days"], labels: ["Seconds", "Minutes", "Hours", "Days"] },
+      { key: "look", label: "Look", kind: "select", options: ["boxes", "accent", "outline", "clock", "plain"], labels: ["Soft boxes", "Boxes in the site's colour", "Outlined boxes", "Clock (12:30)", "Only numbers"] },
+      { key: "size", label: "Number size", kind: "number", min: 16, max: 200, step: 4, unit: "px" },
+      textAlign,
+      { key: "after", label: "When time is up", kind: "select", options: ["message", "zeros", "hide"], labels: ["Text", "Zeros", "Hide it"] },
+      { key: "message", label: "Text", kind: "text", placeholder: "In the site's language", hint: "To see it here, pick a time that has passed." },
+      { key: "moves", label: "Numbers slide in", kind: "toggle", hint: "Off for visitors who asked for less movement" },
+      { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["text", "box"],
+  },
   mobileMenu: {
     type: "mobileMenu",
     label: "Full-screen menu",
@@ -853,7 +878,8 @@ export function makeBlock(type: string, overrides: Partial<Block> = {}): Block {
     id: newId(type.slice(0, 3)),
     type,
     span: { desktop: def.defaultSpan },
-    props: structuredClone(def.defaultProps),
+    // A new countdown has to start in the future, so its date can't be a fixed default.
+    props: { ...structuredClone(def.defaultProps), ...(type === "countdown" ? { until: startDate() } : {}) },
     bindings: [],
     actions: [],
     children: [],

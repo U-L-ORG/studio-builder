@@ -120,6 +120,8 @@ const home: Page = {
     ...["whatsapp", "viber", "call", "email"].map((channel) => mk("contactButton", { channel, phone: "+381 64 123 4567", email: "a@b.co", message: "Hi & hello" })),
     mk("contactButton", { phone: "+381 64 123 4567", position: "right", hover: { lift: 4 } }),
     mk("socialLinks", { links: [{ href: "instagram.com/a" }, { href: "https://example.com/blog", name: "Blog" }], colors: "networks", look: "filled", names: true }),
+    mk("countdown", { until: "2030-06-01T20:00" }),
+    mk("countdown", { until: "2030-06-01T20:00", smallest: "days", look: "clock", after: "hide", words: { days: "sleeps" }, style: { color: "theme:accent" } }),
     mk("lookSwitch"),
     mk("lookSwitch", { kind: "switch" }),
     mk("lookSwitch", { kind: "words" }),

@@ -271,7 +271,15 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
     case "specialDays":
       return <SpecialDaysField b={b} disabled={disabled} onChange={onChange} />;
     case "timeZone":
-      return <TimeZoneField label={f.label} value={value} disabled={disabled} onChange={onChange} />;
+      return <TimeZoneField label={f.label} hint={b.type === "countdown" ? "The clock the date and time are on. It ends at the same moment for every visitor." : undefined} value={value} disabled={disabled} onChange={onChange} />;
+    case "dateTime":
+      return (
+        <label className="sb-field">
+          <span>{f.label}</span>
+          <input className="sb-input" type="datetime-local" value={typeof value === "string" ? value : ""} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+          {f.hint && <small className="sb-hint">{f.hint}</small>}
+        </label>
+      );
     case "words":
       return <WordsField key={b.id} b={b} disabled={disabled} onChange={onChange} />;
     case "formFields":
@@ -389,6 +397,7 @@ function hiddenField(b: Block, key: string): boolean {
   }
   if (b.type === "photoGallery") return (key === "shape" && b.props.layout === "masonry") || (key === "zoom" && b.props.opens === false);
   if (b.type === "openingHours") return key === "group" && b.props.show === "status";
+  if (b.type === "countdown") return key === "message" && b.props.after !== "message";
   if (b.type === "contactButton") {
     const channel = b.props.channel;
     const corner = b.props.position === "left" || b.props.position === "right";

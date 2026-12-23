@@ -72,6 +72,7 @@ import {
 } from "../styles";
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
+import { COUNTDOWN_CSS, countdownSettings, countdownStyle } from "../countdown";
 import { LOOK_CSS, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
 import { EFFECTS_CSS } from "../effects/css";
 import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle, zoomedBg } from "../effects/model";
@@ -256,11 +257,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch";
+type SiteBlock = "Article" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -777,6 +778,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "openingHours":
     case "mapEmbed":
     case "contactButton":
+    case "countdown":
     case "lookSwitch":
     case "socialLinks": {
       const inner = siteBlock(b, parent, ctx, c, fill);
@@ -1075,6 +1077,15 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
     case "lookSwitch":
       ctx.sheet.add(`.${c}__e`, () => switchStyle(b, theme));
       return use("LookSwitch", switchSettings(b, ctx.project));
+    case "countdown": {
+      const settings = countdownSettings(b, language);
+      if (!settings) {
+        ctx.warnings.push(`A countdown on “${ctx.page}” has no date, so it was left out.`);
+        return null;
+      }
+      ctx.sheet.add(`.${c}__e`, () => countdownStyle(b, theme));
+      return use("Countdown", settings);
+    }
     default: {
       if (socialItems(b).some((x) => x.raw.trim() && !x.url)) ctx.warnings.push(`A social link on “${ctx.page}” isn't a web address, so it was left out.`);
       ctx.sheet.add(`.${c}__e`, () => ({ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false), ...socialVars(b) }));
@@ -1960,6 +1971,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.video) files["components/Video.tsx"] = VIDEO_COMPONENT;
   for (const w of used.widgets) files[`components/${w}.tsx`] = WIDGET_SOURCE[w];
   if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
+  if (used.widgets.has("Countdown")) files["components/time-left.ts"] = SITE_SOURCES["time-left.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;
   if (used.effects) {

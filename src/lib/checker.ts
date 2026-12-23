@@ -3,6 +3,7 @@ import type { Project } from "./project";
 import { linkedSection, linksIn, sectionAnchors, type Anchor } from "./anchors";
 import { hiddenAt } from "./tree";
 import { BLOCKS } from "./blocks";
+import { countdownEnd } from "./countdown";
 import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
 import { boundColumn, clickAction, matchRoute } from "./data/app";
@@ -282,6 +283,12 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
         case "openingHours":
           if (!hoursOf(b).week.some((d) => d.length)) add({ level: "review", area: "Content", message: `The opening hours on “${name}” are closed every day.`, fix: "Set the hours or delete the block.", ...here });
           break;
+        case "countdown": {
+          const end = countdownEnd(b);
+          if (end === null) add({ level: "fix", area: "Content", message: `A countdown on “${name}” has no date, so visitors don't see it.`, fix: "Pick the date and time, or delete the block.", ...here });
+          else if (end <= Date.now()) add({ level: "review", area: "Content", message: `A countdown on “${name}” has ended.`, fix: "Pick a new date or delete the block.", ...here });
+          break;
+        }
         case "mapEmbed":
           if (!mapSrc(b, settings.language)) add({ level: "fix", area: "Content", message: str(b.props.code) ? `A map on “${name}” has code that isn't from Google Maps.` : `A map on “${name}” has no address.`, fix: "Type the address or delete the block.", ...here });
           else if (mapWait(b, project.consent.enabled) === "no") add({ level: "review", area: "Launch", message: `The map on “${name}” loads from Google before visitors agree to cookies.`, fix: "Turn on the cookie banner in Settings, or set the map to load after a click.", ...here });

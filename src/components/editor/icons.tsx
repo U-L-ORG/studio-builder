@@ -402,6 +402,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="m14.5 6.2 1.8 1.8 1.8-1.8M5 14h11M5 19h8" />
     </>
   ),
+  countdown: (
+    <>
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6" />
+    </>
+  ),
   lookSwitch: (
     <>
       <circle cx="12" cy="12" r="8.5" />

@@ -20,7 +20,7 @@ const byLanguage = <T>(all: { en: T; sr: T; "sr-Cyrl": T }, language: string): T
 /** The language for writing dates. "sr" alone would give Cyrillic. */
 export const dateLanguage = (language: string) => (language === "sr" ? "sr-Latn" : language || "en");
 
-function ownWords(b: Block): Record<string, string> {
+export function ownWords(b: Block): Record<string, string> {
   const w = b.props.words;
   if (!w || typeof w !== "object") return {};
   return Object.fromEntries(Object.entries(w).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1].trim()));

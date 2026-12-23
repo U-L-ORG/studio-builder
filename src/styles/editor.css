@@ -111,7 +111,7 @@ button.sb-lib-group-head { width: 100%; display: flex; align-items: center; gap:
 .sb-lib-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-bottom: 6px; }
 .sb-sec-open { width: 100%; margin: 4px 0 6px; }
 /* Every library item is a filled tile: elements show an icon, sections a small drawing. Both lift and light up on hover. */
-.sb-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 74px; min-width: 0; padding: 8px 4px; border: 0; border-radius: 14px; background: var(--sunken); color: var(--ink); cursor: grab; touch-action: none; transition: background-color 140ms ease, transform 140ms ease; }
+.sb-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 74px; min-width: 0; padding: 8px 2px; border: 0; border-radius: 14px; background: var(--sunken); color: var(--ink); cursor: grab; touch-action: none; transition: background-color 140ms ease, transform 140ms ease; }
 .sb-tile:hover, .sb-tile:focus-visible { background: var(--raised); transform: translateY(-1px); }
 .sb-tile:active { cursor: grabbing; }
 .sb-tile-icon { display: flex; align-items: center; justify-content: center; color: var(--accent); }
