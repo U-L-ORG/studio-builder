@@ -384,6 +384,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="m14.5 6.2 1.8 1.8 1.8-1.8M5 14h11M5 19h8" />
     </>
   ),
+  lookSwitch: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.500a8.5 8.5 0 0 1 0 17zM12 7v10" />
+    </>
+  ),
   contactButton: (
     <>
       <path d="M4 20l1.3-3.900A8.5 8.5 0 1 1 8.3 19z" />

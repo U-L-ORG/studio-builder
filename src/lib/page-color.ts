@@ -18,7 +18,7 @@ const WHITE = "#ffffff";
 const BLACK = "#000000";
 
 /** `share` (0 to 1) of colour a mixed into b. Both #rgb or #rrggbb. */
-function mix(a: string, b: string, share: number): string {
+export function mix(a: string, b: string, share: number): string {
   const parts = (hex: string) => {
     const h = hex.slice(1);
     const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
@@ -61,6 +61,6 @@ export function pageVars(theme: SiteTheme): Record<string, string> {
     vars["--btn-fg"] = "var(--site-background)";
   }
   // Form errors: a lighter red once the page is dark.
-  if (theme.flippedFrom && (luminance(background) ?? 1) < 0.3) vars["--site-danger"] = "#ff9d94";
+  if ((theme.flippedFrom || theme.look === "dark") && (luminance(background) ?? 1) < 0.3) vars["--site-danger"] = "#ff9d94";
   return vars;
 }

@@ -6,6 +6,7 @@ import { deleteAsset, formatBytes, uploadAsset, useAssets, useMediaSrc, type Ass
 import { makeBlock } from "@/lib/blocks";
 import { describeChange } from "@/lib/changes";
 import { pageTheme } from "@/lib/page-color";
+import { LookSettings } from "./Looks";
 import { BRAND_PALETTES, FONTS, FONT_PAIRS, THEME_COLOR_LABELS, contrastRatio, fontStack, googleFontsHref, type ThemeColorKey } from "@/lib/theme";
 import { useProject } from "@/store/project";
 import { useEditor } from "@/store/editor";
@@ -251,6 +252,8 @@ export function ThemePanel() {
             })}
           </div>
         </section>
+
+        <LookSettings Row={ColorRow} />
 
         <section className="sb-section">
           <h3 className="sb-section-title">Saved swatches</h3>

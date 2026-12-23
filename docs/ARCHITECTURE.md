@@ -28,7 +28,10 @@ A new block that shows a picture: use `picture()` with `imgAttrs()` in `compile.
 Where a picture sits in its block (`src/lib/crop.ts`, `src/store/crop.ts`, `PictureCrop.tsx`): dragging and zooming on the canvas writes `props.crop` (images) or `props.bgCrop` (section backgrounds), per screen size; tablet and mobile follow desktop until they have their own. Positions are CSS percentages, so they hold when the block changes size. A zoomed picture gets one extra box inside its frame, because effects already move the `<img>` itself, and the export asks for larger copies. Replacing the picture clears its place.
 
 ## Site components
-Blocks with behaviour of their own (`PhotoGallery`, `OpeningHours`, `MapEmbed`, `ContactButton`, `SocialLinks`) are one React component each in `src/site/`. The editor draws them, and the export copies the same files into the site's `components/`, so the two can't drift apart. After changing one, run `npm run sync:site`; a test fails when the copy is out of date. Their CSS (`src/lib/gallery.ts`, `src/lib/business.ts`) is shared too, and blocks only set variables on it.
+Blocks with behaviour of their own (`PhotoGallery`, `OpeningHours`, `MapEmbed`, `ContactButton`, `SocialLinks`, `LookSwitch`) are one React component each in `src/site/`. The editor draws them, and the export copies the same files into the site's `components/`, so the two can't drift apart. After changing one, run `npm run sync:site`; a test fails when the copy is out of date. Their CSS (`src/lib/gallery.ts`, `src/lib/business.ts`) is shared too, and blocks only set variables on it.
+
+## Dark and light look
+A site can have a second look that visitors switch to (`src/lib/looks.ts`): dark for a light site, light for a dark one. It is on when the project has a corner button (`settings.look`) or a page has a `lookSwitch` block. `otherTheme` works the colours out from the site's own (`theme.otherColors` holds the ones picked by hand), and `otherPage` makes a copy of the page's tree for it: pale sections turn dark, colours picked by hand stay readable, and boxes in a strong colour or on a photo keep their own look, words included. The same renderer draws that copy, and nothing of it is saved. The export compiles the site once per look and writes the differences beside each rule under `data-look` on `<html>`, set by a small script before the first paint. So a new block needs nothing extra as long as its colours come from the `--site-*` and `--fg` variables or from `boxStyle`/`textStyle`; a hard-coded colour stays the same in both looks.
 
 The map is Google's frame, without a key: built from the address, or taken from Google's own Share › Embed code. With the cookie banner on, it waits until the visitor allows content from other sites, or presses the button in its place.
 
@@ -58,7 +61,7 @@ Tokens in `src/styles/tokens.css`, switched by `data-theme` on `<html>`. Every c
 ### Editor layout
 - `Rail.tsx`: the named buttons on the left. `PANELS` in `EditorShell.tsx` says where each panel's button is: the rail, its foot, its More menu or the top bar. Motion and Data also switch the workspace (`mode` in `store/ui.ts`); going to a design panel leaves it.
 - `QuickBar.tsx`: the settings used most, floating by the selection. Its style controls use the same `useBlockStyle` as the Style tab. "All settings" opens the Inspector, which is closed until then.
-- `CanvasBar.tsx`: zoom, page background and commands, in the canvas's corner. Undo and the device switch are in `TopBar.tsx`.
+- `CanvasBar.tsx`: zoom, page background, the look shown (when visitors can switch it) and commands, in the canvas's corner. Undo and the device switch are in `TopBar.tsx`.
 - Small windows: `use-fit.ts` measures the top bar and turns words into icons (`data-fit` steps in `editor.css`) until everything fits. The quick bar and the keyframe editor follow the canvas's width with container queries. Check a change at 1280 × 665, a 13-inch MacBook with the browser's bars, with both side panels open.
 
 ## Permissions

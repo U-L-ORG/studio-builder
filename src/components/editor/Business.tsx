@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Block } from "@/lib/schema";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, contactHref, contactSettings, contactStyle, floats, hoursSettings, mapSettings, mapSrc, socialSettings, socialVars } from "@/lib/business";
 import { boxStyle, num, str, styleOf, textStyle } from "@/lib/styles";
@@ -86,8 +86,12 @@ export function ContactBlock({ b, editable }: { b: Block; editable: boolean }) {
 }
 
 /** Preview's corner buttons: they stay at the bottom of the canvas like they do in the site's window. */
-export function FloatingButtons() {
-  return <div id={FLOATS} style={{ position: "sticky", bottom: 0, gridColumn: "1 / -1", alignSelf: "end", height: 0, zIndex: 29 }} />;
+export function FloatingButtons({ children }: { children?: ReactNode }) {
+  return (
+    <div id={FLOATS} style={{ position: "sticky", bottom: 0, gridColumn: "1 / -1", alignSelf: "end", height: 0, zIndex: 29 }}>
+      {children}
+    </div>
+  );
 }
 
 export function SocialBlock({ b, editable }: { b: Block; editable: boolean }) {

@@ -8,6 +8,7 @@ import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
 import { boundColumn, clickAction, matchRoute } from "./data/app";
 import { pageTheme } from "./page-color";
 import { contrastRatio } from "./theme";
+import { looksOn, otherLook, otherTheme } from "./looks";
 import { dropdownOptions, isDropdown } from "./dropdown";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
@@ -112,6 +113,15 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
   pair(c.onAccent, c.accent, "Button text and accent colours", 4.5);
   pair(c.muted, c.background, "Muted text and background colours", 3);
   pair(c.onDark, c.dark, "Light text on the dark colour", 4.5);
+
+  // The look visitors can switch to.
+  if (looksOn(project, pages.map((p) => p.root))) {
+    const look = otherLook(theme);
+    const o = pageTheme(otherTheme(theme)).colors;
+    pair(o.text, o.background, `In the ${look} look, text and background colours`, 4.5);
+    pair(o.onAccent, o.accent, `In the ${look} look, button text and accent colours`, 4.5);
+    if (look === "dark" && theme.logo && !theme.logoDark) add({ level: "review", area: "Accessibility", message: "Visitors can switch to a dark look, but there is no logo for dark backgrounds.", fix: "Add one in the Brand kit, unless the logo reads well on both.", panel: "theme" });
+  }
 
   // Titles used by more than one page.
   const titles = new Map<string, Page[]>();

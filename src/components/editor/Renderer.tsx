@@ -65,6 +65,7 @@ import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
 import { ContactBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
+import { LookSwitchBlock } from "./Looks";
 import { hoverCss, hoverOf } from "@/lib/hover";
 import { cropAt, withCrop, zoomsIn } from "@/lib/crop";
 import { canCrop, useCrop } from "@/store/crop";
@@ -455,6 +456,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       return <MapBlock b={b} editable={editable} fill={!!fill} />;
     case "contactButton":
       return <ContactBlock b={b} editable={editable} />;
+    case "lookSwitch":
+      return <LookSwitchBlock b={b} editable={editable} />;
     case "socialLinks":
       return <SocialBlock b={b} editable={editable} />;
     case "spacer":

@@ -7,6 +7,8 @@ import { useEffect, useMemo, type CSSProperties } from "react";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS } from "@/lib/motion/textfx";
 import { fillVars, splitVars, type Effect } from "@/lib/data/app";
 import { pageTheme, pageVars } from "@/lib/page-color";
+import { looksOn, otherPage } from "@/lib/looks";
+import { useUi } from "@/store/ui";
 import { toastStyles } from "@/lib/widgets";
 import { useEditor } from "@/store/editor";
 import { useProject, useSite } from "@/store/project";
@@ -36,6 +38,13 @@ function applyStyle(el: HTMLElement, style: CSSProperties) {
   for (const [k, v] of Object.entries(style)) if (v !== undefined) (el.style as unknown as Record<string, string>)[k] = typeof v === "number" && !["zIndex", "lineHeight", "opacity"].includes(k) ? `${v}px` : String(v);
 }
 
+/** The theme the canvas is drawn with. */
+function shownTheme() {
+  const { project } = useProject.getState();
+  const { root } = useEditor.getState().page;
+  return useUi.getState().otherLook && looksOn(project, [root]) ? otherPage(root, project.theme).theme : pageTheme(project.theme, root);
+}
+
 /** Shows a message at the bottom of the window for a few seconds, announced to screen readers. */
 export function showToast(text: string) {
   let region = document.getElementById("sb-site-toasts");
@@ -52,7 +61,7 @@ export function showToast(text: string) {
     document.body.appendChild(region);
   }
   // The site's theme, so the message looks like it will on the published site.
-  for (const [k, v] of Object.entries(pageVars(pageTheme(useProject.getState().project.theme, useEditor.getState().page.root)))) region.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(pageVars(shownTheme()))) region.style.setProperty(k, v);
   const t = document.createElement("div");
   applyStyle(t, toastStyles.toast);
   t.textContent = text;

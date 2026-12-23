@@ -6,6 +6,8 @@ import { useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { googleFontsHref } from "@/lib/theme";
 import { pageTheme, pageVars } from "@/lib/page-color";
+import { looksOn, otherPage, ownLook } from "@/lib/looks";
+import { CornerSwitch } from "./Looks";
 import { useEditor } from "@/store/editor";
 import { SiteScope, useProject, useSite } from "@/store/project";
 import { TemplateDialog } from "./Templates";
@@ -63,7 +65,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const root = useEditor((s) => s.page.root);
   const sharedStyles = useSite((p) => p.styles);
   // Blocks linked to a saved style are drawn with it (see shared-styles.ts).
-  const shown = useMemo(() => resolveStyles(root, sharedStyles), [root, sharedStyles]);
+  const own = useMemo(() => resolveStyles(root, sharedStyles), [root, sharedStyles]);
   const bp = useEditor((s) => s.breakpoint);
   const preview = useEditor((s) => s.preview);
   const select = useEditor((s) => s.select);
@@ -71,7 +73,11 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const readOnly = useEditor((s) => s.readOnly);
   const project = useProject((s) => s.project);
   // The page's own background, with text that can be read on it. Blocks are drawn with this theme.
-  const theme = useMemo(() => pageTheme(project.theme, root), [project.theme, root]);
+  // In the other look, both the theme and the page's colours are worked out from its own.
+  const wantsOther = useUi((s) => s.otherLook);
+  const other = useMemo(() => (wantsOther && looksOn(project, [root]) ? otherPage(own, project.theme) : null), [wantsOther, project, root, own]);
+  const shown = other?.root ?? own;
+  const theme = useMemo(() => other?.theme ?? pageTheme(project.theme, root), [other, project.theme, root]);
   const site = useMemo(() => (theme === project.theme ? null : { ...project, theme }), [project, theme]);
   const area = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -197,7 +203,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
     boxShadow: "var(--shadow-frame)",
     position: "relative",
     // Form controls look like the exported site's, whatever theme the editor uses.
-    colorScheme: "light",
+    colorScheme: other?.theme.look ?? "light",
     overflowX: "clip",
     ...(pageVars(theme) as CSSProperties),
     ["--page-margin" as string]: `${margin}px`,
@@ -277,7 +283,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
           <RowTag />
         </div>
       )}
-      <div ref={frameRef} style={frame} aria-label={`Page, ${bp} ${width} px`} role="region">
+      <div ref={frameRef} style={frame} data-look={other?.theme.look ?? ownLook(project.theme)} aria-label={`Page, ${bp} ${width} px`} role="region">
         <div
           ref={preview ? undefined : drop.setNodeRef}
           data-children-of={root.id}
@@ -291,7 +297,11 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
             ? shown.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={shown} />)
             : withGaps(shown, bp, showFiller)}
           {preview && <ConsentPreview />}
-          {preview && <FloatingButtons />}
+          {preview && (
+            <FloatingButtons>
+              <CornerSwitch />
+            </FloatingButtons>
+          )}
           {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}
