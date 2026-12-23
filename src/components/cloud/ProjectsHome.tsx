@@ -42,9 +42,9 @@ import { AskDialog, Menu, type MenuItem } from "./ui";
 const ago = (iso: string) => {
   const s = (Date.now() - Date.parse(iso)) / 1000;
   if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)} d ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
   return new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 };
 
@@ -368,8 +368,9 @@ export function ProjectsHome() {
                 </small>
               </Link>
               {sites[p.id] && (
-                <a className="sb-card-site" href={sites[p.id]} target="_blank" rel="noopener noreferrer" draggable={false} title={`Open the live site: ${siteHost(sites[p.id])}`}>
-                  {siteHost(sites[p.id])}
+                <a className="sb-btn sb-btn--sm sb-card-site" href={sites[p.id]} target="_blank" rel="noopener noreferrer" draggable={false} title={`Open the live site: ${siteHost(sites[p.id])}`}>
+                  <Icon name="external" size={14} />
+                  Access Live URL
                 </a>
               )}
               <Menu label={`Options for ${p.name}`} className="sb-icon-btn sb-icon-btn--sm" align="right" trigger={<Icon name="more" size={16} />} items={projectMenu(p)} />

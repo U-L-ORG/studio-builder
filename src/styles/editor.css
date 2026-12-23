@@ -400,15 +400,14 @@ button.sb-home-ws:hover, button.sb-home-ws[aria-expanded="true"], .sb-home-me:ho
 .sb-home-head .sb-input { width: auto; }
 .sb-home-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 96px 20px; text-align: center; color: var(--muted); }
 .sb-home-empty strong { font-size: 15px; color: var(--ink); }
-.sb-home-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 36px 28px; }
+.sb-home-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 36px 28px; align-items: start; }
 .sb-card { position: relative; min-width: 0; }
 .sb-card-link { display: flex; flex-direction: column; gap: 3px; color: inherit; text-decoration: none; outline: none; }
 .sb-card-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
 .sb-card-link strong { margin-top: 10px; padding-right: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
 .sb-card-link small { font-size: 12.5px; color: var(--muted); }
 /* Above the card's own link, which covers the whole card. */
-.sb-card-site { position: relative; z-index: 1; display: block; width: fit-content; max-width: calc(100% - 36px); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--accent); text-decoration: none; }
-.sb-card-site:hover { text-decoration: underline; text-underline-offset: 2px; }
+.sb-card-site { position: relative; z-index: 1; margin-top: 8px; text-decoration: none; }
 .sb-card > .sb-menu-wrap { position: absolute; right: 0; bottom: 8px; z-index: 1; }
 .sb-card > .sb-menu-wrap[data-open] { z-index: 2; }
 .sb-thumb { position: relative; aspect-ratio: 4 / 3.6; overflow: hidden; border-radius: 10px; background: var(--sunken); outline: 1px solid var(--line); outline-offset: -1px; pointer-events: none; }
