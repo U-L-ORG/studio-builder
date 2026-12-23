@@ -22,7 +22,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 /* top bar */
 .sb-topbar { height: 60px; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; padding: 0 16px 0 12px; background: var(--bar); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
 .sb-topbar button { white-space: nowrap; }
-.sb-logo { flex: none; text-decoration: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accentfill); color: var(--onaccent); font-size: 15px; font-weight: 750; display: flex; align-items: center; justify-content: center; }
+.sb-logo { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.sb-logo svg { display: block; width: 100%; height: 100%; }
+.sb-logo-top { fill: var(--accent); }
+.sb-logo-bottom { fill: var(--ink); }
 /* The way back to the projects, in the editor. */
 .sb-back { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-radius: 12px; color: var(--text2); font-size: 14.5px; font-weight: 600; text-decoration: none; }
 .sb-back:hover { background: var(--sunken); color: var(--ink); }
