@@ -28,6 +28,8 @@ type ProjectState = {
   replaceTheme: (theme: SiteTheme) => void;
   /** Named colours a template's pages use, next to the project's own. */
   addSwatches: (list: Swatch[]) => void;
+  /** Undo and redo: put back an earlier (or later) theme. */
+  restoreTheme: (theme: SiteTheme) => void;
   setThemeColor: (key: ThemeColorKey, value: string) => void;
   /** Every theme colour at once (a brand kit palette). */
   setThemeColors: (colors: Record<ThemeColorKey, string>) => void;
@@ -98,6 +100,16 @@ let newName: string | undefined;
 /** Counts renames made here, to ignore a saved name read before one. */
 let renames = 0;
 
+/**
+ * Told about theme changes, so the editor's undo history has them. `edited`: changed here, a step to undo.
+ * `merged`: from a collaborator, or colours that pages need; undo must never take these away.
+ */
+type ThemeWatcher = { edited: (before: SiteTheme, after: SiteTheme) => void; merged: (before: SiteTheme, after: SiteTheme) => void };
+let watcher: ThemeWatcher | null = null;
+export function watchTheme(w: ThemeWatcher) {
+  watcher = w;
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let runSave: (() => Promise<void>) | null = null;
 let running = 0;
@@ -136,9 +148,12 @@ export const useProject = create<ProjectState>((set, get) => {
       running--;
     }
   };
-  const put = (fn: (p: Project) => Project) => {
+  const put = (fn: (p: Project) => Project, theme: keyof ThemeWatcher | "restored" = "edited") => {
     if (get().readOnly) return;
+    const before = get().project.theme;
     set({ project: fn(get().project) });
+    const after = get().project.theme;
+    if (after !== before && theme !== "restored") watcher?.[theme](before, after);
     save();
   };
   const putComponent = (next: SavedBlock) => put((p) => ({ ...p, components: p.components.map((s) => (s.id === next.id ? next : s)) }));
@@ -155,7 +170,11 @@ export const useProject = create<ProjectState>((set, get) => {
     readOnly: false,
 
     hydrate: (project, { readOnly }) => set({ project, readOnly, loaded: true, saveError: false }),
-    applyRemote: (project) => set({ project }),
+    applyRemote: (project) => {
+      const before = get().project.theme;
+      set({ project });
+      if (project.theme !== before) watcher?.merged(before, project.theme);
+    },
     syncName: async (read) => {
       const [at, from] = [renames, saver];
       const name = await read();
@@ -200,13 +219,17 @@ export const useProject = create<ProjectState>((set, get) => {
       if (renamed) flushProject();
     },
     updateTheme: (patch) => put((p) => ({ ...p, theme: { ...p.theme, ...patch } })),
-    addSwatches: (list) => put((p) => ({ ...p, theme: { ...p.theme, swatches: joinSwatches(p.theme.swatches, list) } })),
-    replaceTheme: (theme) =>
+    addSwatches: (list) => put((p) => ({ ...p, theme: { ...p.theme, swatches: joinSwatches(p.theme.swatches, list) } }), "merged"),
+    restoreTheme: (theme) => put((p) => ({ ...p, theme }), "restored"),
+    replaceTheme: (theme) => {
+      // The template's pages need these, also after its look is undone.
+      get().addSwatches(theme.swatches);
       put((p) => ({
         ...p,
         // A logo and brand name already set stay: they belong to the client, not the template.
-        theme: { ...p.theme, ...theme, autoText: theme.autoText, otherColors: theme.otherColors, colors: { ...theme.colors }, swatches: joinSwatches(p.theme.swatches, theme.swatches), brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
-      })),
+        theme: { ...p.theme, ...theme, autoText: theme.autoText, otherColors: theme.otherColors, colors: { ...theme.colors }, swatches: p.theme.swatches, brandName: p.theme.brandName || theme.brandName, logo: p.theme.logo || theme.logo, logoDark: p.theme.logoDark || theme.logoDark },
+      }));
+    },
     // A new background keeps the text readable by itself; picking the text colour by hand turns that off.
     setThemeColor: (key, value) =>
       put((p) => ({

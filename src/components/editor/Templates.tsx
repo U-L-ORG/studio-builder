@@ -61,7 +61,7 @@ export async function applyTemplate(t: SiteTemplate, withTheme: boolean, label =
   const ed = useEditor.getState();
   if (ed.page.id === here.id) {
     const before = ed.page.root;
-    ed.restoreRoot(main.build());
+    ed.restoreRoot(main.build(), { withTheme });
     const after = useEditor.getState().page.root;
     if (after !== before) nameChange(before, after, label);
   }
@@ -78,7 +78,7 @@ export function TemplateDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Start from a template" onClose={onClose}>
       <div className="sb-stack sb-tpl-dialog">
         <p className="sb-dialog-text">
-          The template replaces the one used before, on this page and its other pages, and adds its own pages. Pages you made yourself stay. You can undo it on this page from Recent changes.
+          The template replaces the one used before, on this page and its other pages, and adds its own pages. Pages you made yourself stay. Undo brings back this page and the site&apos;s colours and fonts, but not the other pages.
         </p>
         <TemplateGallery picked={picked} onPick={setPicked} />
         <label className="sb-check">

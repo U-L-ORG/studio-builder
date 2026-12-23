@@ -5,6 +5,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { deleteAsset, formatBytes, uploadAsset, useAssets, useMediaSrc, type AssetMeta } from "@/lib/assets";
 import { makeBlock } from "@/lib/blocks";
 import { describeChange } from "@/lib/changes";
+import { describeTheme } from "@/lib/theme-changes";
 import { pageTheme } from "@/lib/page-color";
 import { LookSettings } from "./Looks";
 import { BRAND_PALETTES, FONTS, FONT_PAIRS, THEME_COLOR_LABELS, contrastRatio, fontStack, googleFontsHref, type ThemeColorKey } from "@/lib/theme";
@@ -264,6 +265,7 @@ export function ThemePanel() {
               <input
                 className="sb-input"
                 aria-label="Swatch name"
+                key={s.name}
                 defaultValue={s.name}
                 onBlur={(e) => e.target.value.trim() && updateSwatch(s.id, { name: e.target.value.trim() })}
               />
@@ -311,21 +313,22 @@ const when = (at: number) => {
 };
 
 /**
- * Every undo step of this page since it was opened, newest first, each described in a few words.
+ * Every undo step of this page (and the Brand kit) since it was opened, newest first, each described in a few words.
  * Click a row to jump straight back (or forward again) to that point; the steps in between stay redoable.
  */
 function RecentChanges() {
   const past = useEditor((s) => s.past);
   const future = useEditor((s) => s.future);
   const root = useEditor((s) => s.page.root);
+  const theme = useProject((s) => s.project.theme);
   const jump = useEditor((s) => s.jump);
   const rows = useMemo(() => {
-    const all = [...past, root, ...future];
+    const all = [...past, { root, theme }, ...future];
     // Row i is the change that produced state i (state 0 is how the page was when it opened).
-    return all.slice(1).map((after, i) => ({ state: i + 1, text: describeChange(all[i], after) }));
-  }, [past, root, future]);
+    return all.slice(1).map((after, i) => ({ state: i + 1, text: all[i].root === after.root ? describeTheme(all[i].theme, after.theme) : describeChange(all[i].root, after.root) }));
+  }, [past, root, theme, future]);
   const now = past.length;
-  if (!rows.length) return <p className="sb-hint">Changes you make to this page appear here. Click one to go back to that point.</p>;
+  if (!rows.length) return <p className="sb-hint">Changes you make to this page and the Brand kit appear here. Click one to go back to that point.</p>;
   return (
     <section className="sb-section" style={{ gap: 6 }}>
       <h3 className="sb-section-title">Recent changes</h3>
