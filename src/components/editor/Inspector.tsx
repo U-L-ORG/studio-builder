@@ -1,5 +1,7 @@
 "use client";
 
+import { isFilterOption, isFiltered } from "@/lib/filter";
+import { CategoryFields, OwnCategory } from "./CategoryFields";
 import { useEffect, useRef, useState } from "react";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
@@ -152,7 +154,11 @@ function ContentTab({ b }: { b: Block }) {
   const def = blockDef(b.type);
   // A button with an action doesn't use its link.
   const fields = (def?.fields ?? []).filter((f) => !(b.type === "button" && (f.key === "href" || f.key === "newTab") && clickAction(b).kind !== "link") && !hiddenField(b, f.key));
-  if (!fields.length) return <p className="sb-hint">This block has no content settings. Use the Style and Layout tabs.</p>;
+  const filteredGrid = useEditor((s) => {
+    const parent = findParent(s.page.root, b.id)?.parent;
+    return parent && isFiltered(parent) ? parent : null;
+  });
+  if (!fields.length && !filteredGrid) return <p className="sb-hint">This block has no content settings. Use the Style and Layout tabs.</p>;
   return (
     <div className="sb-stack">
       {b.type === "mobileMenu" && <MenuFromHeader b={b} />}
@@ -171,6 +177,7 @@ function ContentTab({ b }: { b: Block }) {
           }
         />
       ))}
+      {filteredGrid && <OwnCategory b={b} grid={filteredGrid} />}
       {b.type === "image" && <MovePicture b={b} />}
       {b.type === "section" && <AnchorField b={b} />}
       <AppSection b={b} />
@@ -267,6 +274,8 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       return <ItemsField key={b.id} field={f} value={value} disabled={disabled} onChange={onChange} />;
     case "photos":
       return <PhotosField key={b.id} b={b} disabled={disabled} />;
+    case "categories":
+      return <CategoryFields key={b.id} grid={b} disabled={disabled} />;
     case "week":
       return <WeekField b={b} disabled={disabled} onChange={onChange} />;
     case "specialDays":
@@ -342,6 +351,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
               </option>
             ))}
           </select>
+          {f.hint && <small className="sb-hint">{f.hint}</small>}
         </label>
       );
     }
@@ -387,6 +397,7 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
 
 /** Settings that only matter for some choices of the others. */
 function hiddenField(b: Block, key: string): boolean {
+  if (isFilterOption(key)) return !isFiltered(b);
   if (b.type === "button") return isDropdown(b) ? key === "href" || key === "newTab" : ["options", "listAlign", "listLook", "showInEditor"].includes(key);
   if (b.type === "popup") {
     const byClick = b.props.opens !== "load";

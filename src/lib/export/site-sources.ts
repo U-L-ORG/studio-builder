@@ -541,6 +541,115 @@ export default function Dropdown({ className, style, listClass, listStyle, child
   );
 }
 `,
+  "Filter.tsx": `"use client";
+
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
+import { askedFor, categoryList, isIn } from "./categories";
+
+export type FilterSettings = {
+  /** The button that shows everything, and what screen readers call the row of buttons. */
+  all: string;
+  label: string;
+  look: "buttons" | "words";
+  align: "start" | "center" | "end";
+};
+
+/**
+ * The category the visitor picked ("" = all). With \`remember\` it is kept in the page's address, so going back
+ * to the list keeps it, and a link can open the list with one picked: /shop?filter=Shoes.
+ */
+export function usePick(categories: string[], remember: boolean): [string, (c: string) => void] {
+  const [pick, setPick] = useState("");
+  const key = JSON.stringify(categories);
+  useEffect(() => {
+    if (remember) setPick(askedFor(window.location.search, JSON.parse(key)));
+  }, [remember, key]);
+  const choose = (c: string) => {
+    setPick(c);
+    if (!remember) return;
+    const url = new URL(window.location.href);
+    if (c) url.searchParams.set("filter", c);
+    else url.searchParams.delete("filter");
+    window.history.replaceState(null, "", url);
+  };
+  // A category that is gone (its last entry was changed in the builder) shows everything again.
+  return [categories.includes(pick) ? pick : "", choose];
+}
+
+type BarProps = FilterSettings & { categories: string[]; pick: string; onPick: (c: string) => void; count: number };
+
+/** One button per category. Nothing to choose between: no buttons. */
+export function FilterBar({ all, label, look, align, categories, pick, onPick, count }: BarProps) {
+  if (categories.length < 2) return null;
+  return (
+    <div className="ft-bar" data-look={look} data-align={align} role="group" aria-label={label}>
+      {["", ...categories].map((c) => (
+        <button key={c} type="button" aria-pressed={c === pick} onClick={() => onPick(c)}>
+          {c || all}
+        </button>
+      ))}
+      <span className="ft-count" role="status">
+        {pick ? pick + ": " + count : ""}
+      </span>
+    </div>
+  );
+}
+
+type Props = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+  /** Tells this list apart from others on the page. */
+  name: string;
+  settings: FilterSettings;
+  /** Each entry's categories, in order. */
+  of: string[];
+  /** Selector of each entry inside the list. Left out: they are its children, in order. */
+  at?: string[];
+  /** Entries shown at once; 0 = all. */
+  limit?: number;
+  /** The buttons are the list's own first row, instead of standing above it. */
+  inside?: boolean;
+  remember?: boolean;
+  /** The entries, or how to draw them given whether all categories show. */
+  children?: ReactNode | ((all: boolean) => ReactNode);
+};
+
+/**
+ * A list with buttons that narrow it to one category. Every entry stays on the page and the others are hidden with CSS,
+ * so entries can be any kind of block and keep their animations. Without scripts the whole list shows.
+ */
+export default function Filter({ name, settings, of, at, limit = 0, inside = false, remember = true, children, ...list }: Props) {
+  const categories = categoryList(of);
+  const [pick, choose] = usePick(categories, remember);
+  const [used, setUsed] = useState(false);
+  const hidden: string[] = [];
+  let count = 0;
+  of.forEach((text, i) => {
+    if (isIn(text, pick) && (!limit || count < limit)) count++;
+    else hidden.push('[data-filter="' + name + '"] > ' + (at ? at[i] : ":nth-child(" + (i + 1) + ")"));
+  });
+  const bar = (
+    <FilterBar
+      {...settings}
+      categories={categories}
+      pick={pick}
+      count={count}
+      onPick={(c) => {
+        setUsed(true);
+        choose(c);
+      }}
+    />
+  );
+  return (
+    <>
+      {inside ? null : bar}
+      <div {...list} data-filter={name} data-picked={pick ? "" : undefined} data-filter-used={used ? "" : undefined}>
+        {inside ? bar : null}
+        {typeof children === "function" ? children(!pick) : children}
+      </div>
+      {hidden.length ? <style>{hidden.join(",") + "{display:none!important}"}</style> : null}
+    </>
+  );
+}
+`,
   "FullMenu.tsx": `"use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
@@ -923,11 +1032,15 @@ export default function OpeningHours({ className, style, hours, words, rows, sta
   "PhotoGallery.tsx": `"use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { FilterBar, usePick, type FilterSettings } from "./Filter";
+import { categoryList, isIn } from "./categories";
 
 export type GalleryPhoto = {
   src: string;
   alt: string;
   caption: string;
+  /** What visitors can filter by; several with a comma between. */
+  category?: string;
   /** Other widths of an uploaded photo, how wide it is on the page, and its real size. */
   srcSet?: string;
   sizes?: string;
@@ -950,16 +1063,24 @@ type Props = {
   opens: boolean;
   /** Photos grow a little under the pointer. */
   zoom: boolean;
+  /** Buttons above the photos that show one category at a time. */
+  filter?: FilterSettings;
+  /** Keep the picked category in the page's address. */
+  remember?: boolean;
 };
 
 /** Photos in a grid. Clicking one opens it full screen, where visitors swipe, click the arrows or use the arrow keys. */
-export default function PhotoGallery({ className, style, photos, words, layout, limit, captions, opens, zoom }: Props) {
+export default function PhotoGallery({ className, style, photos: every, words, layout, limit, captions, opens, zoom, filter, remember = true }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const close = useCallback(() => setAt(null), []);
+  const categories = filter ? categoryList(every.map((p) => p.category ?? "")) : [];
+  const [pick, choose] = usePick(categories, !!filter && remember);
+  const photos = pick ? every.filter((p) => isIn(p.category ?? "", pick)) : every;
   const shown = limit > 0 && limit < photos.length ? photos.slice(0, limit) : photos;
   const more = photos.length - shown.length;
-  return (
-    <div className={className} style={style} data-gallery={layout} data-zoom={zoom ? "" : undefined}>
+  const bar = filter && categories.length > 1;
+  const grid = (
+    <div className={bar ? undefined : className} style={bar ? undefined : style} data-gallery={layout} data-zoom={zoom ? "" : undefined}>
       {shown.map((p, i) => {
         const picture = (
           <>
@@ -969,7 +1090,7 @@ export default function PhotoGallery({ className, style, photos, words, layout, 
           </>
         );
         return (
-          <figure key={i}>
+          <figure key={p.src + i}>
             {opens ? (
               <button type="button" className="pg-photo" aria-haspopup="dialog" aria-label={p.alt ? undefined : words.open + " " + (i + 1)} onClick={() => setAt(i)}>
                 {picture}
@@ -982,6 +1103,13 @@ export default function PhotoGallery({ className, style, photos, words, layout, 
         );
       })}
       {at !== null ? <FullScreen photos={photos} words={words} start={at} onClose={close} /> : null}
+    </div>
+  );
+  if (!bar) return grid;
+  return (
+    <div className={className} style={style}>
+      <FilterBar {...filter} categories={categories} pick={pick} onPick={choose} count={photos.length} />
+      {grid}
     </div>
   );
 }
@@ -1130,6 +1258,29 @@ export default function SocialLinks({ className, style, links, look, names }: { 
       ))}
     </ul>
   );
+}
+`,
+  "categories.ts": `/** What a visitor can pick from, worked out from the categories typed on each entry. */
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** "Shoes, Sale" is in two categories. */
+export const categoriesIn = (text: string): string[] => text.split(",").map((x) => x.trim().replace(/\\s+/g, " ")).filter(Boolean);
+
+/** Every category once, in the order they first appear. "shoes" and "Shoes" are the same one. */
+export function categoryList(texts: string[]): string[] {
+  const out: string[] = [];
+  for (const c of texts.flatMap(categoriesIn)) if (!out.some((x) => same(x, c))) out.push(c);
+  return out;
+}
+
+/** Whether an entry belongs under a category. "" is all of them. */
+export const isIn = (text: string, category: string) => !category || categoriesIn(text).some((c) => same(c, category));
+
+/** The category a page's address asks for (/shop?filter=Shoes), or "" when this list has none by that name. */
+export function askedFor(query: string, list: string[]): string {
+  const want = new URLSearchParams(query).get("filter")?.trim() ?? "";
+  return (want && list.find((c) => same(c, want))) || "";
 }
 `,
   "contact.ts": `/**

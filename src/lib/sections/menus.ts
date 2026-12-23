@@ -1,5 +1,5 @@
 import { band, btn, section } from "../templates/kit";
-import { at, cta, fade, flow, fx, group, h, label, of, part, photo, priced, rise, spot, t, tiles, title, type LibrarySection } from "./parts";
+import { at, cta, fade, filtered, flow, fx, group, h, label, of, part, photo, priced, rise, spot, t, tiles, title, under, type LibrarySection } from "./parts";
 
 const kind = "Menus" as const;
 const s = of(kind);
@@ -17,6 +17,12 @@ const dishCard = (alt: string, name: string, price: string, about: string, col: 
   });
 
 export const MENUS: LibrarySection[] = [
+  s("menu-filter", "Menu with a filter", "Dishes on cards; visitors pick starters, mains, desserts or vegetarian", () =>
+    section(15, [
+      ...title("The kitchen", "What are you in the mood for?", { rows: 1, w: 16, align: "center", size: 52 }),
+      tiles([["Burrata", "14", "Blood orange, chilli, mint", "Starters, Vegetarian"], ["Whole sea bream", "29", "Herbs, lemon, new potatoes", "Mains"], ["Lemon tart", "9", "Crème fraîche, thyme", "Desserts, Vegetarian"], ["Charred leeks", "11", "Hazelnut, brown butter", "Starters, Vegetarian"], ["Slow lamb shoulder", "32", "White beans, salsa verde", "Mains"], ["Dark chocolate mousse", "10", "Olive oil, sea salt", "Desserts"]].map(([a, p, about, c]) =>
+        under(c, group([part("image", { src: "", alt: `${a}, seen from above`, fit: false, height: 240, ...fx("hoverzoom") }, 12), part("heading", h(a, "h3", { size: 22, weight: 600 }), 9), part("text", t(p, "md", { align: "end", weight: 600, color: "theme:text" }), 3), flow("text", t(about, "sm"))], 8))), 3, 2, 5, 16, 10, { tablet: 2, gap: 28, filter: filtered({ filterAlign: "center" }) }),
+    ]), "Restaurant"),
   {
     id: "menu-classic",
     kind,

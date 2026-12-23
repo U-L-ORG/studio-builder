@@ -24,6 +24,11 @@ An article is a string in a `textarea` field with `rich: true`. It is a flag and
 
 The export works out what a post needs ahead of time and stores it beside the item in `content/*.json` as `_<field>_article` (parsed), `_long` (the date in the site's language), `_minutes` and `_picture`. So a new post shows on the site after the next publish or export.
 
+## Filters for visitors
+Buttons above a list that show one category at a time (`src/lib/filter.ts`, drawn by `src/site/Filter.tsx` in the editor and the export). A Collection list filters by one of its fields (`filterField`), a Grid by `props.category` on each block directly inside it, and a Photo gallery by each photo's `category`. A category is typed text; a comma puts something in several. Buttons follow the order categories first appear in, and there are none with fewer than two.
+
+A filtered list or grid keeps every entry on the page and hides the others with CSS, because taking a block out and putting it back would lose its "in view" animation. So a list's "Max items" counts what shows at once, and its pictures load lazily. The picked category is kept in the address (`?filter=Shoes`), so Back returns to it and a link can open it. On the canvas the buttons are only drawn; they work in Preview.
+
 ## Export and import
 Export's zip holds the site plus an editable copy of the project in `studio-project/` (`src/lib/project-file.ts`): the pages and project as stored (drafts and the publishable key included) and the uploads the site doesn't use. `exportFiles` adds it; `buildSite`, which Publish uses, never does, and `.vercelignore` keeps it out of a deploy made from the zip. Projects › Import project reads the zip (`src/lib/export/unzip.ts`, also when it was unzipped and zipped again) and always makes a new project. Pages and uploads get new ids, and `withNewIds` updates every reference: a new setting that holds a page's id must be added to `PAGE_KEYS` there. Version history, comments, sharing and the link to the published Vercel site are not in the file.
 

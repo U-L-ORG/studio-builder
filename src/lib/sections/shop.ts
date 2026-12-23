@@ -1,5 +1,5 @@
 import { band, btn, section } from "../templates/kit";
-import { at, cta, fade, flow, fx, group, h, label, of, panel, part, photo, pic, rise, rule, spot, t, tiles, title, type LibrarySection } from "./parts";
+import { at, cta, fade, filtered, flow, fx, group, h, label, of, panel, part, photo, pic, rise, rule, spot, t, tiles, title, under, type LibrarySection } from "./parts";
 
 /* Products and listings (homes, rooms, courses). */
 
@@ -11,6 +11,12 @@ const item = (i: number, height: number, buy = false) =>
 const PRODUCTS: LibrarySection[] = [
   products("products-four", "Four in a row", "Four products with picture, name and price", () => section(10, [...title("New in", "Just arrived", { rows: 1, w: 12 }), at("button", btn("Shop all", "#", "secondary"), 15, 3, 3, 1, { motion: fade(100) }), tiles([0, 1, 2, 3].map((i) => item(i, 320)), 4, 2, 5, 16, 5, { mobile: 2 })]), "Shop"),
   products("products-six", "Six with a button", "Six products in two rows, each with a button to buy", () => section(17, [...title("The collection", "Made to be kept", { rows: 1, w: 16, align: "center" }), tiles(ITEMS.map((_, i) => item(i, 360, true)), 3, 2, 5, 16, 12, { gap: 28, tablet: 3 })]), "Shop"),
+  products("products-filter", "Shop with a filter", "Eight products; visitors pick a category and see only those", () =>
+    section(16, [
+      ...title("The shop", "Find your favourite", { rows: 1, w: 16 }),
+      tiles([["Linen shirt", "€89", "Clothing"], ["Clay vase", "€48", "Home"], ["Canvas bag", "€65", "Bags"], ["Wool throw", "€120", "Home"], ["Rain jacket", "€180", "Clothing"], ["Leather tote", "€210", "Bags"], ["Table lamp", "€145", "Home"], ["Knitted scarf", "€42", "Clothing"]].map(([a, p, c]) =>
+        under(c, group([pic(`${a} on a plain background`, 300, fx("hoverzoom")), part("heading", h(a, "h3", { size: 20, weight: 600 }), 8), part("text", t(p, "md", { align: "end", weight: 600, color: "theme:text" }), 4), flow("text", t(c, "sm"))], 8))), 4, 2, 5, 16, 11, { mobile: 2, gap: 24, filter: filtered() }),
+    ]), "Shop"),
   products("products-hero", "One product, large", "One product in the spotlight on a dark band, with price and button", () =>
     band("theme:dark", 11, [
       photo("Your product, upright, on a dark background", 9, 2, 9, 9, { fx: fx("tilt"), m: spot(1, 2, 6, 6) }),

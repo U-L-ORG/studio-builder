@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { GalleryPhoto, GalleryWords } from "@/site/PhotoGallery";
 import { gridCols } from "./blocks";
+import { filterSettings } from "./filter";
 import type { Block, Breakpoint } from "./schema";
 import { num, str, styleOf } from "./styles";
 
@@ -13,7 +14,7 @@ export const MAX_PHOTOS = 200;
 
 export function photosOf(b: Block): GalleryPhoto[] {
   const list = Array.isArray(b.props.photos) ? b.props.photos : [];
-  return list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({ src: str(x.src), alt: str(x.alt), caption: str(x.caption) }));
+  return list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({ src: str(x.src), alt: str(x.alt), caption: str(x.caption), ...(x.category ? { category: str(x.category) } : {}) }));
 }
 
 const WORDS: Record<string, GalleryWords> = {
@@ -30,6 +31,7 @@ export const gallerySettings = (b: Block, language: string) => ({
   captions: !!b.props.captions,
   opens: b.props.opens !== false,
   zoom: b.props.zoom !== false,
+  ...(b.props.filter ? { filter: filterSettings(b, language) } : {}),
 });
 
 const shapeOf = (b: Block) => (["1 / 1", "4 / 3", "3 / 2", "3 / 4", "16 / 9"].includes(str(b.props.shape)) ? str(b.props.shape) : "4 / 3");

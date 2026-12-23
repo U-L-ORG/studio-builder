@@ -98,11 +98,15 @@ export const panel = (children: Block[], o: { bg?: string; pad?: number; gap?: n
 /** A plain group for `tiles`, without a fill. */
 export const group = (children: Block[], gap = 8, props: Props = {}): Block => makeBlock("stack", { props: { ...structuredClone(BLOCKS.stack.defaultProps), gap, ...props }, span: { desktop: 12 }, children });
 
-/** Equal columns that stay equally tall: `cols` on desktop, two on tablets when there are four or more, one on phones. */
-export const tiles = (children: Block[], cols: number, col: number, row: number, w: number, hgt: number, o: At & { gap?: number; tablet?: number; mobile?: number } = {}) => {
-  const { gap, tablet, mobile, ...rest } = o;
-  return at("grid", { colsDesktop: cols, colsTablet: tablet ?? (cols >= 4 ? 2 : cols), colsMobile: mobile ?? 1, gap: gap ?? 16 }, col, row, w, hgt, { motion: rise(), ...rest, children });
+/** Equal columns that stay equally tall: `cols` on desktop, two on tablets when there are four or more, one on phones. `filter`: `filtered()`, for tiles with a category. */
+export const tiles = (children: Block[], cols: number, col: number, row: number, w: number, hgt: number, o: At & { gap?: number; tablet?: number; mobile?: number; filter?: Props } = {}) => {
+  const { gap, tablet, mobile, filter, ...rest } = o;
+  return at("grid", { ...filter, colsDesktop: cols, colsTablet: tablet ?? (cols >= 4 ? 2 : cols), colsMobile: mobile ?? 1, gap: gap ?? 16 }, col, row, w, hgt, { motion: rise(), ...rest, children });
 };
+
+/** Buttons above `tiles` that show one category at a time; `under` puts a tile in one. */
+export const filtered = (props: Props = {}): Props => ({ filter: true, ...props });
+export const under = (category: string, b: Block): Block => ({ ...b, props: { ...b.props, category } });
 
 /** Lines with a tick in front. */
 export const ticks = (...lines: string[]) => lines.map((l) => `✓  ${l}`).join("\n");
