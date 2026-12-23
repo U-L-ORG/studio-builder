@@ -2,6 +2,12 @@
 
 const PATHS: Record<string, React.ReactNode> = {
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.3c-.7.3-1.1.8-1.1 1.7M12 16.8v.1" />
+    </>
+  ),
   rename: <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   archive: (

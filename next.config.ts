@@ -5,6 +5,7 @@ const config: NextConfig = {
   // The bottom left corner holds the account menu.
   devIndicators: { position: "bottom-right" },
   poweredByHeader: false,
+  redirects: async () => [{ source: "/manual", destination: "/manual/index.html", permanent: false }],
   // The builder is on a public address: other sites can't put it in a frame, and its links don't leak project or invite addresses.
   headers: async () => [
     {
