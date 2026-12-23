@@ -31,11 +31,13 @@ export function QuickBar({ off, settingsOpen, onSettings }: { off: boolean; sett
   const blocks = selection.map((id) => findBlock(root, id)).filter((b): b is Block => !!b);
   if (off || resizing || cropping || !blocks.length) return null;
   const single = blocks.length === 1 ? blocks[0] : null;
+  const settingsLabel = settingsOpen ? "Close settings" : "All settings";
   return (
     <Floating ids={blocks.map((b) => b.id)}>
       {single ? <One key={single.id} b={single} /> : <Several count={blocks.length} />}
-      <button className="sb-btn sb-btn--primary" aria-expanded={settingsOpen} aria-controls="sb-inspector" onClick={onSettings}>
-        {settingsOpen ? "Close settings" : "All settings"}
+      <button className="sb-btn sb-btn--primary" aria-expanded={settingsOpen} aria-controls="sb-inspector" aria-label={settingsLabel} title={settingsLabel} onClick={onSettings}>
+        <Icon name={settingsOpen ? "x" : "settings"} size={18} />
+        <span>{settingsLabel}</span>
       </button>
     </Floating>
   );

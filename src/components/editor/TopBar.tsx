@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Breakpoint } from "@/lib/schema";
 import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
@@ -8,6 +8,7 @@ import { DEVICE_NAME, DEVICE_WIDTH } from "./Canvas";
 import { EditorLogo } from "./EditorLogo";
 import { Icon } from "./icons";
 import { useExport } from "./use-export";
+import { useFit } from "./use-fit";
 import { Dialog, Menu } from "@/components/cloud/ui";
 import { PublishDialog } from "@/components/cloud/PublishDialog";
 import { isBuilding, liveRelease, siteHost, usePublish } from "@/lib/cloud/publish";
@@ -110,9 +111,11 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
   const bar = panels.filter((p) => p.place === "bar");
   const { setPanel, closeDrawer } = useUi.getState();
   const closed = useUi((s) => s.drawerClosed);
+  const top = useRef<HTMLElement>(null);
+  useFit(top);
 
   return (
-    <header className="sb-topbar">
+    <header ref={top} className="sb-topbar">
       <div className="sb-topbar-start">
         <EditorLogo />
         <strong className="sb-crumb" title={projectName}>
@@ -149,9 +152,9 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
             Back to editing
           </button>
         ) : (
-          <button className="sb-btn" title="See the page as visitors will" onClick={() => setPreview(true)}>
+          <button className="sb-btn" aria-label="Preview" title="Preview: see the page as visitors will" onClick={() => setPreview(true)}>
             <Icon name="play" size={14} />
-            Preview
+            <span className="sb-bar-word2">Preview</span>
           </button>
         )}
         {cloud && (
@@ -160,7 +163,7 @@ export function TopBar({ panels, panel }: { panels: PanelDef[]; panel: Panel }) 
           </button>
         )}
         {sharing && <ShareDialog onClose={() => setSharing(false)} />}
-        {pid && <SiteLink projectId={pid} own={ownUrl} tight={editable && !preview && mode === "app"} />}
+        {pid && <SiteLink projectId={pid} own={ownUrl} />}
         {/* Without an account there is nothing to publish to, so the download is the main button. */}
         {!cloud && (
           <button className="sb-btn sb-btn--primary" onClick={() => void runExport()} disabled={exporting} title="Download the site as a Next.js project, with a copy you can import back">
@@ -252,12 +255,12 @@ function useOwnUrl(projectId: string | undefined, publishing: boolean): string |
 }
 
 /** The live site's address, once there is one. */
-function SiteLink({ projectId, own, tight }: { projectId: string; own: string | null; tight: boolean }) {
+function SiteLink({ projectId, own }: { projectId: string; own: string | null }) {
   const shared = usePublish((s) => (s.projectId === projectId ? liveRelease(s.list)?.live_url : null));
   const url = own ?? shared;
   if (!url) return null;
   return (
-    <a className="sb-site-link" data-tight={tight || undefined} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open the live site: ${siteHost(url)}`} title={`Open the live site: ${siteHost(url)}`}>
+    <a className="sb-site-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open the live site: ${siteHost(url)}`} title={`Open the live site: ${siteHost(url)}`}>
       <Icon name="external" size={14} />
       <span>{siteHost(url)}</span>
     </a>
