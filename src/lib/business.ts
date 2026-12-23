@@ -239,8 +239,22 @@ export function cleanPhone(raw: string): string | null {
 
 export const channelOf = (b: Block): Channel => (["viber", "call", "email"].includes(str(b.props.channel)) ? (b.props.channel as Channel) : "whatsapp");
 
-/** Where the button leads, or what stops it. WhatsApp and Viber only find numbers written with their country code. */
-export function contactHref(b: Block): { href: string } | { problem: "empty" | "number" | "country" | "email" } {
+export type PhoneProblem = "empty" | "number" | "country";
+
+/** The link that calls or chats with a number, or what stops it. WhatsApp and Viber only find numbers written with their country code. */
+export function phoneHref(channel: Exclude<Channel, "email">, raw: string, message = ""): { href: string } | { problem: PhoneProblem } {
+  if (!raw.trim()) return { problem: "empty" };
+  const phone = cleanPhone(raw);
+  if (!phone) return { problem: "number" };
+  if (channel === "call") return { href: `tel:${phone}` };
+  if (!phone.startsWith("+")) return { problem: "country" };
+  if (channel === "viber") return { href: `viber://chat?number=${encodeURIComponent(phone)}` };
+  const text = message.trim();
+  return { href: `https://wa.me/${phone.slice(1)}${text ? `?text=${encodeURIComponent(text)}` : ""}` };
+}
+
+/** Where the button leads, or what stops it. */
+export function contactHref(b: Block): { href: string } | { problem: PhoneProblem | "email" } {
   const channel = channelOf(b);
   if (channel === "email") {
     const to = str(b.props.email).trim();
@@ -249,15 +263,7 @@ export function contactHref(b: Block): { href: string } | { problem: "empty" | "
     const subject = str(b.props.subject).trim();
     return { href: `mailto:${to}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}` };
   }
-  const raw = str(b.props.phone);
-  if (!raw.trim()) return { problem: "empty" };
-  const phone = cleanPhone(raw);
-  if (!phone) return { problem: "number" };
-  if (channel === "call") return { href: `tel:${phone}` };
-  if (!phone.startsWith("+")) return { problem: "country" };
-  if (channel === "viber") return { href: `viber://chat?number=${encodeURIComponent(phone)}` };
-  const text = str(b.props.message).trim();
-  return { href: `https://wa.me/${phone.slice(1)}${text ? `?text=${encodeURIComponent(text)}` : ""}` };
+  return phoneHref(channel, str(b.props.phone), str(b.props.message));
 }
 
 export const contactLabel = (channel: Channel, language: string) => byLanguage(CONTACT_LABELS, language)[channel];
@@ -278,7 +284,7 @@ export function contactSettings(b: Block, language: string) {
 }
 
 /** Backgrounds in the apps' own colours, dark enough for white words on them. */
-const APP_COLORS: Partial<Record<Channel, string>> = { whatsapp: "#0e7a6d", viber: "#665cac" };
+export const APP_COLORS: Partial<Record<Channel, string>> = { whatsapp: "#0e7a6d", viber: "#665cac" };
 
 /** The button's look: a Button block's, or the app's colour. A floating one sits outside every section, so it only uses the site's own colours. */
 export function contactStyle(b: Block, theme: SiteTheme): CSSProperties {

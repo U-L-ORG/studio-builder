@@ -1,6 +1,7 @@
 "use client";
 
 import type { Announcement } from "@/lib/announcement";
+import type { Chat } from "@/lib/chat";
 import type { ConsentSettings } from "@/lib/consent";
 import { createContext, useContext } from "react";
 import { create } from "zustand";
@@ -71,6 +72,8 @@ type ProjectState = {
   setConsent: (patch: Partial<ConsentSettings>) => void;
   /** The bar above every page. */
   setAnnouncement: (patch: Partial<Announcement>) => void;
+  /** The chat bubble on every page. */
+  setChat: (patch: Partial<Chat>) => void;
   reset: () => void;
   /** Open a project loaded from the database. */
   hydrate: (project: Project, opts: { readOnly: boolean }) => void;
@@ -351,6 +354,7 @@ export const useProject = create<ProjectState>((set, get) => {
     setVariables: (variables) => put((p) => ({ ...p, variables })),
     setConsent: (patch) => put((p) => ({ ...p, consent: { ...p.consent, ...patch } })),
     setAnnouncement: (patch) => put((p) => ({ ...p, announcement: { ...p.announcement, ...patch } })),
+    setChat: (patch) => put((p) => ({ ...p, chat: { ...p.chat, ...patch } })),
 
     reset: () => {
       if (get().readOnly) return;
