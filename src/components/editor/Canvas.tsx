@@ -29,7 +29,6 @@ import { useFx } from "@/store/fx";
 import { useCrop } from "@/store/crop";
 import { EffectsCss } from "./EffectsPanel";
 import { useUi } from "@/store/ui";
-import { Icon } from "./icons";
 import { SiteFonts } from "./SiteFonts";
 import { usePages } from "@/store/pages";
 import { PresenceLayer } from "@/components/cloud/PresenceLayer";
@@ -152,7 +151,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   const startMarquee = (e: React.PointerEvent) => {
     if (preview || readOnly || e.button !== 0 || !e.isPrimary) return;
     const t = e.target as HTMLElement;
-    if (t.closest("button, a, input, textarea, select, label, [contenteditable], [data-editing], .sb-frame-head, .sb-edge")) return;
+    if (t.closest("button, a, input, textarea, select, label, [contenteditable], [data-editing], .sb-row-tag, .sb-edge")) return;
     const onBlock = !!t.closest("[data-block-id]") && !t.closest("[data-filler], [data-gap-filler]");
     if (onBlock && !e.shiftKey) return;
     const additive = e.shiftKey;
@@ -273,16 +272,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         />
       )}
       <div className="sb-frame">
-      {!preview && (
-        <div className="sb-frame-head">
-          <button aria-label="Preview this page" title="Preview this page" onClick={() => useEditor.getState().setPreview(true)}>
-            <Icon name="play" size={12} />
-          </button>
-          <strong>{DEVICE_NAME[bp]}</strong>
-          <span>{width}</span>
-          <RowTag />
-        </div>
-      )}
+      {!preview && <RowTag />}
       <div ref={frameRef} style={frame} data-look={other?.theme.look ?? ownLook(project.theme)} aria-label={`Page, ${bp} ${width} px`} role="region">
         {loaded && <CanvasAnnouncement key={String(preview)} preview={preview} />}
         <div

@@ -728,11 +728,12 @@ a.sb-rail-btn, a.sb-rail-btn:hover { text-decoration: none; }
 
 .sb-side-body { flex: 1; min-height: 0; }
 .sb-canvas-area { position: relative; flex: 1; min-height: 0; display: flex; }
-.sb-frame { margin: 0 auto; align-self: flex-start; }
-.sb-frame-head { height: 32px; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 0 8px 0 4px; border-radius: 11px; background: color-mix(in srgb, var(--panel) 55%, transparent); font-size: 13.5px; color: var(--muted); cursor: default; }
-.sb-frame-head strong { font-weight: 600; color: var(--text2); }
-.sb-frame-head button { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--sunken); color: var(--text2); }
-.sb-frame-head button:hover { color: var(--accent); }
+.sb-frame { position: relative; margin: 0 auto; align-self: flex-start; }
+/* In the room above the page, clear of the first block's name and buttons and of the settings button. */
+.sb-row-tag { position: absolute; bottom: calc(100% + 14px); left: 50%; translate: -50%; max-width: 60%; display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.sb-row-tag > span { overflow: hidden; text-overflow: ellipsis; }
+.sb-row-tag button { width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--sunken); color: var(--text2); }
+.sb-row-tag button:hover { color: var(--accent); }
 .sb-canvas-bar { position: absolute; right: 28px; bottom: 14px; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 5px; border: 1.5px solid var(--edge); border-radius: 16px; background: var(--bar); box-shadow: var(--shadow-pop); white-space: nowrap; }
 
 
