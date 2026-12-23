@@ -16,7 +16,7 @@ export type ItemField = { key: string; label: string; kind: "text" | "textarea" 
 
 export type PropField =
   | { key: string; label: string; kind: "text" | "textarea" | "url" | "code"; placeholder?: string; hint?: string }
-  | { key: string; label: string; kind: "select"; options: readonly string[]; labels?: readonly string[] }
+  | { key: string; label: string; kind: "select"; options: readonly string[]; labels?: readonly string[]; hint?: string }
   | { key: string; label: string; kind: "number"; min?: number; max?: number; step?: number; unit?: string }
   | { key: string; label: string; kind: "toggle"; hint?: string }
   | { key: string; label: string; kind: "media"; accept: "image" | "video" }
@@ -732,6 +732,28 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "columns", label: "Short fields", kind: "select", options: ["two", "one"], labels: ["Side by side", "One per line"] },
       { key: "note", label: "Small text below", kind: "textarea", placeholder: "We only use your details to answer you." },
       { key: "noteHref", label: "Privacy policy", kind: "url" },
+      { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["text", "box"],
+  },
+  booking: {
+    type: "booking",
+    label: "Booking",
+    category: "Business",
+    hint: "Visitors pick a time through Calendly, Google Calendar or a similar service",
+    container: false,
+    defaultSpan: 8,
+    defaultProps: { link: "", show: "page", label: "", variant: "primary", fullWidth: false, siteColors: true, load: "auto", openLink: true, height: 680, words: {}, style: {} },
+    fields: [
+      { key: "link", label: "Booking link", kind: "textarea", placeholder: "https://calendly.com/your-name/30min", hint: "From Calendly, Cal.com, Google Calendar, SimplyBook.me, Setmore, Acuity, Square and others. The link or their code for websites." },
+      { key: "show", label: "Opens", kind: "select", options: ["page", "popup", "tab"], labels: ["On page", "Pop-up", "New tab"], hint: "Fresha, Booksy, Treatwell and Google's short links always open in a new tab." },
+      { key: "label", label: "Button", kind: "text", placeholder: "In the site's language" },
+      { key: "variant", label: "Style", kind: "select", options: ["primary", "secondary", "text"], labels: ["Filled", "Outline", "Text link"] },
+      { key: "fullWidth", label: "Fill the column", kind: "toggle" },
+      { key: "siteColors", label: "The site's colours", kind: "toggle", hint: "Calendly only uses them on its paid plans." },
+      { key: "load", label: "Loads", kind: "select", options: ["auto", "click"], labels: ["By itself", "After a click"] },
+      { key: "openLink", label: "Link under the calendar", kind: "toggle", hint: "Opens the booking page on its own, if a visitor's browser blocks the calendar" },
+      { key: "height", label: "Height", kind: "number", min: 320, max: 1400, step: 10, unit: "px" },
       { key: "words", label: "Words", kind: "words" },
     ],
     style: ["text", "box"],

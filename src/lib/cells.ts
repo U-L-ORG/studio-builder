@@ -79,6 +79,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   photoGallery: { w: 18, h: 6 },
   openingHours: { w: 7, h: 4 },
   mapEmbed: { w: 9, h: 5 },
+  booking: { w: 12, h: 9 },
   contactForm: { w: 9, h: 7 },
   contactButton: { w: 4, h: 1 },
   socialLinks: { w: 6, h: 1 },
@@ -128,7 +129,7 @@ export function frameFor(section: Block | null | undefined, bp: Breakpoint): Fra
 }
 
 /** Blocks that take the full width of a phone (text and media read best that way). */
-const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "article", "postInfo", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart", "embed", "photoGallery", "openingHours", "countdown", "mapEmbed", "contactForm", "contactButton", "socialLinks", "marquee", "story", "compare"]);
+const FULL_ON_MOBILE = new Set(["heading", "text", "image", "video", "card", "stack", "grid", "collection", "article", "postInfo", "table", "form", "spacer", "divider", "tabs", "accordion", "carousel", "chart", "embed", "photoGallery", "openingHours", "countdown", "mapEmbed", "booking", "contactForm", "contactButton", "socialLinks", "marquee", "story", "compare"]);
 
 /** Size of a block on mobile's 6 squares, from its desktop size. Rows still grow to fit content. */
 export function mobileSize(b: Block, desk: Cell): { w: number; h: number } {

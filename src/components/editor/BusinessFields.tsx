@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { Block } from "@/lib/schema";
 import type { Range } from "@/site/hours";
 import { DAY_NAMES, hoursOf, wordFields } from "@/lib/business";
+import { bookingWordFields } from "@/lib/booking";
 import { countdownWordFields } from "@/lib/countdown";
 import { useProject } from "@/store/project";
 import { Toggle } from "./controls";
@@ -138,12 +139,12 @@ export function TimeZoneField({ label, hint, value, disabled, onChange }: { labe
 export function WordsField({ b, disabled, onChange }: { b: Block; disabled: boolean; onChange: (v: unknown) => void }) {
   const language = useProject((s) => s.project.settings.language);
   const own = (b.props.words && typeof b.props.words === "object" ? b.props.words : {}) as Record<string, string>;
-  const fields = b.type === "countdown" ? countdownWordFields(language) : wordFields(b, language);
+  const fields = b.type === "countdown" ? countdownWordFields(language) : b.type === "booking" ? bookingWordFields(language) : wordFields(b, language);
   const changed = fields.filter((f) => own[f.key]?.trim()).length;
   return (
     <details className="sb-rules">
       <summary>Words{changed ? ` (${changed} changed)` : ""}</summary>
-      <small className="sb-hint">They follow the site&apos;s language (Settings). Type here to change one.{b.type === "openingHours" ? " {time} and {day} are filled in." : ""}{b.type === "countdown" ? " Your own word is used for every number, 1 included." : ""}</small>
+      <small className="sb-hint">They follow the site&apos;s language (Settings). Type here to change one.{b.type === "openingHours" ? " {time} and {day} are filled in." : ""}{b.type === "booking" ? " {service} is filled in." : ""}{b.type === "countdown" ? " Your own word is used for every number, 1 included." : ""}</small>
       {fields.map((f) => (
         <label key={f.key} className="sb-field">
           <span>{f.label}</span>

@@ -74,6 +74,7 @@ import {
 } from "../styles";
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
+import { BOOKING_CSS, asksForBooking, bookingSettings, bookingStyle } from "../booking";
 import { COUNTDOWN_CSS, countdownSettings, countdownStyle } from "../countdown";
 import { LOOK_CSS, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
 import { EFFECTS_CSS } from "../effects/css";
@@ -261,11 +262,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown";
+type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown" | "Booking";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"], Booking: SITE_SOURCES["Booking.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS, Booking: BOOKING_CSS };
 
 type Ctx = {
   /** The site's contact forms, by the name each one sends along. */
@@ -803,6 +804,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "photoGallery":
     case "openingHours":
     case "mapEmbed":
+    case "booking":
     case "contactForm":
     case "contactButton":
     case "countdown":
@@ -1094,6 +1096,15 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       ctx.sheet.add(`.${c}__e`, (bp) => ({ ...boxStyle(s, theme, "var(--site-radius)"), height: fill(bp) ? "100%" : num(b.props.height, 360), minHeight: 120 }));
       return use("MapEmbed", { src, ...mapSettings(b, language, ctx.project.consent) });
+    }
+    case "booking": {
+      const settings = bookingSettings(b, language, ctx.project.consent, theme);
+      if (!settings) {
+        ctx.warnings.push(`A booking block on “${ctx.page}” has no booking link, so it was left out.`);
+        return null;
+      }
+      ctx.sheet.add(`.${c}__e`, (bp) => bookingStyle(b, theme, fill(bp), bp));
+      return use("Booking", settings);
     }
     case "contactForm": {
       const settings = contactFormSettings(b, language);
@@ -1897,11 +1908,13 @@ ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)
   const consentOn = consent.enabled;
   const consentTag = consentOn
     ? (() => {
-        const words = consentWords(consent, settings.language);
+        const roots = pages.map((p) => p.root);
+        const shows = { maps: asksForMaps(roots, settings.language), booking: asksForBooking(roots) };
+        const words = consentWords(consent, settings.language, shows);
         const policy = str(consent.policyHref) ? safeHref(consent.policyHref) : "";
         const scripts = consent.scripts.filter((s) => s.code.trim()).map((s) => ({ category: s.category, code: s.code }));
         const shown = Object.fromEntries(Object.entries(words).filter(([k]) => k !== "settingsLink"));
-        return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent, asksForMaps(pages.map((p) => p.root), settings.language)))}} scripts={${JSON.stringify(scripts)}} />`;
+        return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent, shows.maps || shows.booking))}} scripts={${JSON.stringify(scripts)}} />`;
       })()
     : "";
   // Announcement bar: above every page. Its script hides it before the first paint for visitors who closed it.
@@ -2043,6 +2056,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.widgets.has("PhotoGallery")) files["components/Filter.tsx"] = SITE_SOURCES["Filter.tsx"];
   if (files["components/Filter.tsx"]) files["components/categories.ts"] = SITE_SOURCES["categories.ts"];
   if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
+  if (used.widgets.has("MapEmbed") || used.widgets.has("Booking")) files["components/use-consent.ts"] = SITE_SOURCES["use-consent.ts"];
   if (used.widgets.has("Countdown")) files["components/time-left.ts"] = SITE_SOURCES["time-left.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;

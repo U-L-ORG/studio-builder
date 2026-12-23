@@ -10,7 +10,7 @@ import { pageTheme, pageVars } from "@/lib/page-color";
 import { SiteScope } from "@/store/project";
 import { GRID_GAP, PreviewBlock, gridStyle } from "./Renderer";
 
-/** For small previews: videos stand still, embeds (YouTube, Vimeo, maps) aren't loaded and nothing sticks. */
+/** For small previews: videos stand still, embeds (YouTube, Vimeo, maps, booking calendars) aren't loaded and nothing sticks. */
 export const still = (b: Block): Block => (b.type === "photoGallery" && !photosOf(b).length ? emptyGallery(b) : {
   ...b,
   props:
@@ -20,7 +20,9 @@ export const still = (b: Block): Block => (b.type === "photoGallery" && !photosO
         ? { ...b.props, pin: "none" }
         : b.type === "mapEmbed"
           ? { ...b.props, address: "", code: "" }
-          : b.props,
+          : b.type === "booking" && b.props.show === "page"
+            ? { ...b.props, link: "" }
+            : b.props,
   children: b.children.map(still),
 });
 

@@ -46,7 +46,7 @@ export type ConsentWords = {
   analyticsHint: string;
   marketing: string;
   marketingHint: string;
-  /** Maps: things other services show on the page. */
+  /** Maps and booking calendars: things other services show on the page. */
   external: string;
   externalHint: string;
   settingsLink: string;
@@ -109,17 +109,29 @@ const SR_CYRL: ConsentWords = {
   settingsLink: "Подешавања колачића",
 };
 
-export function consentWords(c: ConsentSettings, language: string): ConsentWords {
-  const base = language === "sr-Cyrl" ? SR_CYRL : language === "sr" ? SR_LATN : EN;
-  return { ...base, title: c.title.trim() || base.title, text: c.text.trim() || base.text };
+/** What a page shows from other services. */
+export type Externals = { maps: boolean; booking: boolean };
+
+/** The banner's name and line for them when there is more than maps. */
+const BOOKING_WORDS = {
+  en: { booking: ["Booking", "Shows the booking calendar on the page."], both: ["Maps and booking", "Shows maps and the booking calendar on the page."] },
+  sr: { booking: ["Zakazivanje", "Prikazuje kalendar za zakazivanje na stranici."], both: ["Mape i zakazivanje", "Prikazuje mape i kalendar za zakazivanje na stranici."] },
+  "sr-Cyrl": { booking: ["Заказивање", "Приказује календар за заказивање на страници."], both: ["Мапе и заказивање", "Приказује мапе и календар за заказивање на страници."] },
+};
+
+export function consentWords(c: ConsentSettings, language: string, shows?: Externals): ConsentWords {
+  const known = language === "sr-Cyrl" || language === "sr" ? language : "en";
+  const base = known === "sr-Cyrl" ? SR_CYRL : known === "sr" ? SR_LATN : EN;
+  const [external, externalHint] = shows?.booking ? BOOKING_WORDS[known][shows.maps ? "both" : "booking"] : [base.external, base.externalHint];
+  return { ...base, external, externalHint, title: c.title.trim() || base.title, text: c.text.trim() || base.text };
 }
 
 /** A link with this address opens the banner again (put it in the footer); required so visitors can change their mind. */
 export const CONSENT_SETTINGS_HREF = "#cookie-settings";
 
-/** Kinds that have scripts (or maps that wait), in order: the banner only offers choices that do something. */
-export const usedCategories = (c: ConsentSettings, maps = false): ConsentCategory[] => CONSENT_CATEGORIES.filter((k) => (k === "external" && maps) || c.scripts.some((s) => s.category === k && s.code.trim()));
-/** Fired on the window with the visitor's choice, for maps already on the page. */
+/** Kinds that have scripts (or maps and calendars that wait), in order: the banner only offers choices that do something. */
+export const usedCategories = (c: ConsentSettings, externals = false): ConsentCategory[] => CONSENT_CATEGORIES.filter((k) => (k === "external" && externals) || c.scripts.some((s) => s.category === k && s.code.trim()));
+/** Fired on the window with the visitor's choice, for maps and calendars already on the page. */
 export const CONSENT_EVENT = "site-consent";
 
 /** The banner's look, from the site's theme variables. Same CSS in Preview (scoped by the canvas) and the export. */
