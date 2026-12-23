@@ -39,7 +39,7 @@ export function MapBlock({ b, editable, fill }: { b: Block; editable: boolean; f
   const consent = useSite((p) => p.consent);
   const src = mapSrc(b, language);
   const box: CSSProperties = { ...boxStyle(styleOf(b), theme, "var(--site-radius)"), height: fill ? "100%" : num(b.props.height, 360), minHeight: 120, position: "relative", overflow: "hidden" };
-  if (!src) return <div style={{ ...box, ...hint }}>{editable ? (str(b.props.code).trim() ? "This code isn't from Google Maps. Use Share › Embed a map there." : "Type the address in the panel on the right") : ""}</div>;
+  if (!src) return <div style={{ ...box, ...hint }}>{editable ? (str(b.props.code).trim() ? "This code isn't from Google Maps. Use Share › Embed a map there." : "Type the address in All settings") : ""}</div>;
   const settings = mapSettings(b, language, consent);
   // While editing, the Embed block's frame: it can be selected and moved, and double-clicked to use the map.
   if (editable)
@@ -77,7 +77,7 @@ export function ContactBlock({ b, editable }: { b: Block; editable: boolean }) {
     <div
       style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "inherit", gap: 8 }}
       onClickCapture={(e) => e.preventDefault()}
-      title={!usable ? "Add the number or address in the panel on the right" : floats(b) ? `Sits in the ${str(b.props.position)} corner of the window. See it in Preview.` : undefined}
+      title={!usable ? "Add the number or address in All settings" : floats(b) ? `Sits in the ${str(b.props.position)} corner of the window. See it in Preview.` : undefined}
     >
       <Css name="contact" css={CONTACT_CSS} />
       {button}
@@ -94,7 +94,7 @@ export function SocialBlock({ b, editable }: { b: Block; editable: boolean }) {
   const theme = useSite((p) => p.theme);
   const s = styleOf(b);
   const settings = socialSettings(b);
-  if (!settings.links.length) return editable ? <div style={hint}>Paste profile links in the panel on the right</div> : null;
+  if (!settings.links.length) return editable ? <div style={hint}>Paste profile links in All settings</div> : null;
   return (
     <div onClickCapture={editable ? (e) => e.preventDefault() : undefined}>
       <SocialLinks {...settings} style={{ ...boxStyle(s, theme), ...textStyle(s, true), ...textStyle(s, false), ...socialVars(b) }} />

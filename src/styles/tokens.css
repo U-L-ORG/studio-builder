@@ -1,20 +1,52 @@
-/* Theme tokens. Same names as the design canvas, so boards map 1:1 to code. */
+/*
+ * Theme tokens: every colour of the builder. All of them follow from two, --ui-base (bars and panels) and
+ * --ui-accent (buttons and the open tab), which each person can change for themselves (lib/ui-colors.ts).
+ * Only a base's hue and strength are used freely; its lightness is held where text on it stays readable.
+ */
+:root { --ui-base: #143d33; --ui-accent: #ffc93d; }
+
 :root,
 [data-theme="light"] {
-  --bgapp: #f7f7f7; --panel: #ffffff; --canvas: #ececec; --sunken: #f1f1f1; --raised: #ffffff;
-  --line: #e4e4e4; --line2: #eaeaea; --line3: #f2f2f2; --dot: #d0d0d0;
-  --w1: #b5b5b5; --w2: #d2d2d2; --w3: #e3e3e3;
-  --ink: #111111; --muted: #5c5c5c; --text2: #3a3a3a;
-  --accent: #0068c9; --accentbg: #e3f1ff; --accentink: #0059ad; --accentbar: #b5dafc; --accentrow: #eef7ff;
-  /* Filled buttons and labels: --onaccent is the text on them. */
-  --accentfill: #0074de; --accentfill2: #0062bd; --onaccent: #ffffff;
-  /* Canvas element buttons, three shades of the accent: Duplicate light, Move medium (accentfill), Squares deep. */
-  --accentlight: #4d9ff0; --accentdeep: #003f80;
+  --bar: oklch(from var(--ui-base) 0.955 calc(min(c, 0.1) * 0.32) h);
+  --panel: oklch(from var(--ui-base) 0.985 calc(min(c, 0.1) * 0.12) h);
+  --bgapp: oklch(from var(--ui-base) 0.965 calc(min(c, 0.1) * 0.22) h);
+  --canvas: oklch(from var(--ui-base) 0.9 calc(min(c, 0.1) * 0.4) h);
+  --sunken: oklch(from var(--ui-base) 0.93 calc(min(c, 0.1) * 0.36) h);
+  --raised: oklch(from var(--ui-base) 0.995 calc(min(c, 0.1) * 0.04) h);
+  /* Typed into: search boxes and fields. */
+  --field: oklch(from var(--ui-base) 0.945 calc(min(c, 0.1) * 0.28) h);
+  --line: oklch(from var(--ui-base) 0.885 calc(min(c, 0.1) * 0.4) h);
+  --line2: oklch(from var(--ui-base) 0.905 calc(min(c, 0.1) * 0.36) h);
+  --line3: oklch(from var(--ui-base) 0.94 calc(min(c, 0.1) * 0.3) h);
+  /* Around what floats over the page: the quick bar, the canvas bar. */
+  --edge: oklch(from var(--ui-base) 0.76 calc(min(c, 0.1) * 0.8) h);
+  --dot: oklch(from var(--ui-base) 0.84 calc(min(c, 0.1) * 0.5) h);
+  --w1: oklch(from var(--ui-base) 0.68 calc(min(c, 0.1) * 0.9) h);
+  --w2: oklch(from var(--ui-base) 0.8 calc(min(c, 0.1) * 0.7) h);
+  --w3: oklch(from var(--ui-base) 0.875 calc(min(c, 0.1) * 0.5) h);
+  --ink: oklch(from var(--ui-base) 0.24 min(c, 0.05) h);
+  --text2: oklch(from var(--ui-base) 0.36 min(c, 0.05) h);
+  --muted: oklch(from var(--ui-base) 0.47 min(c, 0.045) h);
+  /* Links, icons and outlines in the accent, dark enough to read on a light panel. */
+  --accent: oklch(from var(--ui-accent) min(l, 0.5) min(c, 0.14) h);
+  --accentbg: oklch(from var(--ui-accent) 0.91 min(c, 0.1) h);
+  --accentink: oklch(from var(--ui-accent) 0.36 min(c, 0.09) h);
+  --accentbar: oklch(from var(--ui-accent) 0.82 min(c, 0.12) h);
+  --accentrow: oklch(from var(--ui-accent) 0.945 min(c, 0.06) h);
+  /* Filled buttons and labels: --onaccent is the text on them, dark on a light accent and light on a dark one. */
+  --accentfill: var(--ui-accent);
+  --accentfill2: color-mix(in oklab, var(--ui-accent) 88%, black);
+  --onaccent: oklch(from var(--ui-accent) clamp(0.25, calc((0.64 - l) * 1000), 0.985) min(c, 0.04) h);
+  /* Canvas element buttons, beside Move (accentfill): Duplicate lighter, Squares deeper. */
+  --accentlight: color-mix(in oklab, var(--ui-accent) 72%, white);
+  --accentdeep: color-mix(in oklab, var(--ui-accent) 88%, black);
+  /* Outlines on the page being edited, seen on white and on dark sites alike. */
+  --canvasaccent: oklch(from var(--ui-accent) clamp(0.52, l, 0.68) max(c, 0.06) h);
   /* Alignment guides on the canvas: a colour no site element uses. */
   --guide: #e5398f;
-  --okbg: #e6f3ea; --ok: #1d6b3a; --warnbg: #fdf0d5; --warn: #7a4b00; --danger: #a3261f; --dangerbg: #fbe9e7; --playhead: #d3302a;
+  --okbg: #dff0d8; --ok: #1f6a35; --warnbg: #fdf0d5; --warn: #7a4b00; --danger: #a3261f; --dangerbg: #fbe9e7; --ondanger: #ffffff; --playhead: #d3302a;
   --img: #dfe5f7; --imgink: #2c3a6b;
-  --colguide: rgb(0 116 222 / 0.07);
+  --colguide: color-mix(in srgb, var(--ui-accent) 12%, transparent);
   --shadow-frame: 0 2px 16px rgb(20 22 29 / 0.14);
   --shadow-chip: 0 1px 2px rgb(0 0 0 / 0.12);
   --shadow-pop: 0 8px 24px rgb(20 22 29 / 0.18);
@@ -26,23 +58,40 @@
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bgapp: #171717; --panel: #111111; --canvas: #1b1b1b; --sunken: #222222; --raised: #3a3a3a;
-  --line: #262626; --line2: #222222; --line3: #1c1c1c; --dot: #2b2b2b;
-  --w1: #555555; --w2: #3d3d3d; --w3: #303030;
-  --ink: #f5f5f5; --muted: #9a9a9a; --text2: #cccccc;
-  --accent: #2ea3ff; --accentbg: #0c2a42; --accentink: #85c8ff; --accentbar: #14507d; --accentrow: #10273a;
-  --accentfill: #0077e3; --accentfill2: #0a6ac4; --onaccent: #ffffff;
-  --accentlight: #4fa6f5; --accentdeep: #004a94;
-  --guide: #ff5aa8;
-  --okbg: #17301f; --ok: #7fd39b; --warnbg: #3a2d10; --warn: #f0c36b; --danger: #ff8a80; --dangerbg: #3a1a18; --playhead: #ff6b61;
+  /* The bars take the base as it is, unless it is too light for the text on them. The rest steps up or down from there. */
+  --bar: oklch(from var(--ui-base) clamp(0.17, l, 0.335) min(c, 0.1) h);
+  --panel: oklch(from var(--bar) calc(l + 0.045) calc(c * 1.15) h);
+  --bgapp: oklch(from var(--bar) calc(l - 0.085) calc(c * 0.8) h);
+  --canvas: oklch(from var(--bar) calc(l - 0.085) calc(c * 0.8) h);
+  --sunken: oklch(from var(--bar) calc(l + 0.1) calc(c * 1.25) h);
+  --raised: oklch(from var(--bar) calc(l + 0.17) calc(c * 1.25) h);
+  --field: oklch(from var(--bar) calc(l - 0.045) calc(c * 0.85) h);
+  --line: oklch(from var(--bar) calc(l + 0.1) calc(c * 1.05) h);
+  --line2: oklch(from var(--bar) calc(l + 0.085) c h);
+  --line3: oklch(from var(--bar) calc(l + 0.065) c h);
+  --edge: oklch(from var(--bar) calc(l + 0.23) calc(c * 1.4) h);
+  --dot: oklch(from var(--bar) calc(l + 0.13) c h);
+  --w1: oklch(from var(--bar) 0.84 calc(c * 1.1) h);
+  --w2: oklch(from var(--bar) 0.68 calc(c * 1.2) h);
+  --w3: oklch(from var(--bar) calc(l + 0.21) calc(c * 1.25) h);
+  --ink: oklch(from var(--ui-base) 0.965 calc(min(c, 0.1) * 0.3) h);
+  --text2: oklch(from var(--ui-base) 0.895 calc(min(c, 0.1) * 0.55) h);
+  --muted: oklch(from var(--ui-base) 0.81 calc(min(c, 0.1) * 0.8) h);
+  --accent: oklch(from var(--ui-accent) max(l, 0.8) c h);
+  --accentbg: color-mix(in oklab, var(--ui-accent) 24%, var(--panel));
+  --accentink: oklch(from var(--ui-accent) 0.92 min(c, 0.09) h);
+  --accentbar: color-mix(in oklab, var(--ui-accent) 48%, var(--panel));
+  --accentrow: color-mix(in oklab, var(--ui-accent) 15%, var(--panel));
+  --accentfill2: color-mix(in oklab, var(--ui-accent) 84%, white);
+  --okbg: #28502f; --ok: #b9e29a; --warnbg: #4a3a12; --warn: #f6cf7c; --danger: #ffb3a1; --dangerbg: #5a3029; --ondanger: #3a0f0a; --playhead: #ff7d6b;
   --img: #232b4a; --imgink: #cdd7fb;
-  --colguide: rgb(46 163 255 / 0.09);
-  --shadow-frame: 0 2px 16px rgb(0 0 0 / 0.5);
+  --guide: #ff5aa8;
+  --shadow-frame: 0 2px 16px rgb(0 0 0 / 0.35);
   --shadow-chip: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
+  --shadow-pop: 0 12px 34px rgb(0 0 0 / 0.42);
   --who-1: #e5484d; --who-2: #0090ff; --who-3: #2f9d5f; --who-4: #e2621b;
   --who-5: #8e4ec6; --who-6: #d6409f; --who-7: #12a594; --who-8: #a88300;
   color-scheme: dark;
 }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bgapp); color: var(--ink); font-family: var(--font-ui), Inter, system-ui, sans-serif; }
+body { background: var(--bgapp); color: var(--ink); font-family: var(--font-ui), system-ui, sans-serif; }

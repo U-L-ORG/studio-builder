@@ -106,7 +106,7 @@ function MediaImage({ src, alt, style, placeholder, editable }: { src: unknown; 
     return (
       <div role="img" aria-label={alt || "Image placeholder"} style={placeholder}>
         <span style={{ fontSize: 12, fontWeight: 500, color: "var(--site-muted)", fontFamily: "var(--site-font-body)" }}>
-          {missing ? "Uploaded file not found in this browser" : failed ? "Couldn't load this image URL" : editable ? "Drop an image here, or add one in the inspector" : ""}
+          {missing ? "Uploaded file not found in this browser" : failed ? "Couldn't load this image URL" : editable ? "Drop an image here, or add one in All settings" : ""}
         </span>
       </div>
     );
@@ -155,7 +155,7 @@ function VideoBlock({ b, editable, fill }: { b: Block; editable: boolean; fill: 
     return (
       <div style={{ ...shell, display: "flex", alignItems: "center", justifyContent: "center", padding: 12, textAlign: "center" }}>
         <span style={{ fontSize: 12, color: "var(--site-onDark)", opacity: 0.8, fontFamily: "var(--site-font-body)" }}>
-          {editable ? "Drop a video file here, or add a file or link in the inspector" : ""}
+          {editable ? "Drop a video file here, or add a file or link in All settings" : ""}
         </span>
       </div>
     );
@@ -200,7 +200,7 @@ function CollectionBlock({ b, bp, editable }: { b: Block; bp: Breakpoint; editab
     editable ? (
       <div style={{ padding: 24, border: "1.5px dashed var(--site-muted)", borderRadius: "var(--site-radius)", textAlign: "center", fontSize: 13, color: "var(--fg2)", fontFamily: "var(--site-font-body)" }}>{text}</div>
     ) : null;
-  if (!col) return note("Collection list: choose a collection in the inspector.");
+  if (!col) return note("Collection list: choose a collection in All settings.");
   const items = col.items.filter((it) => it.status === "published" || (editable && b.props.showDrafts)).slice(0, num(b.props.limit, 6));
   if (!items.length) return note(`“${col.name}” has no ${editable && !b.props.showDrafts ? "published " : ""}items yet. Add them in CMS.`);
   const val = (it: (typeof items)[number], key: string) => {

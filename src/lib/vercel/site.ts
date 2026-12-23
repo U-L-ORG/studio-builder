@@ -96,9 +96,9 @@ export async function liveAddresses(vercel: Vercel): Promise<Map<string, string>
 async function setData(vercel: Vercel, site: string, doc: SiteData, target: "preview" | "production") {
   const live = target === "production";
   const conn = doc.data?.[live ? "prod" : "dev"];
-  if (!conn?.url || !conn.key) throw new Problem(`This site has a table or form, but no ${live ? "Prod" : "Dev"} database. Connect one in App → Data first.`);
+  if (!conn?.url || !conn.key) throw new Problem(`This site has a table or form, but no ${live ? "Prod" : "Dev"} database. Connect one in the Data panel first.`);
   // These values end up in visitors' browsers.
-  if (conn.key.startsWith("sb_secret_")) throw new Problem("App → Data has a secret key. Replace it with the publishable key first.");
+  if (conn.key.startsWith("sb_secret_")) throw new Problem("The Data panel has a secret key. Replace it with the publishable key first.");
   await post(vercel, `/v10/projects/${site}/env?upsert=true`, [
     { key: "NEXT_PUBLIC_SUPABASE_URL", value: conn.url, type: "plain", target: [target] },
     { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", value: conn.key, type: "plain", target: [target] },

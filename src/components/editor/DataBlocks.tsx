@@ -48,14 +48,14 @@ export function TableBlock({ b, editable }: { b: Block; editable: boolean }) {
     return () => stop.abort();
   }, [key]);
 
-  if (!def) return editable ? <Note>Table: choose a table in the inspector, or connect a database in App → Data.</Note> : null;
+  if (!def) return editable ? <Note>Table: choose a table in All settings, or connect a database in the Data panel.</Note> : null;
   const cols = tableColumns(b, def);
-  if (!cols.length) return editable ? <Note>“{def.name}” has no columns yet. Add them in App → Data.</Note> : null;
+  if (!cols.length) return editable ? <Note>“{def.name}” has no columns yet. Add them in the Data panel.</Note> : null;
   const s = tableStyles(b);
   const rows = state && "rows" in state ? state.rows : [];
   const total = state && "rows" in state ? state.total : null;
   const size = tableQuery(b, def).pageSize;
-  const message = !conn ? "Connect a database in App → Data to see rows." : !state ? "Loading…" : "error" in state ? (editable ? state.error : "This couldn't be loaded. Try again later.") : rows.length ? null : search ? "Nothing matches your search." : String(b.props.emptyText || "Nothing here yet.");
+  const message = !conn ? "Connect a database in the Data panel to see rows." : !state ? "Loading…" : "error" in state ? (editable ? state.error : "This couldn't be loaded. Try again later.") : rows.length ? null : search ? "Nothing matches your search." : String(b.props.emptyText || "Nothing here yet.");
   return (
     <div>
       {!!b.props.search && <input type="search" aria-label={`Search ${humanize(def.name)}`} placeholder="Search" value={text} readOnly={editable} onChange={(e) => setText(e.target.value)} style={s.search} />}
@@ -143,8 +143,8 @@ export function FormBlock({ b, editable }: { b: Block; editable: boolean }) {
   const action = submitAction(b);
   const current = useRow();
   const updating = action.mode === "update";
-  if (!def) return editable ? <Note>Form: choose the table it saves to in the inspector.</Note> : null;
-  if (!fields.length) return editable ? <Note>Add fields to this form in the inspector.</Note> : null;
+  if (!def) return editable ? <Note>Form: choose the table it saves to in All settings.</Note> : null;
+  if (!fields.length) return editable ? <Note>Add fields to this form in All settings.</Note> : null;
   const s = formStyles(b);
   const conn = data[data.env];
   // Editing a row needs the page's row, from the same table.

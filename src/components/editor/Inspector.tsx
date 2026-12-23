@@ -5,7 +5,6 @@ import type { Block, Breakpoint } from "@/lib/schema";
 import { CELL_COLS, MOBILE_COLS, frameFor, isCellParent, layoutCells } from "@/lib/cells";
 import { START_OPTIONS, blockDef, labelsFor, usesCells, type PropField } from "@/lib/blocks";
 import { FIELD_TYPE_LABELS, type SavedStyle } from "@/lib/project";
-import { linkedStyle } from "@/lib/shared-styles";
 import { findBlock, findParent, flatten, hiddenAt, spanAt } from "@/lib/tree";
 import { useEditor } from "@/store/editor";
 import { canCrop, useCrop } from "@/store/crop";
@@ -13,9 +12,10 @@ import { useProject } from "@/store/project";
 import { INPUT_TYPES, PATTERNS, humanize, inputFor, type FormField } from "@/lib/data/types";
 import { fieldsFor, formFields, tableColumns } from "@/lib/data/blocks";
 import { useUi } from "@/store/ui";
-import { ColorField, FontField, MediaField, NumberField, Segmented, Toggle } from "./controls";
+import { ColorField, FontField, MediaField, NumberField, Segmented, Toggle, WeightOptions } from "./controls";
 import { Icon } from "./icons";
 import { MotionTab } from "./MotionTab";
+import { useBlockStyle } from "./block-style";
 import { styleOf } from "./Renderer";
 import { AppSection, PageRowSettings, SiteVariables } from "./AppSettings";
 import { EffectSettings } from "./EffectsPanel";
@@ -49,7 +49,7 @@ export function Inspector() {
   return (
     <div className="sb-panel">
       {single ? (
-        <div className="sb-tabs" role="tablist" aria-label="Inspector">
+        <div className="sb-tabs" role="tablist" aria-label="Settings">
           {(["content", "style", "layout", "motion"] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
               {t === "content" ? "Content" : t === "style" ? "Style" : t === "layout" ? "Layout" : "Motion"}
@@ -58,13 +58,13 @@ export function Inspector() {
         </div>
       ) : (
         <div className="sb-panel-head">
-          <h2 className="sb-panel-title">Inspector</h2>
+          <h2 className="sb-panel-title">{blocks.length ? "All settings" : "Page settings"}</h2>
         </div>
       )}
       <div className="sb-panel-body" style={{ padding: 16 }}>
         {blocks.length === 0 && (
           <>
-            <p className="sb-hint">Select a block on the canvas or in Layers to edit its content, style and layout.</p>
+            <p className="sb-hint">Select a block on the canvas or in Layers to see its own settings here.</p>
             <PageBackgroundSettings />
             <PageRowSettings />
             <PageAccessSettings />
@@ -637,20 +637,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function StyleTab({ b }: { b: Block }) {
   const updateProps = useEditor((s) => s.updateProps);
-  const savedStyles = useProject((p) => p.project.styles);
-  const linked = linkedStyle(b, savedStyles);
+  const { style: s, set, linked } = useBlockStyle(b);
   const def = blockDef(b.type);
-  // A linked block edits its saved style, so the change reaches every block that uses it.
-  const s = (linked ? linked.style : styleOf(b)) as ReturnType<typeof styleOf>;
   const groups = def?.style ?? [];
   const container = !!def?.container;
   const disabled = !!b.locked;
-  const set = (patch: Record<string, unknown>) => {
-    const next: Record<string, unknown> = { ...s, ...patch };
-    for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "" || next[k] === false) delete next[k];
-    if (linked) useProject.getState().updateStyle(linked.id, { style: next });
-    else updateProps(b.id, { style: next, ...(b.props.surface ? { surface: undefined } : {}) });
-  };
   if (!groups.length) return <p className="sb-hint">This block has no style options.</p>;
   const hasStyle = Object.keys(s).length > 0;
 
@@ -669,11 +660,7 @@ function StyleTab({ b }: { b: Block }) {
                 <label className="sb-field">
                   <span>Weight</span>
                   <select value={String(s.weight ?? "")} disabled={disabled} onChange={(e) => set({ weight: e.target.value ? Number(e.target.value) : undefined })}>
-                    <option value="">Auto</option>
-                    <option value="400">Regular</option>
-                    <option value="500">Medium</option>
-                    <option value="600">Semibold</option>
-                    <option value="700">Bold</option>
+                    <WeightOptions />
                   </select>
                 </label>
               </div>

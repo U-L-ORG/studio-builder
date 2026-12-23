@@ -157,7 +157,7 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
     for (const b of blocks) {
       const here = { ...at, blockId: b.id };
       const on = seen.get(p)!.get(b.id)!;
-      if (b.visibility?.hiddenOn?.length && DEVICES.every((d) => hiddenAt(b, d))) add({ level: "tip", area: "Content", message: `${label(b)} on “${name}” is hidden on every device.`, fix: "Show it on a device (Layout tab) or delete it.", ...here });
+      if (b.visibility?.hiddenOn?.length && DEVICES.every((d) => hiddenAt(b, d))) add({ level: "tip", area: "Content", message: `${label(b)} on “${name}” is hidden on every device.`, fix: "Show it on a device (All settings, Layout) or delete it.", ...here });
       for (const href of new Set(linksIn(b))) {
         const to = linkedSection(href, p, pages, anchors);
         if (to === "missing") add({ level: "fix", area: "Links", message: `${label(b)} on “${name}” links to ${href}, but there is no section with that name.`, fix: "Pick the section again in the link's settings.", ...here });

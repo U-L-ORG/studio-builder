@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { UiColorFields } from "@/components/UiColors";
 import { useAppearance } from "@/lib/appearance";
 import { MAX_NAME, changePassword, saveName, savePhoto, signOutOthers, squarePhoto, usePhotos } from "@/lib/cloud/account";
 import type { Me } from "@/lib/cloud/data";
@@ -164,6 +165,9 @@ export function AccountDialog({ me, onChange, onClose }: { me: Me; onChange: (me
           ))}
         </div>
       </div>
+
+      <h3 className="sb-section-title">Builder colours</h3>
+      <UiColorFields />
 
       <h3 className="sb-section-title">Devices</h3>
       <div className="sb-account-row">

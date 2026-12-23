@@ -164,7 +164,7 @@ export function ThemePanel() {
           </label>
           <MediaField label="Logo" accept="image" value={theme.logo} onChange={(v) => updateTheme({ logo: v })} />
           <MediaField label="Logo for dark backgrounds (optional)" accept="image" value={theme.logoDark} onChange={(v) => updateTheme({ logoDark: v })} />
-          <p className="sb-hint">Add a Logo block from Elements to show it. Navigation and footer sections already use it.</p>
+          <p className="sb-hint">Add a Logo block to show it. Navigation and footer sections already use it.</p>
         </section>
 
         <section className="sb-section">

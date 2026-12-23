@@ -256,7 +256,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         }
         else if (/^(https?:)?\/\//i.test(href)) window.open(a.href, "_blank", "noopener");
       }}
-      style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", display: "flex", padding: preview ? "0 24px" : "20px 24px 72px", boxSizing: "border-box" }}
+      style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", display: "flex", padding: preview ? "0 24px" : "44px 24px 80px", boxSizing: "border-box" }}
     >
       <SiteFonts href={fontsHref} />
       {marquee && (
@@ -384,7 +384,7 @@ function EmptyPage({ preview, readOnly, overlay }: { preview: boolean; readOnly:
       }
     >
       {/* The original dashed box, in the editor's dark panel colours rather than the site's. */}
-      <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "Inter, system-ui, sans-serif", background: "var(--panel)" }}>
+      <div className="sb-empty-slot" role="status" style={{ width: "100%", maxWidth: 640, minHeight: 200, flexDirection: "column", gap: 10, fontFamily: "var(--font-ui), system-ui, sans-serif", background: "var(--panel)" }}>
         <strong style={{ fontSize: 22, color: "var(--ink)" }}>This page is empty</strong>
         <span style={{ fontSize: 16, color: "var(--muted)" }}>{hint}</span>
         {!preview && !readOnly && <TemplateButton />}
@@ -416,7 +416,7 @@ function TemplateButton() {
 /** Before the saved page is read, so an empty frame isn't mistaken for an empty page. */
 function LoadingPage() {
   return (
-    <div role="status" aria-live="polite" style={{ gridColumn: "1 / -1", marginTop: 96, textAlign: "center", fontSize: 16, color: "var(--site-muted)", fontFamily: "Inter, system-ui, sans-serif" }}>
+    <div role="status" aria-live="polite" style={{ gridColumn: "1 / -1", marginTop: 96, textAlign: "center", fontSize: 16, color: "var(--site-muted)", fontFamily: "var(--font-ui), system-ui, sans-serif" }}>
       Opening page…
     </div>
   );

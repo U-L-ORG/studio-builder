@@ -11,7 +11,7 @@
 8. ✅ Error, empty and loading states for the builder itself: empty page (editor, viewer, Preview), opening page, unreadable page and project saves (old copy kept), failed save, canvas error boundary, app error, not-found and loading pages
 
 9. ✅ Multiple pages per project: own name, address, history and comments; shared theme and reusable blocks
-10. ✅ Editor look matched to the design boards (wireframe library, tokens), then moved towards Framer: dark neutral panels, tabs on the left, filled inspector fields, floating canvas toolbar
+10. ✅ Editor look matched to the design boards (wireframe library, tokens), then moved towards Framer: dark neutral panels, tabs on the left, filled inspector fields, floating canvas toolbar. Since then its own look, "Toolbelt": a rail with named buttons, a quick bar by the selection, all settings on request, project cards with buttons, and colours each person picks for themselves
 
 11. ✅ Interactive blocks (Add → Interactive): Tabs, Accordion, Carousel, Popup (from a button or after a delay) and Chart (bar, line, pie, donut). Content is edited as lists in the inspector; they sit on the squares, go full width on mobile, and export as small client components (Tabs, Carousel, Popup) or plain markup (Accordion as `<details>`, Chart as SVG). Styles in `src/lib/widgets.ts`
 
