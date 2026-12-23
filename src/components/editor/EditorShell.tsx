@@ -18,6 +18,7 @@ import {
 } from "@dnd-kit/core";
 import type { Block } from "@/lib/schema";
 import { findBlock, findParent, isAncestor } from "@/lib/tree";
+import { labelsFor } from "@/lib/blocks";
 import { defaultSize, isCellParent, layoutCells, ownRows, sectionFrame } from "@/lib/cells";
 import { flushPage, useEditor } from "@/store/editor";
 import { flushProject, projectSaving, useProject } from "@/store/project";
@@ -34,9 +35,9 @@ import { CommandPalette } from "./CommandPalette";
 import { SectionBrowser } from "./SectionLibrary";
 import { DataPanel } from "./DataPanel";
 import { MotionOff } from "./EffectsPanel";
-import { MotionPanel, applyMotion } from "./MotionPanel";
+import { MotionPanel } from "./MotionPanel";
+import { dropItem, landing, type Item } from "./effect-items";
 import { Timeline } from "./Timeline";
-import type { Motion } from "@/lib/motion/model";
 import { PagesPanel } from "./PagesPanel";
 import { CanvasBar } from "./CanvasBar";
 import { CropBar } from "./PictureCrop";
@@ -67,8 +68,7 @@ class EditorPointerSensor extends PointerSensor {
   ];
 }
 
-/** `from`: the library tile it was dragged out of. */
-type DragData = { kind: "new"; build: () => Block; label: string; } | { kind: "move"; id: string; label: string } | { kind: "motion"; motion: Motion; label: string };
+type DragData = { kind: "new"; build: () => Block; label: string } | { kind: "move"; id: string; label: string } | { kind: "effect"; item: Item; label: string };
 
 const PANELS: PanelDef[] = [
   { id: "add", label: "Add", icon: "plus", place: "rail" },
@@ -225,12 +225,14 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     const y = pointer.current?.y ?? ev.clientY + e.delta.y;
     const { page, breakpoint } = useEditor.getState();
     // Off the page, beside a section that runs to that edge: the block goes next to it.
-    if (!over) return data.kind !== "motion" && info.current ? outsideTarget(page.root, x, y, breakpoint, info.current) : null;
-    if (data.kind === "motion") {
-      // A preset lands on the block under the pointer.
-      const el = over.blockId === page.root.id ? null : document.querySelector(`.sb-canvas [data-block-id="${CSS.escape(over.blockId)}"]`);
-      const r = el?.getBoundingClientRect();
-      return r ? { parentId: over.blockId, index: 0, indicator: { x: r.left, y: r.top, w: r.width, h: r.height, box: true } } : null;
+    if (!over) return data.kind !== "effect" && info.current ? outsideTarget(page.root, x, y, breakpoint, info.current) : null;
+    if (data.kind === "effect") {
+      // An effect lands on the block under the pointer, or the nearest one around it that it works on.
+      const to = landing(data.item, page.root, over.blockId);
+      const id = "block" in to ? to.block.id : over.blockId;
+      if ("why" in to && id === page.root.id) return null;
+      const r = document.querySelector(id === page.root.id ? ".sb-canvas [data-page-root]" : `.sb-canvas [data-block-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      return r ? { parentId: id, index: 0, indicator: { x: r.left, y: r.top, w: r.width, h: r.height, box: true }, refused: "why" in to ? to.why : undefined } : null;
     }
     const moving = data.kind === "move" ? data.id : null;
     if (over.zone === "layers" || !info.current) return computeLayerTarget(page.root, over.blockId, y, moving);
@@ -262,7 +264,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     setDrag(data);
     built.current = null;
     info.current = null;
-    if (!data || data.kind === "motion") return;
+    if (!data || data.kind === "effect") return;
     const { page, breakpoint } = useEditor.getState();
     if (data.kind === "new") {
       const b = data.build();
@@ -313,9 +315,10 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
     setTarget(null);
     if (!t || !data) return;
     const s = useEditor.getState();
-    if (data.kind === "motion") {
-      s.select(t.parentId);
-      applyMotion([t.parentId], data.motion);
+    if (data.kind === "effect") {
+      const block = findBlock(s.page.root, t.parentId);
+      if (t.refused) useFx.getState().say(`${t.refused}.`);
+      else if (block) dropItem(data.item, block);
       return;
     }
     const g = info.current?.group;
@@ -453,6 +456,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
         <div
           aria-hidden="true"
           className={target.indicator.box ? "sb-drop-box" : "sb-drop-line"}
+          data-refused={target.refused ? "" : undefined}
           style={{ left: target.indicator.x, top: target.indicator.y, width: target.indicator.w, height: target.indicator.h }}
         />
       )}
@@ -463,7 +467,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
       {target?.indicator.squares?.map((q, i) => (
         <div key={i} aria-hidden="true" className="sb-drop-square" style={{ left: q.x, top: q.y, width: q.w, height: q.h, ["--drop-fill" as string]: pageFill() }}>
           {/* The element's name rides on its box, above it, so it never ends up hidden behind it. */}
-          {i === 0 && drag && drag.kind !== "motion" && <span className="sb-drop-name">{drag.label}</span>}
+          {i === 0 && drag && drag.kind !== "effect" && <span className="sb-drop-name">{drag.label}</span>}
         </div>
       ))}
       {/* Alignment guides: lines where the dragged (or resized) block's edges or centre meet another block's. */}
@@ -474,9 +478,20 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
       <CommandPalette panels={panels} editable={editable} />
       {editable && <SectionBrowser />}
       {/* The name rides on the drop box; the cursor carries it only where there is no box to show it on. */}
-      <DragOverlay dropAnimation={null} zIndex={1100}>{drag && !(target?.indicator.squares?.length && drag.kind !== "motion") ? <div className="sb-drag-chip">{drag.label}</div> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null} zIndex={1100}>{drag && !(target?.indicator.squares?.length && drag.kind !== "effect") ? <DragChip drag={drag} target={target} /> : null}</DragOverlay>
     </DndContext>
     </CloudContext.Provider>
+  );
+}
+
+/** What is being dragged. An effect also says what it will land on, or why it can't. */
+function DragChip({ drag, target }: { drag: DragData; target: DropTarget | null }) {
+  const root = useEditor((s) => s.page.root);
+  const on = drag.kind === "effect" && target ? (target.refused ?? `${drag.label} on ${target.parentId === root.id ? "the whole page" : (labelsFor(root).get(target.parentId) ?? "this element")}`) : drag.label;
+  return (
+    <div className="sb-drag-chip" data-refused={target?.refused ? "" : undefined}>
+      {on}
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@ import type { Block } from "@/lib/schema";
 import { PAGE_TRANSITIONS, TEXT_FX, TEXT_FX_DEFAULT_STEP, byWord, pageTransitionOf, playsOnce, textFxOf } from "@/lib/motion/textfx";
 import { useEditor } from "@/store/editor";
 import { NumberField, Segmented } from "./controls";
-import { useFxReplay } from "./TextFx";
+import { useFxReplay } from "@/store/fx";
 import { Icon } from "./icons";
 import { MotionOff } from "./EffectsPanel";
 

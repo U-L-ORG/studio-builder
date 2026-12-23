@@ -18,6 +18,8 @@ export type DropTarget = {
   layer?: number;
   /** Sections that slide down (or up) to show where a dragged section will go, in screen px. */
   shifts?: Record<string, number>;
+  /** An effect dragged onto something it doesn't work on: why. Nothing happens when it is dropped here. */
+  refused?: string;
 };
 
 type Rect = { x: number; y: number; w: number; h: number };

@@ -71,7 +71,7 @@ import { canCrop, useCrop } from "@/store/crop";
 import { CropLayer } from "./PictureCrop";
 import { bgLayers, zoomedBg, fxAttr, sectionFx, sectionFxStyle, type Hold } from "@/lib/effects/model";
 import { stickyAttr, stickyFxOf, watchSticky } from "@/lib/sticky";
-import { pageTransitionOf, textFxOf } from "@/lib/motion/textfx";
+import { pageTransitionOf, restingLook, textFxOf } from "@/lib/motion/textfx";
 import { buttonElementStyle } from "@/lib/widgets";
 
 export { GRID_GAP, fontsInTree, gridStyle, styleOf } from "@/lib/styles";
@@ -318,7 +318,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("text");
       if (fromRow !== null) return <Tag style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</Tag>;
       if (editable && replay !== null && fx) return <FxText key={replay} as={Tag} text={value} style={style} fx={fx} force />;
-      if (editable) return <EditableRich as={Tag} fxLook={fx?.kind === "gradient"} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
+      if (editable) return <EditableRich as={Tag} fxLook={fx && restingLook(fx.kind) ? fx.kind : undefined} text={value} style={style} locked={!!b.locked} bold={false} onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as={Tag} text={value} style={style} fx={fx} />;
       return (
         <Tag style={style}>
@@ -332,7 +332,7 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       const fromRow = bound("text");
       if (fromRow !== null) return <p style={style} title={editable ? "Shows a value from the page's row or item" : undefined}>{fromRow}</p>;
       if (editable && replay !== null && fx) return <FxText key={replay} as="p" text={value} style={style} fx={fx} force />;
-      if (editable) return <EditableRich as="p" fxLook={fx?.kind === "gradient"} text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
+      if (editable) return <EditableRich as="p" fxLook={fx && restingLook(fx.kind) ? fx.kind : undefined} text={value} style={style} locked={!!b.locked} bold onSave={(v) => onText?.("text", v)} />;
       if (fx) return <FxText as="p" text={value} style={style} fx={fx} />;
       return (
         <p style={style}>

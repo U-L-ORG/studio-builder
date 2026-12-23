@@ -11,6 +11,9 @@ const VH = "var(--fx-vh, 1svh)";
 /** Fine film noise, as a small tiled picture. */
 const NOISE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
+/** One soft wave, 800px long, to repeat along the bottom of a section. */
+const WAVE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='140' preserveAspectRatio='none' viewBox='0 0 800 140'%3E%3Cpath d='M0 70C133 10 267 10 400 70S667 130 800 70V140H0Z'/%3E%3C/svg%3E")`;
+
 const glow = (color: string, at: string, size: string) => `radial-gradient(${size} at ${at}, ${color}, transparent 70%)`;
 
 export const EFFECTS_CSS = `@property --fx-turn {
@@ -107,11 +110,126 @@ export const EFFECTS_CSS = `@property --fx-turn {
   background: ${NOISE};
 }
 
+.fx-waves::before, .fx-waves::after {
+  inset: auto -800px 0 0;
+  height: min(140px, 40%);
+  background: color-mix(in srgb, var(--site-accent) 26%, transparent);
+  -webkit-mask: ${WAVE} 0 100% / 800px 100% repeat-x;
+  mask: ${WAVE} 0 100% / 800px 100% repeat-x;
+}
+.fx-waves::after {
+  height: min(100px, 30%);
+  background: color-mix(in srgb, var(--fx-c1) 34%, transparent);
+  -webkit-mask-position: 330px 100%;
+  mask-position: 330px 100%;
+}
+.fx-blobs::before, .fx-blobs::after {
+  width: max(340px, 42%);
+  aspect-ratio: 1;
+}
+.fx-blobs::before {
+  left: -6%;
+  top: -18%;
+  border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%;
+  background: color-mix(in srgb, var(--site-accent) 24%, transparent);
+}
+.fx-blobs::after {
+  right: -8%;
+  bottom: -26%;
+  border-radius: 60% 40% 38% 62% / 52% 62% 38% 48%;
+  background: color-mix(in srgb, var(--fx-c1) 24%, transparent);
+}
+.fx-bokeh::before, .fx-bokeh::after {
+  inset: -14% -4%;
+  --s: color-mix(in srgb, var(--site-accent) 30%, transparent);
+  --t: color-mix(in srgb, var(--fx-c1) 28%, transparent);
+  --v: color-mix(in srgb, var(--fx-c2) 28%, transparent);
+}
+.fx-bokeh::before {
+  background: radial-gradient(circle at 14% 68%, var(--s) 74px, transparent 86px), radial-gradient(circle at 70% 24%, var(--t) 96px, transparent 110px), radial-gradient(circle at 44% 82%, var(--v) 40px, transparent 48px);
+}
+.fx-bokeh::after {
+  background: radial-gradient(circle at 88% 70%, var(--v) 62px, transparent 74px), radial-gradient(circle at 30% 22%, var(--t) 48px, transparent 58px), radial-gradient(circle at 57% 52%, var(--s) 30px, transparent 38px);
+}
+.fx-stars::before, .fx-stars::after {
+  inset: 0;
+  --d: color-mix(in srgb, var(--fg) 75%, transparent);
+}
+.fx-stars::before {
+  background: radial-gradient(circle at 34px 52px, var(--d) 1px, transparent 2px) 0 0 / 260px 220px, radial-gradient(circle at 170px 130px, var(--d) 1.5px, transparent 2.5px) 0 0 / 260px 220px, radial-gradient(circle at 96px 196px, var(--d) 1px, transparent 2px) 0 0 / 260px 220px;
+}
+.fx-stars::after {
+  background: radial-gradient(circle at 120px 40px, var(--d) 1.5px, transparent 2.5px) 0 0 / 310px 270px, radial-gradient(circle at 270px 180px, var(--d) 1px, transparent 2px) 0 0 / 310px 270px, radial-gradient(circle at 50px 230px, var(--d) 2px, transparent 3px) 0 0 / 310px 270px;
+}
+.fx-snow::before, .fx-snow::after {
+  inset: -280px 0 0;
+  --d: color-mix(in srgb, var(--fg) 45%, transparent);
+}
+.fx-snow::before {
+  background: radial-gradient(circle at 60px 50px, var(--d) 2px, transparent 4px) 0 0 / 280px 280px, radial-gradient(circle at 210px 190px, var(--d) 3px, transparent 5px) 0 0 / 280px 280px;
+}
+.fx-snow::after {
+  background: radial-gradient(circle at 140px 90px, var(--d) 4px, transparent 7px) 0 0 / 280px 280px, radial-gradient(circle at 30px 230px, var(--d) 2.5px, transparent 5px) 0 0 / 280px 280px;
+}
+.fx-beams {
+  -webkit-mask-image: linear-gradient(#000, transparent 92%);
+  mask-image: linear-gradient(#000, transparent 92%);
+}
+.fx-beams::before {
+  inset: -10% -420px -10% -420px;
+  background: repeating-linear-gradient(90deg, transparent 0 60px, color-mix(in srgb, var(--site-accent) 34%, transparent) 130px, transparent 200px 260px, color-mix(in srgb, var(--fx-c1) 26%, transparent) 300px, transparent 350px 420px);
+  transform: skewX(-18deg);
+}
+.fx-sweep::before {
+  inset: 0 auto 0 0;
+  width: 60%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--site-accent) 38%, transparent) 50%, transparent);
+  transform: translateX(-100%);
+}
+.fx-rays {
+  -webkit-mask-image: radial-gradient(70% 90% at 50% 50%, #000, transparent);
+  mask-image: radial-gradient(70% 90% at 50% 50%, #000, transparent);
+}
+.fx-rays::before {
+  left: 50%;
+  top: 50%;
+  width: max(160%, 900px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--site-accent) 24%, transparent) 0 9deg, transparent 9deg 18deg);
+}
+.fx-ripples::before, .fx-ripples::after {
+  left: 50%;
+  top: 50%;
+  width: max(90%, 640px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 2px solid var(--site-accent);
+  border-radius: 50%;
+  box-shadow: inset 0 0 60px color-mix(in srgb, var(--site-accent) 35%, transparent);
+  opacity: 0.25;
+}
+.fx-ripples::after {
+  scale: 0.5;
+}
+.fx-dots::before, .fx-dots::after {
+  inset: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fg) 45%, transparent) 1.5px, transparent 2.5px) 0 0 / 28px 28px;
+}
+.fx-dots::before {
+  -webkit-mask-image: radial-gradient(45% 60% at 25% 35%, #000, transparent);
+  mask-image: radial-gradient(45% 60% at 25% 35%, #000, transparent);
+}
+.fx-dots::after {
+  -webkit-mask-image: radial-gradient(45% 60% at 74% 66%, #000, transparent);
+  mask-image: radial-gradient(45% 60% at 74% 66%, #000, transparent);
+}
+
 /* Light around, across and inside a block. The runtime puts these attributes on the element itself. */
-[data-fx-ring], [data-fx-lit] {
+[data-fx-ring], [data-fx-passing], [data-fx-lit] {
   position: relative;
 }
-[data-fx-ring]::after, [data-fx-lit]::before {
+[data-fx-ring]::after, [data-fx-passing]::after, [data-fx-lit]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -141,6 +259,40 @@ export const EFFECTS_CSS = `@property --fx-turn {
   background-position: -30% 0;
   transition: background-position 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+[data-fx-lit="edge"]::before {
+  padding: 2px;
+  opacity: 0;
+  background: radial-gradient(calc(90px + var(--fx-a) * 140px) at var(--fx-x, 50%) var(--fx-y, 50%), color-mix(in srgb, var(--site-accent) 55%, #fff), var(--site-accent) 45%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity 0.3s ease;
+}
+[data-fx-lit="edge"][data-fx-over]::before {
+  opacity: 1;
+}
+[data-fx-lit="ripple"]::before {
+  opacity: 0;
+  background: rgb(255 255 255 / calc(0.15 + var(--fx-a) * 0.4));
+  clip-path: circle(0 at var(--fx-x, 50%) var(--fx-y, 50%));
+  transition: opacity 0.4s ease;
+}
+[data-fx-lit="ripple"][data-fx-over]::before {
+  opacity: 1;
+  clip-path: circle(150% at var(--fx-x, 50%) var(--fx-y, 50%));
+  transition: clip-path 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-fx-lit="fillup"]::before {
+  background: rgb(255 255 255 / calc(0.12 + var(--fx-a) * 0.3));
+  clip-path: inset(100% 0 0 0 round var(--fx-r, 0px));
+  transition: clip-path 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-fx-lit="fillup"][data-fx-over]::before {
+  clip-path: inset(0 round var(--fx-r, 0px));
+}
+[data-fx-passing]::after {
+  background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.5) 50%, transparent 58%) 130% 0 / 250% 100% no-repeat;
+}
 [data-fx-lean] {
   transition: transform 0.18s ease-out !important;
 }
@@ -156,6 +308,36 @@ export const EFFECTS_CSS = `@property --fx-turn {
 }
 [data-fx-frame="hover"][data-fx-over] > img {
   scale: var(--fx-z);
+}
+[data-fx-frame="out"] > img {
+  scale: var(--fx-z);
+  transition: scale 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-fx-frame="out"][data-fx-over] > img {
+  scale: 1;
+}
+[data-fx-frame="look"] > img {
+  transition: transform 0.5s ease-out;
+}
+/* The picture turns grey under a layer of your colour that only shows its hue. */
+[data-fx-tint] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--fx-r);
+}
+[data-fx-tint]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--site-accent);
+  mix-blend-mode: color;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+[data-fx-tint][data-fx-over]::after {
+  opacity: 0;
 }
 [data-fx-tone] {
   filter: grayscale(1);
@@ -177,6 +359,10 @@ export const EFFECTS_CSS = `@property --fx-turn {
   transform: scaleX(0);
   transform-origin: 0 50%;
   pointer-events: none;
+}
+.fx-progress[data-at="bottom"] {
+  top: auto;
+  bottom: 0;
 }
 .fx-cursor {
   position: fixed;
@@ -207,6 +393,34 @@ export const EFFECTS_CSS = `@property --fx-turn {
 .fx-cursor[data-kind="ringcursor"][data-over]::before {
   transform: scale(1.7);
   background: rgb(255 255 255 / 0.9);
+}
+.fx-cursor[data-kind="bigdot"] {
+  mix-blend-mode: difference;
+}
+.fx-cursor[data-kind="bigdot"]::before {
+  inset: -14px;
+  background: #fff;
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.fx-cursor[data-kind="bigdot"][data-over]::before {
+  transform: scale(2.6);
+}
+.fx-cursor[data-kind="trail"]::before {
+  inset: -17px;
+  border: 1.5px solid var(--fx-c);
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.fx-cursor[data-kind="trail"][data-over]::before {
+  transform: scale(1.5);
+}
+/* The small dot is ahead of the ring: right at the mouse. */
+.fx-cursor[data-kind="trail"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--fx-c);
+  translate: var(--fx-x, 0) var(--fx-y, 0);
 }
 .fx-cursor[data-kind="dotcursor"]::before {
   inset: -190px;
@@ -420,6 +634,14 @@ export const EFFECTS_CSS = `@property --fx-turn {
   60% { transform: translate(-60px, -20px); }
   80% { transform: translate(50px, 45px); }
 }
+@keyframes fx-wave-move { to { transform: translateX(-800px); } }
+@keyframes fx-round { to { rotate: 1turn; } }
+@keyframes fx-twinkle { from { opacity: 0.15; } to { opacity: 1; } }
+@keyframes fx-fall { from { transform: translateY(0); } to { transform: translateY(280px); } }
+@keyframes fx-beams { from { transform: skewX(-18deg); } to { transform: skewX(-18deg) translateX(420px); } }
+@keyframes fx-sweep { 35%, to { transform: translateX(170%); } }
+@keyframes fx-ripple { from { scale: 0.05; opacity: 0.6; } to { scale: 1; opacity: 0; } }
+@keyframes fx-passing { from { background-position: 130% 0; } 22%, to { background-position: -30% 0; } }
 @keyframes fx-turn { to { --fx-turn: 360deg; } }
 @keyframes fx-shimmer { to { background-position: -200% 0; } }
 @keyframes mq-go { to { transform: translateX(-50%); } }
@@ -436,6 +658,24 @@ export const EFFECTS_CSS = `@property --fx-turn {
   .fx-dust::before { animation: fx-rise calc(26s * var(--fx-s)) linear infinite; }
   .fx-dust::after { animation: fx-rise calc(17s * var(--fx-s)) linear infinite; }
   .fx-grain::before { animation: fx-grain 0.9s steps(1) infinite; }
+  .fx-waves::before { animation: fx-wave-move calc(18s * var(--fx-s)) linear infinite; }
+  .fx-waves::after { animation: fx-wave-move calc(12s * var(--fx-s)) linear infinite reverse; }
+  .fx-blobs::before { animation: fx-round calc(38s * var(--fx-s)) linear infinite; }
+  .fx-blobs::after { animation: fx-round calc(50s * var(--fx-s)) linear infinite reverse; }
+  .fx-bokeh::before { animation: fx-bob-a calc(13s * var(--fx-s)) ease-in-out infinite alternate; }
+  .fx-bokeh::after { animation: fx-bob-b calc(17s * var(--fx-s)) ease-in-out infinite alternate; }
+  .fx-stars::before { animation: fx-twinkle calc(2.6s * var(--fx-s)) ease-in-out infinite alternate; }
+  .fx-stars::after { animation: fx-twinkle calc(3.7s * var(--fx-s)) ease-in-out -2s infinite alternate-reverse; }
+  .fx-snow::before { animation: fx-fall calc(19s * var(--fx-s)) linear infinite; }
+  .fx-snow::after { animation: fx-fall calc(12s * var(--fx-s)) linear infinite; }
+  .fx-beams::before { animation: fx-beams calc(16s * var(--fx-s)) linear infinite; }
+  .fx-sweep::before { animation: fx-sweep calc(7s * var(--fx-s)) ease-in-out infinite; }
+  .fx-rays::before { animation: fx-round calc(70s * var(--fx-s)) linear infinite; }
+  .fx-ripples::before { animation: fx-ripple calc(6s * var(--fx-s)) ease-out infinite; }
+  .fx-ripples::after { animation: fx-ripple calc(6s * var(--fx-s)) ease-out calc(-3s * var(--fx-s)) infinite; }
+  .fx-dots::before { animation: fx-twinkle calc(4s * var(--fx-s)) ease-in-out infinite alternate; }
+  .fx-dots::after { animation: fx-twinkle calc(4s * var(--fx-s)) ease-in-out infinite alternate-reverse; }
+  [data-fx-passing]::after { animation: fx-passing calc(4.5s * var(--fx-s, 1)) ease-in-out infinite; }
   [data-fx-ring]::after { animation: fx-turn calc(5s * var(--fx-s, 1)) linear infinite; }
   [data-textfx="gradient"] { animation: fx-shimmer 9s linear infinite; }
   [data-fx-off] > *::before, [data-fx-off] > *::after, [data-fx-off]::after, [data-textfx][data-fx-off], [data-fx-off] .mq-row, .mq[data-fx-off] .mq-row { animation-play-state: paused !important; }
@@ -511,6 +751,8 @@ ${MOVING} {
   [data-fx-step] { transition: opacity 0.6s ease, translate 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
   [data-fx-step="wait"]:not(:focus-within) { opacity: 0; translate: 0 36px; }
 
+  [data-textfx="sharpen"] .fx-u { opacity: 0.4; filter: blur(0.12em); transition: opacity 0.35s ease, filter 0.35s ease; }
+  [data-textfx="sharpen"] .fx-u[data-on] { opacity: 1; filter: none; }
   [data-textfx="fill"] .fx-u { opacity: 0.18; transition: opacity 0.35s ease; }
   [data-textfx="fill"] .fx-u[data-on] { opacity: 1; }
 

@@ -246,6 +246,8 @@ button.sb-lib-group-head { width: 100%; display: flex; align-items: center; gap:
 .sb-guide { position: fixed; z-index: 1001; background: var(--guide); pointer-events: none; }
 .sb-marquee { position: fixed; z-index: 1000; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 2px; pointer-events: none; }
 .sb-drop-line { position: fixed; z-index: 1000; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.sb-drop-box[data-refused] { border: 2px dashed var(--danger); background: transparent; }
+.sb-drag-chip[data-refused] { background: var(--danger); color: var(--ondanger); }
 .sb-drop-box { position: fixed; z-index: 1000; border: 2px solid var(--accent); background: var(--colguide); border-radius: 8px; pointer-events: none; }
 .sb-drag-chip { display: inline-block; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--panel); font-size: 12px; font-weight: 600; box-shadow: var(--shadow-pop); cursor: grabbing; white-space: nowrap; }
 
@@ -612,7 +614,9 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 
 .sb-motion-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; padding-top: 4px; }
 .sb-motion-card { position: relative; }
-.sb-motion-card > button:first-child { width: 100%; display: flex; flex-direction: column; padding: 0; border: 0; background: none; text-align: left; touch-action: none; }
+/* Sideways drags the card out; up and down still scrolls the list with a finger. */
+.sb-motion-card > button:first-child { width: 100%; display: flex; flex-direction: column; padding: 0; border: 0; background: none; text-align: left; touch-action: pan-y; cursor: grab; }
+.sb-motion-card[data-dragging] { opacity: 0.5; }
 .sb-motion-card strong { margin-top: 6px; font-size: 13px; font-weight: 600; }
 .sb-motion-card small { font-size: 12.5px; color: var(--muted); }
 .sb-motion-card > .sb-icon-btn { position: absolute; top: 4px; right: 4px; }
@@ -620,6 +624,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-motion-stage > * { grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 8px; }
 .sb-motion-stage i { border: 1.5px dashed var(--w1); }
 .sb-motion-stage span { background: var(--accent); }
+.sb-motion-stage > span[data-text] { display: grid; place-items: center; width: auto; height: auto; border-radius: 0; background: none; color: var(--accent); font-size: 24px; font-weight: 700; line-height: 1; }
 .sb-motion-card > button:hover .sb-motion-stage, .sb-motion-card[data-active] .sb-motion-stage { border-color: var(--accent); }
 .sb-motion-head { display: flex; align-items: center; justify-content: space-between; }
 .sb-motion-head > div { display: flex; flex-direction: column; }
@@ -990,6 +995,27 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-fx-scene[data-scene="compare"] > b { inset: 12px 24px; filter: grayscale(1); }
 .sb-fx-scene[data-scene="compare"] > i { display: block; inset: 12px 24px; background: linear-gradient(160deg, var(--accentlight), var(--accentfill) 55%, var(--accentdeep)); clip-path: inset(0 0 0 50%); }
 .sb-fx-scene[data-scene="compare"] > u { left: calc(50% - 1px); right: auto; top: 12px; bottom: 12px; width: 2px; height: auto; box-shadow: none; }
+
+/* Moving backgrounds are made for a whole section, so here they are drawn at a third of their size. */
+.sb-fx-scene > .fx-bg { inset: 0 auto auto 0; width: 300%; height: 300%; scale: 0.3334; transform-origin: 0 0; }
+/* Shapes for the scenes in effect-scenes.ts. */
+.sb-fx-scene[data-shape="full"] > b { inset: 0; border-radius: 0; }
+.sb-fx-scene[data-shape="small"] > b, .sb-fx-scene:is([data-id="ripple"], [data-id="fillup"]) > i { inset: 20px 34px; border-radius: 11px; }
+.sb-fx-scene:is([data-shape="small"], [data-shape="pair"], [data-photo]) > u { display: none; }
+.sb-fx-scene[data-shape="pair"] > b { inset: 18px 54% 18px 14%; }
+.sb-fx-scene[data-shape="pair"] > i { display: block; inset: 18px 14% 18px 54%; background: var(--w1); }
+.sb-fx-scene:is([data-id="ripple"], [data-id="fillup"]) > i { display: block; background: var(--onaccent); opacity: 0.4; clip-path: inset(55% 0 0); }
+.sb-fx-scene[data-id="stand"] > b { transform: perspective(160px) rotateX(35deg); transform-origin: 50% 100%; }
+.sb-fx-scene[data-id="circle"] > b { clip-path: circle(42% at 50% 50%); }
+.sb-fx-scene[data-id="slant"] > b { clip-path: polygon(0 60%, 100% 15%, 100% 100%, 0 100%); }
+.sb-fx-scene[data-id="halo"] > b { box-shadow: 0 0 12px var(--accent); }
+.sb-fx-scene[data-id="edge"] > b { background: var(--panel); box-shadow: inset 0 5px 0 -3px var(--accent); }
+/* A little landscape, so it shows when a picture moves inside its frame. */
+.sb-fx-scene[data-photo] > b { background: radial-gradient(circle at 70% 32%, var(--onaccent) 0 8%, transparent 9%), radial-gradient(60% 55% at 22% 105%, var(--accentdeep) 98%, transparent), radial-gradient(70% 45% at 82% 108%, var(--accentfill) 98%, transparent), linear-gradient(var(--accentlight), var(--accentfill)); background-size: 100% 100%; }
+.sb-fx-scene[data-id="holo"] > b { background: radial-gradient(circle at 70% 25%, var(--onaccent), transparent 45%), linear-gradient(160deg, var(--accentlight), var(--accentfill) 55%, var(--accentdeep)); }
+.sb-fx-scene[data-id="footbar"] > i { inset: auto 60% 0 0; }
+.sb-fx-scene[data-id="bigdot"] > i { background: var(--onaccent); }
+.sb-fx-scene[data-id="trail"] > i { background: radial-gradient(circle, var(--onaccent) 3px, transparent 4px); }
 
 [data-play] > [data-scene="stack"] > i, [data-play] > [data-scene="recede"] > i { animation: sb-fx-over 1.6s ease-in-out infinite alternate; }
 [data-play] > [data-scene="recede"] > b { animation: sb-fx-recede 1.6s ease-in-out infinite alternate; }

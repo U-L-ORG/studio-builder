@@ -23,6 +23,8 @@ type Scrub = { el: HTMLElement; at: (r: DOMRect, v: View) => number; set: (p: nu
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const ease = (p: number) => 1 - (1 - p) ** 3;
+/** What is left to go while a section comes in; it slows down only a little at the end, so there is time to see it. */
+const left = (p: number) => (1 - p) ** 1.5;
 
 export function parseFx(value: string | null | undefined): Fx[] {
   return (value ?? "")
@@ -90,7 +92,47 @@ export function scrub(el: HTMLElement, fx: Fx): Scrub | null {
     };
   }
 
+  if (fx.slot === "picture" && (fx.id === "sidedrift" || fx.id === "scrollzoom" || fx.id === "colour")) {
+    const img = el.querySelector("img");
+    const frame = img?.parentElement;
+    if (!img || !frame) return null;
+    if (fx.id === "colour")
+      return {
+        el,
+        // In full colour once its middle is halfway up the window.
+        at: (r, v) => clamp((v.top + v.height - (r.top + r.height / 2)) / (v.height / 2)),
+        set: (p) => void (img.style.filter = p < 1 ? `grayscale(${(1 - p).toFixed(3)})` : ""),
+        clear: () => void (img.style.filter = ""),
+      };
+    round(frame);
+    frame.setAttribute("data-fx-frame", "");
+    const room = 0.12 + k * 0.36;
+    return {
+      el,
+      at: passing,
+      set: (p) => void (img.style.transform = fx.id === "sidedrift" ? `translate3d(${((p - 0.5) * room * 100).toFixed(2)}%, 0, 0) scale(${1 + room})` : `scale(${(1 + p * (0.1 + k * 0.5)).toFixed(4)})`),
+      clear: () => {
+        img.style.transform = "";
+        frame.removeAttribute("data-fx-frame");
+      },
+    };
+  }
+
   if (fx.slot !== "scroll") return null;
+  /** Coming in: 0 as the top enters at the bottom, 1 once `part` of it (or of the window, when it is taller) shows. */
+  const coming = (part: number) => (r: DOMRect, v: View) => clamp((v.top + v.height - r.top) / Math.max(1, Math.min(v.height, r.height) * part));
+
+  if (fx.id === "circle" || fx.id === "slant") {
+    return {
+      el,
+      at: coming(0.85),
+      set: (p) => {
+        const q = left(p);
+        s.clipPath = q <= 0.001 ? "" : fx.id === "circle" ? `circle(${(6 + p * 94).toFixed(2)}% at 50% ${(30 + p * 20).toFixed(1)}%)` : `polygon(0 ${(q * (8 + k * 30)).toFixed(2)}%, 100% 0, 100% 100%, 0 100%)`;
+      },
+      clear: () => void (s.clipPath = ""),
+    };
+  }
 
   if (fx.id === "grow") {
     return {
@@ -107,6 +149,54 @@ export function scrub(el: HTMLElement, fx: Fx): Scrub | null {
 
   const grid = gridOf(el);
   if (!grid) return null;
+
+  if (fx.id === "arrive" || fx.id === "stand") {
+    return {
+      el,
+      at: coming(0.75),
+      set: (p) => {
+        const q = left(p);
+        const on = q > 0.001;
+        grid.style.opacity = on ? String((1 - q * 0.9).toFixed(3)) : "";
+        grid.style.transform = !on ? "" : fx.id === "arrive" ? `translate3d(0, ${(q * (40 + k * 160)).toFixed(1)}px, 0)` : `perspective(1200px) rotateX(${(q * (12 + k * 50)).toFixed(2)}deg) scale(${(1 - q * 0.12).toFixed(4)})`;
+        grid.style.transformOrigin = on && fx.id === "stand" ? "50% 100%" : "";
+      },
+      clear: () => {
+        grid.style.opacity = "";
+        grid.style.transform = "";
+        grid.style.transformOrigin = "";
+      },
+    };
+  }
+
+  if (fx.id === "gather" || fx.id === "depth") {
+    const list = blocksOf(el);
+    const g = grid.getBoundingClientRect();
+    // Left of the middle comes from the left, right of it from the right; what is in the middle takes turns.
+    const sides = list.map((b, i) => {
+      const r = b.getBoundingClientRect();
+      const off = (r.left + r.width / 2 - (g.left + g.width / 2)) / Math.max(1, g.width);
+      return Math.abs(off) < 0.05 ? (i % 2 ? 1 : -1) : Math.sign(off);
+    });
+    const gather = fx.id === "gather";
+    return {
+      el,
+      at: gather ? coming(0.8) : passing,
+      set: (p) =>
+        list.forEach((b, i) => {
+          const q = gather ? left(p) : (0.5 - p) * ((i % 3) - 1 || 0.35);
+          b.style.transform = Math.abs(q) < 0.001 ? "" : gather ? `translate3d(${(sides[i] * q * (80 + k * 420)).toFixed(1)}px, 0, 0)` : `translate3d(0, ${(q * (20 + k * 110)).toFixed(1)}px, 0)`;
+          if (gather) b.style.opacity = q > 0.001 ? String((1 - q).toFixed(3)) : "";
+        }),
+      clear: () => {
+        for (const b of list) {
+          b.style.transform = "";
+          b.style.opacity = "";
+        }
+      },
+    };
+  }
+
   /** How far a section that holds still has got: 0 when it settles, 1 when it lets go. */
   const held = (r: DOMRect, v: View) => {
     const g = grid.getBoundingClientRect();
@@ -225,7 +315,10 @@ export function story(el: HTMLElement): Scrub | null {
   };
 }
 
-/** A headline whose words light up as it scrolls up the window. */
+/** Headlines that follow the scrollbar. */
+const FOLLOWS = '[data-textfx="fill"], [data-textfx="sharpen"]';
+
+/** A headline whose words light up (or sharpen) as it scrolls up the window. */
 export function fill(el: HTMLElement): Scrub {
   const units = [...el.querySelectorAll<HTMLElement>(".fx-u")];
   return {
@@ -237,6 +330,26 @@ export function fill(el: HTMLElement): Scrub {
 }
 
 export type Pointer = { move: (x: number, y: number) => void; leave: () => void; clear: () => void };
+
+/** Light on an element, drawn by the CSS for its kind where the mouse is. */
+function lit(body: HTMLElement, kind: string, a: number): Pointer {
+  round(body);
+  body.setAttribute("data-fx-lit", kind);
+  body.style.setProperty("--fx-a", String(a));
+  const off = () => body.removeAttribute("data-fx-over");
+  return {
+    move: (x, y) => {
+      // A ripple spreads from where the mouse came in, and stays there.
+      if (kind !== "ripple" || !body.hasAttribute("data-fx-over")) {
+        body.style.setProperty("--fx-x", `${(x * 100).toFixed(1)}%`);
+        body.style.setProperty("--fx-y", `${(y * 100).toFixed(1)}%`);
+      }
+      body.setAttribute("data-fx-over", "");
+    },
+    leave: off,
+    clear: () => (off(), body.removeAttribute("data-fx-lit")),
+  };
+}
 
 /** Effects that follow the mouse. `move` takes the place on the element, 0 to 1 both ways. */
 export function pointer(el: HTMLElement, fx: Fx): Pointer | null {
@@ -250,51 +363,81 @@ export function pointer(el: HTMLElement, fx: Fx): Pointer | null {
     };
     return { move: put, leave: () => {}, clear: () => put(0.5, 0.5) };
   }
-  if (fx.slot === "picture" && fx.id === "hoverzoom") {
+  if (fx.slot === "bg" && fx.id === "bgmouse") {
+    const pic = el.querySelector<HTMLElement>(":scope > .fx-bg > .fx-pic");
+    if (!pic) return null;
+    const room = 0.04 + k * 0.12;
+    const put = (x: number, y: number) => void (pic.style.transform = `translate(${((0.5 - x) * room * 100).toFixed(2)}%, ${((0.5 - y) * room * 100).toFixed(2)}%) scale(${1 + room})`);
+    pic.style.transition = "transform 0.6s ease-out";
+    put(0.5, 0.5);
+    return { move: put, leave: () => put(0.5, 0.5), clear: () => ((pic.style.transform = ""), (pic.style.transition = "")) };
+  }
+  if (fx.slot === "picture" && fx.id === "hoverpan") {
+    const img = el.querySelector("img");
+    const frame = img?.parentElement;
+    if (!img || !frame) return null;
+    round(frame);
+    frame.setAttribute("data-fx-frame", "look");
+    const room = 0.08 + k * 0.24;
+    const put = (x: number, y: number) => void (img.style.transform = `translate(${((0.5 - x) * room * 100).toFixed(2)}%, ${((0.5 - y) * room * 100).toFixed(2)}%) scale(${1 + room})`);
+    put(0.5, 0.5);
+    return { move: put, leave: () => put(0.5, 0.5), clear: () => ((img.style.transform = ""), frame.removeAttribute("data-fx-frame")) };
+  }
+  if (fx.slot === "picture" && (fx.id === "hoverzoom" || fx.id === "hoverout")) {
     const frame = el.querySelector("img")?.parentElement;
     if (!frame) return null;
     round(frame);
-    frame.setAttribute("data-fx-frame", "hover");
+    frame.setAttribute("data-fx-frame", fx.id === "hoverout" ? "out" : "hover");
     frame.style.setProperty("--fx-z", String(1.04 + k * 0.2));
     const off = () => frame.removeAttribute("data-fx-over");
     return { move: () => frame.setAttribute("data-fx-over", ""), leave: off, clear: () => (off(), frame.removeAttribute("data-fx-frame")) };
   }
   if (fx.slot !== "pointer") return null;
   const body = bodyOf(el);
-  if (fx.id === "glow" || fx.id === "shine") {
-    round(body);
-    body.setAttribute("data-fx-lit", fx.id);
-    body.style.setProperty("--fx-a", String(k));
-    const off = () => body.removeAttribute("data-fx-over");
+  if (fx.id === "jelly" || fx.id === "swing") {
+    // Once each time the mouse comes in; it adds to any other movement of the block.
+    let now: Animation | null = null;
+    let over = false;
+    const a = 0.03 + k * 0.12;
+    const d = 2 + k * 10;
+    const frames: Keyframe[] = fx.id === "jelly" ? [0, 1, -0.7, 0.45, -0.25, 0].map((v) => ({ scale: `${1 + v * a} ${1 - v * a}` })) : [0, 1, -0.75, 0.45, -0.2, 0].map((v) => ({ rotate: `${v * d}deg` }));
     return {
-      move: (x, y) => {
-        body.style.setProperty("--fx-x", `${(x * 100).toFixed(1)}%`);
-        body.style.setProperty("--fx-y", `${(y * 100).toFixed(1)}%`);
-        body.setAttribute("data-fx-over", "");
+      move: () => {
+        if (over) return;
+        over = true;
+        if (fx.id === "swing") body.style.transformOrigin = "50% 0";
+        now?.cancel();
+        now = body.animate(frames, { duration: 800, easing: "ease-in-out" });
       },
-      leave: off,
-      clear: () => (off(), body.removeAttribute("data-fx-lit")),
+      leave: () => void (over = false),
+      clear: () => (now?.cancel(), body.style.removeProperty("transform-origin")),
     };
   }
+  /** Leaning and light together: the light is its own layer on the same element. */
+  const lights = fx.id === "holo" ? "glow" : fx.id;
+  const light = ["glow", "shine", "edge", "ripple", "fillup"].includes(lights) ? lit(body, lights, k) : null;
+  if (light && fx.id !== "holo") return light;
   const deg = 4 + k * 16;
   const pull = 6 + k * 28;
   return {
     move: (x, y) => {
+      light?.move(x, y);
       body.setAttribute("data-fx-lean", "");
-      const t = fx.id === "tilt" ? `perspective(900px) rotateX(${((0.5 - y) * deg).toFixed(2)}deg) rotateY(${((x - 0.5) * deg).toFixed(2)}deg)` : `translate(${((x - 0.5) * pull).toFixed(1)}px, ${((y - 0.5) * pull).toFixed(1)}px)`;
+      const t = fx.id === "tilt" || fx.id === "holo" ? `perspective(900px) rotateX(${((0.5 - y) * deg).toFixed(2)}deg) rotateY(${((x - 0.5) * deg).toFixed(2)}deg)` : `translate(${((x - 0.5) * pull).toFixed(1)}px, ${((y - 0.5) * pull).toFixed(1)}px)`;
       body.style.setProperty("transform", t, "important");
     },
     leave: () => {
+      light?.leave();
       body.setAttribute("data-fx-lean", "back");
       body.style.removeProperty("transform");
     },
     clear: () => {
+      light?.clear();
       body.style.removeProperty("transform");
       body.removeAttribute("data-fx-lean");
     },
   };
 }
-
 /** Moves that repeat by themselves. They add to any other movement of the block. */
 export function loop(el: HTMLElement, fx: Fx): { animations: Animation[]; clear: () => void } | null {
   const k = fx.amount / 100;
@@ -306,34 +449,82 @@ export function loop(el: HTMLElement, fx: Fx): { animations: Animation[]; clear:
     body.setAttribute("data-fx-ring", "");
     return { animations: [], clear: () => body.removeAttribute("data-fx-ring") };
   }
+  if (fx.slot === "loop" && fx.id === "passing") {
+    const body = bodyOf(el);
+    round(body);
+    body.style.setProperty("--fx-s", String(slow));
+    body.setAttribute("data-fx-passing", "");
+    return { animations: [], clear: () => body.removeAttribute("data-fx-passing") };
+  }
   const go = (target: Element, frames: Keyframe[], duration: number, more: KeyframeAnimationOptions = {}) => target.animate(frames, { duration, iterations: Infinity, direction: "alternate", easing: "ease-in-out", composite: "add", ...more });
   let a: Animation | null = null;
+  let framed: HTMLElement | null = null;
   if (fx.slot === "loop") {
     if (fx.id === "float") a = go(el, [{ translate: "0 0" }, { translate: `0 ${-(5 + k * 22)}px` }], 2600);
     if (fx.id === "sway") a = go(el, [{ rotate: `${-(0.6 + k * 4)}deg` }, { rotate: `${0.6 + k * 4}deg` }], 2800);
     if (fx.id === "pulse") a = go(el, [{ scale: "1" }, { scale: String(1.015 + k * 0.09) }], 1700, { composite: "replace" });
     if (fx.id === "spin") a = go(el, [{ rotate: "0deg" }, { rotate: "360deg" }], 14000 * slow, { direction: "normal", easing: "linear" });
   }
-  const grow: Keyframe[] = [{ transform: "scale(1)" }, { transform: "scale(1.16) translate(-1.5%, -1.5%)" }];
-  if (fx.slot === "bg" && fx.id === "bgdrift") {
-    const pic = el.querySelector(":scope > .fx-bg > .fx-pic");
-    if (pic) a = go(pic, grow, 16000 * slow, { composite: "replace" });
+  if (fx.slot === "loop" && fx.id === "halo") {
+    const body = bodyOf(el);
+    const c = getComputedStyle(body).getPropertyValue("--site-accent").trim() || "currentColor";
+    const glow = (o: number, size: number) => `0 0 ${size}px color-mix(in srgb, ${c} ${o}%, transparent)`;
+    a = go(body, [{ boxShadow: glow(20, 6) }, { boxShadow: glow(80, 18 + k * 50) }], 1800);
   }
-  if (fx.slot === "picture" && fx.id === "slowzoom") {
+  if (fx.slot === "loop") {
+    const once = { direction: "normal" as const, easing: "linear" };
+    if (fx.id === "bounce") {
+      const y = 10 + k * 34;
+      a = go(el, [{ translate: "0 0", easing: "ease-out" }, { translate: `0 ${-y}px`, offset: 0.12, easing: "ease-in" }, { translate: "0 0", offset: 0.24, easing: "ease-out" }, { translate: `0 ${-y * 0.35}px`, offset: 0.31, easing: "ease-in" }, { translate: "0 0", offset: 0.38 }, { translate: "0 0" }], 2600, once);
+    }
+    if (fx.id === "orbit") {
+      const d = 5 + k * 20;
+      a = go(el, Array.from({ length: 13 }, (_, i) => ({ translate: `${(Math.sin((i / 6) * Math.PI) * d).toFixed(1)}px ${((1 - Math.cos((i / 6) * Math.PI)) * -d).toFixed(1)}px` })), 7000, once);
+    }
+    if (fx.id === "heartbeat") {
+      const up = String(1.03 + k * 0.14);
+      a = go(el, [{ scale: "1" }, { scale: up, offset: 0.1 }, { scale: "1", offset: 0.2 }, { scale: up, offset: 0.3 }, { scale: "1", offset: 0.42 }, { scale: "1" }], 1900, { ...once, easing: "ease-in-out", composite: "replace" });
+    }
+    if (fx.id === "turn") a = go(el, [{ transform: `perspective(900px) rotateY(${-(8 + k * 34)}deg)` }, { transform: `perspective(900px) rotateY(${8 + k * 34}deg)` }], 3200);
+    if (fx.id === "nudge") {
+      const d = 1.5 + k * 6;
+      a = go(el, [...[0, -1, 1, -0.8, 0.8, -0.4, 0].map((v, i) => ({ rotate: `${v * d}deg`, offset: i * 0.03 })), { rotate: "0deg" }], 4200, once);
+    }
+  }
+  const pan: Keyframe[] = [{ transform: "scale(1.2) translateX(-7.5%)" }, { transform: "scale(1.2) translateX(7.5%)" }];
+  const grow: Keyframe[] = [{ transform: "scale(1)" }, { transform: "scale(1.16) translate(-1.5%, -1.5%)" }];
+  if (fx.slot === "bg" && (fx.id === "bgdrift" || fx.id === "bgpan")) {
+    const pic = el.querySelector(":scope > .fx-bg > .fx-pic");
+    if (pic) a = go(pic, fx.id === "bgpan" ? pan : grow, 16000 * slow, { composite: "replace" });
+  }
+  if (fx.slot === "picture" && (fx.id === "slowzoom" || fx.id === "slowpan")) {
     const img = el.querySelector("img");
     const frame = img?.parentElement;
     if (img && frame) {
       round(frame);
       frame.setAttribute("data-fx-frame", "");
-      a = go(img, grow, 12000 * slow, { composite: "replace" });
+      framed = frame;
+      a = go(img, fx.id === "slowpan" ? pan : grow, 12000 * slow, { composite: "replace" });
     }
   }
-  return a ? { animations: [a], clear: () => a.cancel() } : null;
+  return a ? { animations: [a], clear: () => (a.cancel(), framed?.removeAttribute("data-fx-frame")) } : null;
 }
+
+/** What a picture's frame does as it comes in; `r` is its corner rounding. */
+const ENTRANCES: Record<string, (r: string) => Keyframe[]> = {
+  wipe: (r) => [{ clipPath: `inset(100% 0 0 0 round ${r})` }, { clipPath: `inset(0 0 0 0 round ${r})` }],
+  wipeside: (r) => [{ clipPath: `inset(0 100% 0 0 round ${r})` }, { clipPath: `inset(0 0 0 0 round ${r})` }],
+  doors: (r) => [{ clipPath: `inset(0 50% 0 50% round ${r})` }, { clipPath: `inset(0 0 0 0 round ${r})` }],
+  unzoom: (r) => [{ clipPath: `inset(28% 34% round ${r})`, opacity: 0 }, { opacity: 1, offset: 0.3 }, { clipPath: `inset(0 0 round ${r})`, opacity: 1 }],
+  iris: () => [{ clipPath: "circle(0% at 50% 50%)" }, { clipPath: "circle(75% at 50% 50%)" }],
+  diagonal: () => [{ clipPath: "polygon(0 0, 0 0, -40% 100%, -40% 100%)" }, { clipPath: "polygon(0 0, 140% 0, 100% 100%, -40% 100%)" }],
+  develop: () => [{ filter: "blur(18px) saturate(0) brightness(1.7)", opacity: 0 }, { opacity: 1, offset: 0.25 }, { filter: "blur(0px) saturate(1) brightness(1)", opacity: 1 }],
+};
 
 /** A picture's entrance, waiting at its first frame. */
 export function entrance(el: HTMLElement, fx: Fx): Animation[] | null {
-  if (fx.slot !== "picture" || (fx.id !== "wipe" && fx.id !== "unzoom")) return null;
+  const frames = fx.slot === "picture" ? ENTRANCES[fx.id] : undefined;
+  if (!frames) return null;
   const img = el.querySelector("img");
   const frame = img?.parentElement;
   if (!img || !frame) return null;
@@ -341,7 +532,7 @@ export function entrance(el: HTMLElement, fx: Fx): Animation[] | null {
   const r = getComputedStyle(frame).getPropertyValue("--fx-r") || "0px";
   const t = { duration: 1100, easing: "cubic-bezier(0.7, 0, 0.2, 1)", fill: "both" as const };
   const list = [
-    frame.animate(fx.id === "wipe" ? [{ clipPath: `inset(100% 0 0 0 round ${r})` }, { clipPath: `inset(0 0 0 0 round ${r})` }] : [{ clipPath: `inset(28% 34% round ${r})`, opacity: 0 }, { opacity: 1, offset: 0.3 }, { clipPath: `inset(0 0 round ${r})`, opacity: 1 }], t),
+    frame.animate(frames(r), fx.id === "develop" ? { ...t, duration: 1800, easing: "ease-out" } : t),
     img.animate([{ transform: "scale(1.35)" }, { transform: "scale(1)" }], { ...t, duration: 1500, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" }),
   ];
   for (const a of list) {
@@ -350,6 +541,17 @@ export function entrance(el: HTMLElement, fx: Fx): Animation[] | null {
     a.onfinish = () => a.cancel();
   }
   return list;
+}
+
+/** Black and white, or tinted: until the mouse is on it. Returns the element that carries it. */
+export function muted(el: HTMLElement, fx: Fx): { over: (on: boolean) => void; clear: () => void } | null {
+  if (fx.slot !== "picture" || (fx.id !== "tone" && fx.id !== "tint")) return null;
+  const img = el.querySelector("img");
+  const on = fx.id === "tone" ? img : img?.parentElement;
+  if (!on) return null;
+  if (fx.id === "tint") round(on);
+  on.setAttribute(`data-fx-${fx.id}`, "");
+  return { over: (o) => void on.toggleAttribute("data-fx-over", o), clear: () => (on.removeAttribute(`data-fx-${fx.id}`), on.removeAttribute("data-fx-over")) };
 }
 
 /** Starts every effect under `root`. Returns a function that stops them and puts everything back. */
@@ -461,7 +663,7 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
     const layer = el.querySelector(":scope > .fx-bg") ?? (el.matches(".mq, .fx-bg") ? el : null);
     if (layer) whenSeen(el, (v) => layer.toggleAttribute("data-fx-off", !v));
     if (el.matches("[data-story]")) addScrub(story(el));
-    if (el.matches('[data-textfx="fill"]')) addScrub(fill(el));
+    if (el.matches(FOLLOWS)) addScrub(fill(el));
 
     for (const fx of parseFx(el.getAttribute("data-fx"))) {
       addScrub(scrub(el, fx));
@@ -484,19 +686,16 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
         stop.push(() => (io.disconnect(), enter.forEach((a) => a.cancel())));
       }
 
-      if (fx.slot === "picture" && fx.id === "tone") {
-        const img = el.querySelector("img");
-        if (img) {
-          img.setAttribute("data-fx-tone", "");
-          stop.push(() => (img.removeAttribute("data-fx-tone"), img.removeAttribute("data-fx-over")));
-          if (mouse) {
-            on(el, "pointerenter", () => img.setAttribute("data-fx-over", ""));
-            on(el, "pointerleave", () => img.removeAttribute("data-fx-over"));
-          } else {
-            const io = new IntersectionObserver(([e]) => img.toggleAttribute("data-fx-over", e.isIntersecting), { root: scroller, rootMargin: "-35% 0px" });
-            io.observe(el);
-            stop.push(() => io.disconnect());
-          }
+      const mute = muted(el, fx);
+      if (mute) {
+        stop.push(mute.clear);
+        if (mouse) {
+          on(el, "pointerenter", () => mute.over(true));
+          on(el, "pointerleave", () => mute.over(false));
+        } else {
+          const io = new IntersectionObserver(([e]) => mute.over(e.isIntersecting), { root: scroller, rootMargin: "-35% 0px" });
+          io.observe(el);
+          stop.push(() => io.disconnect());
         }
       }
 
@@ -508,7 +707,7 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
           raf = requestAnimationFrame(() => {
             raf = 0;
             const r = el.getBoundingClientRect();
-            const b = fx.id === "tilt" || fx.id === "magnet" || fx.id === "glow" ? bodyOf(el).getBoundingClientRect() : r;
+            const b = fx.slot === "pointer" ? bodyOf(el).getBoundingClientRect() : r;
             p.move(clamp((e.clientX - b.left) / Math.max(1, b.width)), clamp((e.clientY - b.top) / Math.max(1, b.height)));
           });
         };
@@ -522,10 +721,12 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
         const line = document.body.appendChild(document.createElement("div"));
         line.className = "fx-progress";
         line.style.setProperty("--fx-c", color());
+        const below = fx.id === "footbar";
+        if (below) line.dataset.at = "bottom";
         stop.push(() => line.remove());
         bar = (v) => {
           const s = scroller ?? document.documentElement;
-          if (scroller) Object.assign(line.style, { top: `${v.top}px`, left: `${v.left}px`, right: "auto", width: `${v.width}px` });
+          if (scroller) Object.assign(line.style, { top: `${below ? v.top + v.height - 3 : v.top}px`, bottom: "auto", left: `${v.left}px`, right: "auto", width: `${v.width}px` });
           line.style.transform = `scaleX(${clamp(s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight)).toFixed(4)})`;
         };
       }
@@ -544,6 +745,10 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
         const follow = () => {
           x += (tx - x) * 0.22;
           y += (ty - y) * 0.22;
+          if (fx.id === "trail") {
+            c.style.setProperty("--fx-x", `${(tx - x).toFixed(1)}px`);
+            c.style.setProperty("--fx-y", `${(ty - y).toFixed(1)}px`);
+          }
           c.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
           raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(follow) : 0;
         };
@@ -567,7 +772,7 @@ export function startEffects(root: HTMLElement, { scroller = null, force = false
 
   const sizes = new ResizeObserver(() => measure());
   const scan = () => {
-    for (const el of [root, ...root.querySelectorAll<HTMLElement>("[data-fx], [data-fx-hold], [data-fx-under], [data-story], [data-textfx='fill'], .mq")]) start(el);
+    for (const el of [root, ...root.querySelectorAll<HTMLElement>("[data-fx], [data-fx-hold], [data-fx-under], [data-story], .mq, " + FOLLOWS)]) start(el);
     measure();
   };
   scan();

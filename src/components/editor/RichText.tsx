@@ -7,7 +7,7 @@ import { LinkOptions, keepAnchor } from "./LinkPicker";
 import { Icon } from "./icons";
 import { VarText } from "./SiteRuntime";
 import { hasVars, splitVars } from "@/lib/data/app";
-import { byWord, fxDelay, fxPieces, splits, type TextFx } from "@/lib/motion/textfx";
+import { byWord, fxDelay, fxPieces, splits, type TextFx, type TextFxKind } from "@/lib/motion/textfx";
 
 /**
  * Formatted text of a Heading or Text block, as visitors see it. With a text effect, the words or letters
@@ -52,10 +52,10 @@ export function RichText({ text, fx }: { text: string; fx?: TextFx | null }) {
 
 /**
  * The same element, editable in place: double-click to start, Enter or clicking away saves, Escape cancels.
- * `fxLook` shows a gradient headline's colours, resting.
+ * `fxLook`: a text effect that changes how the text looks at rest (a gradient, a highlight), shown standing still.
  * While editing, the browser owns the element's content (a fresh element, so React never fights it).
  */
-export function EditableRich({ as: Tag, text, style, locked, bold, fxLook, onSave }: { as: "h1" | "h2" | "h3" | "h4" | "p"; text: string; style: CSSProperties; locked: boolean; bold: boolean; fxLook?: boolean; onSave: (v: string) => void }) {
+export function EditableRich({ as: Tag, text, style, locked, bold, fxLook, onSave }: { as: "h1" | "h2" | "h3" | "h4" | "p"; text: string; style: CSSProperties; locked: boolean; bold: boolean; fxLook?: TextFxKind; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const readOnly = useEditor((s) => s.readOnly);
   const el = useRef<HTMLElement | null>(null);
@@ -96,7 +96,7 @@ export function EditableRich({ as: Tag, text, style, locked, bold, fxLook, onSav
     return (
       <Tag
         style={style}
-        data-textfx={fxLook ? "gradient" : undefined}
+        data-textfx={fxLook}
         data-fx-off={fxLook ? "" : undefined}
         data-inline-edit={locked || readOnly ? undefined : ""}
         title={locked || readOnly ? undefined : "Double-click (or press Enter) to edit the text"}

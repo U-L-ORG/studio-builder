@@ -7,7 +7,7 @@ import { useEditor } from "@/store/editor";
 import { useProject } from "@/store/project";
 import { useUi } from "@/store/ui";
 import { NumberField, Toggle } from "./controls";
-import { applyMotion } from "./MotionPanel";
+import { applyMotion } from "./effect-items";
 
 /** Inspector: how one block moves. */
 export function MotionTab({ b }: { b: Block }) {
