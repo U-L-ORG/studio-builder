@@ -14,6 +14,7 @@ import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
 import { ConsentPreview } from "./Consent";
 import { CanvasAnnouncement } from "./Announcement";
+import { CanvasChat } from "./Chat";
 import { FloatingButtons } from "./Business";
 import { colsOf, pageBands, type Frame } from "@/lib/cells";
 import { pageGridStyle, sectionGrid } from "@/lib/styles";
@@ -289,10 +290,12 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
             : withGaps(shown, bp, showFiller)}
           {preview && <ConsentPreview />}
           {preview && <FloatingButtons />}
+          {preview && loaded && <CanvasChat preview />}
           {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}
         </div>
+        {!preview && loaded && <CanvasChat preview={false} />}
         {preview && effectIn(root, "intro") && <IntroPreview height={areaH / zoom} />}
         {cloud && <PresenceLayer frame={frameRef} zoom={zoom} />}
       </div>

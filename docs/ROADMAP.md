@@ -72,6 +72,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Full-screen menu: a menu button whose links open over the whole screen, for phones. "Phone menu" on a selected header moves its links into one; bigger screens keep them (`src/site/FullMenu.tsx`, `src/lib/mobile-menu.ts`)
    ✅ Countdown (Interactive): to a date and time in the business's time zone, the same moment for every visitor; five looks, words in the site's language, and a text, zeros or nothing once it is over; ten ready-made sections (`src/site/Countdown.tsx`, `src/lib/countdown.ts`)
    ✅ Announcement bar (More › Announcement bar): one line above every page, with a link, a close button and first and last day; stays closed for a visitor until the text changes (`src/site/AnnouncementBar.tsx`, `src/lib/announcement.ts`)
+   ✅ Chat bubble (More › Chat bubble): a WhatsApp or Viber button, or one that offers both, in a corner of every page (`src/site/ChatBubble.tsx`, `src/lib/chat.ts`)
    ✅ Filters for visitors: buttons that narrow a Collection list, a Grid or a Photo gallery to one category (`src/site/Filter.tsx`, `src/lib/filter.ts`)
 
 ## Phase 6: team workspace

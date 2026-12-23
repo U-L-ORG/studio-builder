@@ -86,6 +86,7 @@ import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, 
 import { CONTACT_FORM_CSS, CONTACT_ROUTE, CONTACT_WARNING, contactFormSettings, contactFormsFile, contactTarget } from "../contact-form";
 import type { ContactTarget } from "@/site/contact";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
+import { CHAT_CSS, chatSettings, hasChat } from "../chat";
 import { ANNOUNCEMENT_CSS, announcementDays, announcementId, announcementScript, hasAnnouncement } from "../announcement";
 import { MENU_CSS, menuButtonStyle, menuCta, menuIcon, menuLinks, menuLogo, menuPanelStyle } from "../mobile-menu";
 import { siteWords } from "../words";
@@ -1532,6 +1533,13 @@ function announcementTag(project: Project): string {
   return `\n        <AnnouncementBar ${props.join(" ")} />${script ? `\n        <script dangerouslySetInnerHTML={{ __html: ${js(script)} }} />` : ""}`;
 }
 
+/** The chat bubble for the layout, or "" when there is none. */
+function chatTag({ chat, settings }: Project): string {
+  if (!hasChat(chat)) return "";
+  const { apps, side, name, label, accent } = chatSettings(chat, settings.language);
+  return `\n        <ChatBubble apps={${JSON.stringify(apps)}} side="${side}" name={${js(name)}}${label ? ` label={${js(label)}}` : ""}${accent ? " accent" : ""} />`;
+}
+
 /** A page's title, description and link preview, falling back to the site's settings. */
 function pageMetadata(p: Page, ctx: Ctx): string {
   const { settings } = ctx.project;
@@ -1886,7 +1894,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
 ${[...used.widgets, ...(ctx.galleryFilter && !used.widgets.has("Filter") ? (["Filter"] as const) : [])].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
 ${ctx.sheet.toString(other ?? undefined)}
-${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${hasAnnouncement(project.announcement) ? `\n/* Announcement bar */\n\n${ANNOUNCEMENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
+${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${hasAnnouncement(project.announcement) ? `\n/* Announcement bar */\n\n${ANNOUNCEMENT_CSS}\n` : ""}${hasChat(project.chat) ? `\n/* Chat bubble */\n\n${CHAT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
   const tabIcon = photo(ctx, settings.favicon);
@@ -1907,8 +1915,9 @@ ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)
   // Announcement bar: above every page. Its script hides it before the first paint for visitors who closed it.
   const bar = announcementTag(project);
   if (bar && project.announcement.href.trim()) checkLink(safeHref(project.announcement.href), { ...ctx, page: "The announcement bar" });
+  const chat = chatTag(project);
   const layout = `import type { Metadata } from "next";
-import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}${consentOn ? `\nimport Consent from "../components/Consent";` : ""}${bar ? `\nimport AnnouncementBar from "../components/AnnouncementBar";` : ""}
+import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}${consentOn ? `\nimport Consent from "../components/Consent";` : ""}${bar ? `\nimport AnnouncementBar from "../components/AnnouncementBar";` : ""}${chat ? `\nimport ChatBubble from "../components/ChatBubble";` : ""}
 
 export const metadata: Metadata = {${origin ? `\n  metadataBase: new URL(${js(origin)}),` : ""}
   title: ${js(siteName(settings))},
@@ -1929,7 +1938,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         : ""
     }
       <body>${bar}
-        {children}${ctx.toasts ? "\n        <Toaster />" : ""}${consentTag}
+        {children}${ctx.toasts ? "\n        <Toaster />" : ""}${chat}${consentTag}
       </body>
     </html>
   );
@@ -2053,6 +2062,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
   if (bar) files["components/AnnouncementBar.tsx"] = SITE_SOURCES["AnnouncementBar.tsx"];
+  if (chat) files["components/ChatBubble.tsx"] = SITE_SOURCES["ChatBubble.tsx"];
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;
   Object.assign(files, content);
   if (copies.length) {

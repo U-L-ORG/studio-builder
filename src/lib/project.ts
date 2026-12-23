@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AnnouncementSchema, DEFAULT_ANNOUNCEMENT, type Announcement } from "./announcement";
+import { ChatSchema, DEFAULT_CHAT, type Chat } from "./chat";
 import { ConsentSchema, DEFAULT_CONSENT, type ConsentSettings } from "./consent";
 import { BlockSchema, Motion, type Block } from "./schema";
 import { DEFAULT_THEME, type SiteTheme } from "./theme";
@@ -87,6 +88,8 @@ export type Project = {
   consent: ConsentSettings;
   /** The bar above every page (see lib/announcement.ts). */
   announcement: Announcement;
+  /** The WhatsApp or Viber bubble in the corner of every page (see lib/chat.ts). */
+  chat: Chat;
 };
 
 export const DEFAULT_PROJECT: Project = {
@@ -101,6 +104,7 @@ export const DEFAULT_PROJECT: Project = {
   variables: [],
   consent: DEFAULT_CONSENT,
   announcement: DEFAULT_ANNOUNCEMENT,
+  chat: DEFAULT_CHAT,
 };
 
 const SavedBlockSchema = z.object({
@@ -175,6 +179,7 @@ export const ProjectSchema = z.object({
   variables: z.array(z.object({ name: z.string(), value: z.string() })).default([]),
   consent: ConsentSchema.default(DEFAULT_CONSENT),
   announcement: AnnouncementSchema.default(DEFAULT_ANNOUNCEMENT),
+  chat: ChatSchema.default(DEFAULT_CHAT),
 });
 
 /** Read a stored project, filling any keys a newer version added. */
@@ -192,6 +197,7 @@ export function parseProject(raw: unknown): Project {
     variables: p.variables,
     consent: p.consent,
     announcement: p.announcement,
+    chat: p.chat,
   };
 }
 
