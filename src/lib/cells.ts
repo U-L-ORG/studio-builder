@@ -68,6 +68,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   story: { w: 18, h: 7 },
   compare: { w: 12, h: 7 },
   dropdown: { w: 3, h: 1 },
+  mobileMenu: { w: 2, h: 1 },
   popup: { w: 3, h: 1 },
   lookSwitch: { w: 2, h: 1 },
   chart: { w: 9, h: 5 },

@@ -25,6 +25,7 @@ import { PageBackgroundSettings } from "./PageBackground";
 import { PageAccessSettings } from "./AccessSettings";
 import { AnchorField, LinkOptions, LinkPicker, keepAnchor } from "./LinkPicker";
 import { HoverSettings } from "./HoverSettings";
+import { MenuFromHeader } from "./MobileMenu";
 import { SpecialDaysField, TimeZoneField, WeekField, WordsField } from "./BusinessFields";
 import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
@@ -153,6 +154,7 @@ function ContentTab({ b }: { b: Block }) {
   if (!fields.length) return <p className="sb-hint">This block has no content settings. Use the Style and Layout tabs.</p>;
   return (
     <div className="sb-stack">
+      {b.type === "mobileMenu" && <MenuFromHeader b={b} />}
       {fields.map((f) => (
         <Field
           key={f.key}
@@ -398,6 +400,7 @@ function hiddenField(b: Block, key: string): boolean {
     if (key === "icon") return corner && b.props.iconOnly !== false;
     return corner && (key === "variant" || key === "fullWidth");
   }
+  if (b.type === "mobileMenu") return key === "ctaHref" && !b.props.ctaLabel;
   if (b.type === "carousel") return key === "interval" && !b.props.autoplay;
   if (b.type === "section" && (key === "pinShadow" || key === "pinHide")) return b.props.pin !== "top";
   if (b.type === "story") return key === "side" && b.props.kind === "side";

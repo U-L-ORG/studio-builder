@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { BlockSchema, PageSchema, type Block, type Breakpoint, type Cell, type Page } from "@/lib/schema";
 import { emptyRoot, makeBlock } from "@/lib/blocks";
 import { fillCopy, refreshCopies } from "@/lib/components";
+import { findSwitch, placeSwitch, type Corner } from "@/lib/looks";
+import { moveLinksToMenu } from "@/lib/mobile-menu";
 import { renameAnchor } from "@/lib/anchors";
 import { forNewPicture } from "@/lib/crop";
 import type { SavedBlock } from "@/lib/project";
@@ -95,6 +97,13 @@ type EditorState = {
   updateProps: (id: string, props: Record<string, unknown>) => void;
   /** Name a section for links (#name); links to it on this page follow. "" = automatic. One undo step. */
   setAnchor: (id: string, name: string) => void;
+  /**
+   * Move a header's links into a full-screen menu on phones (and tablets): `menu`, one of its blocks, or a new one.
+   * Shows the result on a phone. One undo step.
+   */
+  menuFromHeader: (sectionId: string, opts: { menu?: string; tablet: boolean; routeOf: (pageId: string) => string | undefined }) => void;
+  /** Put the page's light/dark switch in a corner, adding one if there is none. */
+  placeLookSwitch: (corner: Corner) => void;
   setSpan: (id: string, bp: Breakpoint, span: number) => void;
   replaceSpan: (id: string, span: Block["span"]) => void;
   patch: (id: string, patch: Partial<Pick<Block, "name" | "hidden" | "locked" | "component" | "componentRev" | "variant" | "motion" | "bindings" | "actions" | "visibility">>) => void;
@@ -450,6 +459,26 @@ export const useEditor = create<EditorState>((set, get) => {
     },
 
     setAnchor: (id, name) => commit(renameAnchor(get().page.root, get().page.route, id, name)),
+
+    menuFromHeader: (sectionId, { menu: menuId, tablet, routeOf }) => {
+      const section = findBlock(get().page.root, sectionId);
+      if (!section || section.locked) return;
+      const menu = section.children.find((c) => c.id === menuId) ?? makeBlock("mobileMenu");
+      const next = menu.locked ? null : moveLinksToMenu(section, menu, tablet, routeOf);
+      if (!next) return;
+      commit(mapBlock(get().page.root, sectionId, () => next), [menu.id]);
+      set({ breakpoint: "mobile" });
+    },
+
+    placeLookSwitch: (corner) => {
+      const { root } = get().page;
+      const old = findSwitch(root);
+      if (old?.locked) return;
+      const block = old ?? makeBlock("lookSwitch");
+      const next = placeSwitch(root, block, corner);
+      if (next) commit(next, [block.id]);
+      else get().insert(block, root.id, corner.startsWith("top") ? 0 : root.children.length);
+    },
 
     updateProps: (id, props) =>
       commit(mapBlock(get().page.root, id, (b) => ({ ...b, props: { ...b.props, ...forNewPicture(b, props) } }))),

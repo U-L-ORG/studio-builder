@@ -69,7 +69,7 @@ import {
 } from "../styles";
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
-import { LOOK_CSS, cornerButton, cornerSettings, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
+import { LOOK_CSS, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
 import { EFFECTS_CSS } from "../effects/css";
 import { bgLayers, effectIn, fxAttr, pageClips, sectionFx, sectionFxStyle, zoomedBg } from "../effects/model";
 import { compareOf, storyOf, strip } from "../effects/blocks";
@@ -78,6 +78,9 @@ import { accordionStyles, buttonElementStyle, carouselStyles, chartModel, chartS
 import { CAROUSEL_COMPONENT, COMPARE_COMPONENT, CONSENT_COMPONENT, EFFECTS_COMPONENT, EMBED_CODE_COMPONENT, SECTION_LINKS_COMPONENT, STICKY_COMPONENT, POPUP_COMPONENT, TABS_COMPONENT, TEXT_FX_COMPONENT } from "./widgets";
 import { CONTACT_CSS, HOURS_CSS, MAP_CSS, SOCIAL_CSS, asksForMaps, contactHref, contactSettings, contactStyle, hoursSettings, mapSettings, mapSrc, socialItems, socialSettings, socialVars } from "../business";
 import { GALLERY_CSS, gallerySettings, galleryVars, photoOverflow, photosOf } from "../gallery";
+import { ANNOUNCEMENT_CSS, announcementDays, announcementId, announcementScript, hasAnnouncement } from "../announcement";
+import { MENU_CSS, menuButtonStyle, menuCta, menuIcon, menuLinks, menuLogo, menuPanelStyle } from "../mobile-menu";
+import { siteWords } from "../words";
 import { DROPDOWN_CSS, dropdownAlign, dropdownListStyle, dropdownOptions, dropdownStyle, isDropdown } from "../dropdown";
 import { SITE_SOURCES } from "./site-sources";
 import { EMBED_ALLOW, EMBED_SANDBOX, embedDoc, embedFrameStyle, embedInlineStyle, embedOf, embedShellStyle } from "../embed";
@@ -251,10 +254,10 @@ function checkLink(href: string, ctx: Ctx) {
 }
 
 type SiteBlock = "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactButton" | "SocialLinks" | "LookSwitch";
-type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
+type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Dropdown: DROPDOWN_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS };
 
 type Ctx = {
   sheet: Sheet;
@@ -747,6 +750,8 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "table":
     case "form":
       return wrap(dataBlock(b, ctx, c));
+    case "mobileMenu":
+      return fullMenu(b, ctx, c, wrap);
     case "tabs":
     case "accordion":
     case "carousel":
@@ -796,6 +801,58 @@ function dropdown(b: Block, ctx: Ctx, c: string, wrap: (inner: string) => string
   });
   const label = bound(b, "label", ctx) ?? textJsx(str(b.props.label, "Button"), ctx);
   return wrap(`<Dropdown\n  className="${c}__e"${own ? `\n  listClass="${c}__l"` : ""}\n  align="${dropdownAlign(b)}"\n  options={[\n${indent(items.join(",\n"), 4)}\n  ]}\n>\n  ${label}\n</Dropdown>`);
+}
+
+/** A Full-screen menu: components/FullMenu with its links. */
+function fullMenu(b: Block, ctx: Ctx, c: string, wrap: (inner: string) => string): string {
+  const { theme, settings } = ctx.project;
+  const links = menuLinks(b);
+  if (!links.length) {
+    ctx.warnings.push(`A full-screen menu on “${ctx.page}” has no links, so it was left out.`);
+    return "";
+  }
+  ctx.widgets.add("FullMenu");
+  ctx.sheet.add(`.${c}__e`, () => menuButtonStyle(b, theme));
+  const look = menuPanelStyle(b);
+  const own = Object.keys(look).length > 0;
+  if (own) ctx.sheet.add(`.${c}__m`, () => look);
+  const words = (text: string) => (splitVars(text).length > 1 ? `<>${textJsx(text, ctx)}</>` : js(text));
+  const to = (href: string) => {
+    checkLink(safeHref(href), ctx);
+    return js(siteHref(safeHref(href), ctx));
+  };
+  const items = links.map((x) => `{ label: ${words(x.label)}, href: ${x.href ? to(x.href) : `""`}${x.newTab ? ", newTab: true" : ""}${x.sub ? ", sub: true" : ""} }`);
+  const cta = menuCta(b);
+  const name = siteWords(settings.language);
+  const label = str(b.props.label).trim();
+  const note = str(b.props.note).trim();
+  const logo = menuLogo(b);
+  let mark = "";
+  if (logo) {
+    const brand = theme.brandName || "Your brand";
+    const tall = num(logo.props.height, 34);
+    const sized = (ratio: number) => `${Math.ceil(tall * ratio)}px`;
+    const file = picture(ctx, logoSrc(logo, theme), sized);
+    ctx.logos.set(b.id, logoSrc(logo, theme));
+    // Another logo for the other look, as in a Logo block.
+    const swap = ctx.other && ctx.other.logos.get(b.id) !== logoSrc(logo, theme) ? picture(ctx, ctx.other.logos.get(b.id), sized) : null;
+    ctx.sheet.add(`.${c}__i`, () => (file.src ? logoImgStyle(logo) : logoTextStyle(logo)));
+    const img = (p: typeof file, look = "") => `<img className="${c}__i${look && ` only-${look}`}" src={${js(p.src!)}}${imgAttrs(ctx, p)} alt={${js(brand)}} />`;
+    mark = file.src ? (swap?.src ? `<>${img(file, lookOf(ctx.other!.look))}${img(swap, ctx.other!.look)}</>` : img(file)) : `<span className="${c}__i">{${js(brand)}}</span>`;
+  }
+  const props = [
+    `className="${c}__e"`,
+    ...(own ? [`menuClass="${c}__m"`] : []),
+    `icon="${menuIcon(b)}"`,
+    `name={${js(label || name.menu)}}`,
+    `close={${js(name.close)}}`,
+    ...(b.props.menuAlign === "center" ? [`align="center"`] : []),
+    ...(mark ? [`logo={\n    ${/^(<>)?<img/.test(mark) ? "// eslint-disable-next-line @next/next/no-img-element\n    " : ""}${mark}\n  }`] : []),
+    `items={[\n${indent(items.join(",\n"), 4)}\n  ]}`,
+    ...(cta.label ? [`cta={{ label: ${words(cta.label)}, href: ${to(cta.href)} }}`] : []),
+    ...(note ? [`note={${js(note)}}`] : []),
+  ];
+  return wrap(`<FullMenu\n  ${props.join("\n  ")}\n${label ? `>\n  ${textJsx(label, ctx)}\n</FullMenu>` : "/>"}`);
 }
 
 /** JSX for one chart shape. */
@@ -1246,6 +1303,27 @@ function introMarkup(ctx: Ctx): string {
   return `<div className="fx-intro" aria-hidden="true" suppressHydrationWarning>\n  ${logo}\n</div>\n<script dangerouslySetInnerHTML={{ __html: ${js(once)} }} />`;
 }
 
+/** The announcement bar for the layout, or "" when there is none. */
+function announcementTag(project: Project): string {
+  const a = project.announcement;
+  if (!hasAnnouncement(a)) return "";
+  const words = siteWords(project.settings.language);
+  const { from, until } = announcementDays(a);
+  const href = a.href.trim() ? safeHref(a.href.trim()) : "";
+  const props = [
+    `id="${announcementId(a)}"`,
+    `text={${js(a.text.trim())}}`,
+    ...(href ? [`href={${js(href)}}`, ...(a.linkLabel.trim() ? [`linkLabel={${js(a.linkLabel.trim())}}`] : []), ...(a.newTab ? ["newTab"] : [])] : []),
+    `look="${a.look}"`,
+    ...(a.closable ? [`close={${js(words.close)}}`] : []),
+    `name={${js(words.notice)}}`,
+    ...(from ? [`from="${from}"`] : []),
+    ...(until ? [`until="${until}"`] : []),
+  ];
+  const script = announcementScript(a);
+  return `\n        <AnnouncementBar ${props.join(" ")} />${script ? `\n        <script dangerouslySetInnerHTML={{ __html: ${js(script)} }} />` : ""}`;
+}
+
 /** A page's title, description and link preview, falling back to the site's settings. */
 function pageMetadata(p: Page, ctx: Ctx): string {
   const { settings } = ctx.project;
@@ -1318,13 +1396,14 @@ function linkedSections(pages: Page[], project: Project, ctx: Ctx): Map<Page, Ma
   };
   for (const p of pages) walk(p.root, p);
   if (project.consent.enabled && pages[0] && str(project.consent.policyHref)) follow(str(project.consent.policyHref), pages[0]);
+  if (hasAnnouncement(project.announcement) && pages[0] && project.announcement.href.trim()) follow(project.announcement.href.trim(), pages[0]);
   return out;
 }
 
 export function compileSite(input: ExportInput): ExportResult {
   const { pages, project } = input;
   // The other look is the same site compiled again with its colours; the result has one page with both looks' CSS.
-  const other = looksOn(project, pages.map((p) => p.root)) ? compileLook(input, null, true).other : null;
+  const other = looksOn(pages.map((p) => p.root)) ? compileLook(input, null, true).other : null;
   return compileLook(input, other).result;
 }
 
@@ -1512,7 +1591,6 @@ ${indent(content, 6)}
   }
   ctx.project = project;
   const { settings, theme } = project;
-  const corner = other && cornerButton(project);
   // Its CSS also sets the browser's own controls to the look.
   if (other) used.widgets.add("LookSwitch");
   const name = slugify(settings.name) || "site";
@@ -1594,7 +1672,7 @@ ${[...sectionIds.values()].some((m) => m.size) ? `@media (prefers-reduced-motion
 ${[...used.widgets].sort().flatMap((w) => (WIDGET_CSS[w] ? [`/* ${w} */\n\n${WIDGET_CSS[w]}\n\n`] : [])).join("")}/* Blocks */
 
 ${ctx.sheet.toString(other ?? undefined)}
-${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
+${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toasts {\n")}}\n\n${[...decls(toastStyles.toast)].reduce((a, [p, v]) => a + `  ${p}: ${v};\n`, ".site-toast {\n")}}\n\n${toastStyles.keyframes}\n` : ""}${ctx.textFx ? `\n/* Text effects */\n\n${TEXT_FX_CSS}\n` : ""}${ctx.effectsCss ? `\n/* Effects */\n\n${EFFECTS_CSS}\n` : ""}${ctx.pageEnter ? `\n/* Page transitions */\n\n${PAGE_ENTER_CSS}\n` : ""}${ctx.stickyCss ? `\n/* Sticky navigation */\n\n${STICKY_CSS}\n` : ""}${ctx.hoverCss.length ? `\n/* Hover and press */\n\n${ctx.hoverCss.join("\n\n")}\n` : ""}${project.consent.enabled ? `\n/* Cookie banner */\n\n${CONSENT_CSS}\n` : ""}${hasAnnouncement(project.announcement) ? `\n/* Announcement bar */\n\n${ANNOUNCEMENT_CSS}\n` : ""}${ctx.motionCss.size ? `\n/* Animations */\n\n${[...ctx.motionCss.values()].join("\n\n")}\n` : ""}`;
 
   const fontsHref = googleFontsHref([theme.headingFont, theme.bodyFont, ...pages.flatMap((p) => fontsInTree(p.root))]);
   const tabIcon = photo(ctx, settings.favicon);
@@ -1612,8 +1690,11 @@ ${ctx.toasts ? `\n/* Messages from buttons */\n\n${[...decls(toastStyles.region)
         return `\n        <Consent version={${consent.version}} position=${js(consent.position)} words={${JSON.stringify(shown)}} policy={${js(policy)}} kinds={${JSON.stringify(usedCategories(consent, asksForMaps(pages.map((p) => p.root), settings.language)))}} scripts={${JSON.stringify(scripts)}} />`;
       })()
     : "";
+  // Announcement bar: above every page. Its script hides it before the first paint for visitors who closed it.
+  const bar = announcementTag(project);
+  if (bar && project.announcement.href.trim()) checkLink(safeHref(project.announcement.href), { ...ctx, page: "The announcement bar" });
   const layout = `import type { Metadata } from "next";
-import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}${consentOn ? `\nimport Consent from "../components/Consent";` : ""}${corner ? `\nimport LookSwitch from "../components/LookSwitch";` : ""}
+import "./globals.css";${ctx.toasts ? `\nimport { Toaster } from "../components/Site";` : ""}${consentOn ? `\nimport Consent from "../components/Consent";` : ""}${bar ? `\nimport AnnouncementBar from "../components/AnnouncementBar";` : ""}
 
 export const metadata: Metadata = {${origin ? `\n  metadataBase: new URL(${js(origin)}),` : ""}
   title: ${js(siteName(settings))},
@@ -1633,8 +1714,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>`
         : ""
     }
-      <body>
-        {children}${ctx.toasts ? "\n        <Toaster />" : ""}${corner ? `\n        <LookSwitch {...${JSON.stringify(cornerSettings(project))}} />` : ""}${consentTag}
+      <body>${bar}
+        {children}${ctx.toasts ? "\n        <Toaster />" : ""}${consentTag}
       </body>
     </html>
   );
@@ -1743,6 +1824,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   }
   if (used.sectionLinks) files["components/SectionLinks.tsx"] = SECTION_LINKS_COMPONENT;
   if (ctx.stickyCss) files["components/StickyNav.tsx"] = STICKY_COMPONENT;
+  if (bar) files["components/AnnouncementBar.tsx"] = SITE_SOURCES["AnnouncementBar.tsx"];
   if (project.consent.enabled) files["components/Consent.tsx"] = CONSENT_COMPONENT;
   Object.assign(files, content);
   if (copies.length) {

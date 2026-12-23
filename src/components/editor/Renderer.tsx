@@ -61,6 +61,7 @@ import { VarText, useRunEffects, useSiteMotionCss, useVarValues } from "./SiteRu
 import { FxText, useReplay } from "./TextFx";
 import { CompareBlock, StoryBlock, StripBlock } from "./MovingBlocks";
 import { DropdownBlock } from "./DropdownBlock";
+import { MobileMenuBlock } from "./MobileMenu";
 import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
@@ -440,6 +441,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       );
     case "embed":
       return <EmbedBlock b={b} editable={editable} fill={!!fill} />;
+    case "mobileMenu":
+      return <MobileMenuBlock b={b} editable={editable} />;
     case "popup":
       return <PopupBlock b={b} editable={editable} />;
     case "chart":
@@ -572,6 +575,8 @@ export function PreviewBlock({ block: b, bp, parent, cell }: { block: Block; bp:
 export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block: Block; parent: Block; bp: Breakpoint; cell?: Cell; bandRows?: number }) {
   const selected = useEditor((s) => s.selection.includes(b.id));
   const solo = useEditor((s) => s.selection.length === 1);
+  // One square with one icon: the round buttons would cover it. The quick bar has both.
+  const bare = b.type === "lookSwitch";
   const live = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.span ?? null) : null));
   const liveCell = useEditor((s) => (s.resizing?.id === b.id ? (s.resizing.cell ?? null) : null));
   const liveSection = useEditor((s) => (s.resizing?.id === b.id && s.resizing.cells ? s.resizing : null));
@@ -709,7 +714,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
       <BgLayer b={drawn} bp={bp} hold={null} bgImage={bgImage} still />
       {inner}
       {cropping && <CropLayer block={b} bp={bp} bgUrl={bgImage} />}
-      {!b.locked && !cropping && (container || (selected && solo)) && (
+      {!b.locked && !cropping && (container || (selected && solo && !bare)) && (
         // Duplicate, left of the Move handle on parent elements (centred on its own on other elements).
         <button
           type="button"
@@ -788,7 +793,7 @@ export function EditBlock({ block: b, parent, bp, cell, bandRows = 0 }: { block:
           <Icon name="cropMove" size={16} />
         </button>
       )}
-      {selected && solo && !b.locked && !cropping && (
+      {selected && solo && !b.locked && !cropping && !bare && (
         <button
           type="button"
           className="sb-trash-handle"

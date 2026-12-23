@@ -13,8 +13,6 @@ export type LookSwitchProps = {
   words: { label: string; toDark: string; toLight: string };
   /** The look the site is made in. */
   own: Look;
-  /** Stays in this corner of the window while the page scrolls. */
-  float?: "left" | "right";
   /** Set where something other than the page keeps the look. */
   look?: Look;
   onLook?: (look: Look) => void;
@@ -56,13 +54,13 @@ const Sun = () => (
 );
 
 /** Switches the site between its light and dark look. What it shows follows data-look, so it is right from the first paint. */
-export default function LookSwitch({ className, style, kind, words, own, float, look, onLook }: LookSwitchProps) {
+export default function LookSwitch({ className, style, kind, words, own, look, onLook }: LookSwitchProps) {
   const page = useSyncExternalStore<Look>(subscribe, () => (document.documentElement.dataset.look === "dark" ? "dark" : document.documentElement.dataset.look === "light" ? "light" : own), () => own);
   const now = look ?? page;
   const flip = () => (onLook ?? setLook)(now === "dark" ? "light" : "dark");
   const state = kind === "words" ? {} : ({ role: "switch", "aria-checked": now === "dark", "aria-label": words.label } as const);
   return (
-    <button type="button" className={className} style={style} data-look-switch={kind} data-float={float} onClick={flip} {...state}>
+    <button type="button" className={className} style={style} data-look-switch={kind} onClick={flip} {...state}>
       {kind === "switch" ? (
         <span data-track="">
           <span data-knob="">

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Block } from "@/lib/schema";
-import { LOOK_CSS, cornerButton, cornerSettings, looksOn, otherLook, otherTheme, ownLook, switchSettings, switchStyle } from "@/lib/looks";
+import { LOOK_CSS, findSwitch, looksOn, otherLook, otherTheme, ownLook, switchSettings, switchStyle, type Corner } from "@/lib/looks";
 import { THEME_COLOR_LABELS, type ThemeColorKey } from "@/lib/theme";
 import { pageTheme } from "@/lib/page-color";
 import { useEditor } from "@/store/editor";
@@ -10,7 +10,7 @@ import { useUi } from "@/store/ui";
 import LookSwitch from "@/site/LookSwitch";
 import { Icon } from "./icons";
 
-/** The light/dark switch for visitors: the block, the corner button, and its settings in the Brand kit. See lib/looks.ts. */
+/** The light/dark switch for visitors: the block, and its settings in the Brand kit. See lib/looks.ts. */
 
 const Css = () => (
   <style href="sb-look-switch" precedence="default">
@@ -36,23 +36,11 @@ export function LookSwitchBlock({ b, editable }: { b: Block; editable: boolean }
   );
 }
 
-/** Preview's corner button. */
-export function CornerSwitch() {
-  const project = useProject((s) => s.project);
-  const canvas = useCanvasLook();
-  if (!cornerButton(project)) return null;
-  return (
-    <>
-      <LookSwitch {...cornerSettings(project)} {...canvas} />
-      <Css />
-    </>
-  );
-}
-
 /** In the canvas bar, while visitors can switch: shows the page in its other look. */
 export function LookButton() {
-  const on = useProject((s) => !!cornerButton(s.project));
-  const placed = useEditor((s) => looksOn(useProject.getState().project, [s.page.root]));
+  // Also while the other look is shown, so there is always a way back.
+  const on = useUi((s) => s.otherLook);
+  const placed = useEditor((s) => looksOn([s.page.root]));
   const { look, onLook } = useCanvasLook();
   if (!on && !placed) return null;
   const next = look === "dark" ? "light" : "dark";
@@ -63,33 +51,52 @@ export function LookButton() {
   );
 }
 
+const CORNERS: [Corner, string][] = [
+  ["top-left", "Top left"],
+  ["top-right", "Top right"],
+  ["bottom-left", "Bottom left"],
+  ["bottom-right", "Bottom right"],
+];
+
+/** Puts the switch in a corner of the page and brings it into view, selected. */
+function toCorner(corner: Corner) {
+  useEditor.getState().placeLookSwitch(corner);
+  const [id] = useEditor.getState().selection;
+  if (id) requestAnimationFrame(() => document.querySelector(`[data-block-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
+}
+
 const KEYS = Object.keys(THEME_COLOR_LABELS) as ThemeColorKey[];
 
 /** The Brand kit's section. `Row` is its colour row. */
 export function LookSettings({ Row }: { Row: React.ComponentType<{ label: string; value: string; onChange: (v: string) => void }> }) {
   const project = useProject((s) => s.project);
   const root = useEditor((s) => s.page.root);
+  const readOnly = useEditor((s) => s.readOnly);
   const { updateSettings, updateTheme } = useProject.getState();
   const { look, onLook } = useCanvasLook();
   const { theme } = project;
-  const set = { button: "off" as const, start: "site" as const, ...project.settings.look };
+  const set = { start: "site" as const, ...project.settings.look };
   const change = (patch: Partial<typeof project.settings.look & object>) => updateSettings({ look: { ...set, ...patch } });
   const name = otherLook(theme);
   const colors = pageTheme(otherTheme(theme)).colors;
   const own = theme.otherColors ?? {};
-  const here = looksOn(project, [root]);
+  const here = looksOn([root]);
+  const placed = findSwitch(root);
   return (
     <section className="sb-section">
       <h3 className="sb-section-title">Dark and light look</h3>
-      <p className="sb-hint" style={{ margin: 0 }}>Lets visitors switch the site between light and dark. Turn on the button here, or put a Dark/light switch from Add in your header.</p>
-      <label className="sb-field">
-        <span>Button on every page</span>
-        <select value={set.button} onChange={(e) => change({ button: e.target.value as typeof set.button })}>
-          <option value="off">Off</option>
-          <option value="left">Left corner</option>
-          <option value="right">Right corner</option>
-        </select>
-      </label>
+      <p className="sb-hint" style={{ margin: 0 }}>Lets visitors switch the site between light and dark. Pick a corner of this page for the switch, then drag it wherever you want.</p>
+      <div className="sb-field" role="group" aria-label="Put the switch in a corner">
+        <span>{placed ? "Move the switch to a corner" : "Add the switch in a corner"}</span>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          {CORNERS.map(([corner, label]) => (
+            <button key={corner} className="sb-btn sb-btn--sm" disabled={readOnly || placed?.locked} onClick={() => toCorner(corner)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {placed && <small className="sb-hint">It&apos;s an element on this page: click it on the canvas to change how it looks. For other pages, copy and paste it there. What a visitor picks counts for the whole site.</small>}
+      </div>
       {(here || Object.keys(own).length > 0) && (
         <>
           <label className="sb-field">

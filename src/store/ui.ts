@@ -5,7 +5,7 @@ import { create } from "zustand";
 /** What the editor window shows: Site, App or Motion workspace, the open side panel, the command palette. */
 
 export type Mode = "site" | "app" | "motion";
-export type Panel = "add" | "pages" | "layers" | "assets" | "theme" | "data" | "motion" | "history" | "comments" | "cms" | "settings" | "check";
+export type Panel = "add" | "pages" | "layers" | "assets" | "theme" | "data" | "motion" | "history" | "comments" | "cms" | "settings" | "announcement" | "check";
 
 type UiState = {
   mode: Mode;

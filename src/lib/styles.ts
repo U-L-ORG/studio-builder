@@ -251,7 +251,7 @@ function cellPlace(cell: Cell | undefined, bp: Breakpoint, b: Block, layer: numb
   // Content sits in the middle of its squares: centred top to bottom, and buttons centred across
   // (text spans the width and follows its own Align, which defaults to centre).
   // "safe": content taller than its squares starts at the top instead of spilling above it, where its first lines would be cut off.
-  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : "stretch" };
+  return { ...place, display: "flex", flexDirection: "column", justifyContent: "safe center", alignItems: b.type === "button" || b.type === "popup" || b.type === "dropdown" || b.type === "lookSwitch" ? "center" : b.type === "mobileMenu" ? textAlign(b) : "stretch" };
 }
 
 /**

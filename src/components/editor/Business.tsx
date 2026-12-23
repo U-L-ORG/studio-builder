@@ -86,12 +86,8 @@ export function ContactBlock({ b, editable }: { b: Block; editable: boolean }) {
 }
 
 /** Preview's corner buttons: they stay at the bottom of the canvas like they do in the site's window. */
-export function FloatingButtons({ children }: { children?: ReactNode }) {
-  return (
-    <div id={FLOATS} style={{ position: "sticky", bottom: 0, gridColumn: "1 / -1", alignSelf: "end", height: 0, zIndex: 29 }}>
-      {children}
-    </div>
-  );
+export function FloatingButtons() {
+  return <div id={FLOATS} style={{ position: "sticky", bottom: 0, gridColumn: "1 / -1", alignSelf: "end", height: 0, zIndex: 29 }} />;
 }
 
 export function SocialBlock({ b, editable }: { b: Block; editable: boolean }) {

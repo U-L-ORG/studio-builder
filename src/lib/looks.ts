@@ -1,16 +1,17 @@
 import type { CSSProperties } from "react";
 import type { LookSwitchProps } from "@/site/LookSwitch";
 import { isContainer } from "./blocks";
-import { isCellParent, layoutCells, stackZ } from "./cells";
+import { frameFor, isCellParent, layoutCells, migrateSection, overlaps, sectionRows, settleSection, shownCells, stackZ } from "./cells";
 import { mix, pageBg, pageTheme, pageVars } from "./page-color";
 import type { Project } from "./project";
 import type { Block, Breakpoint, Cell } from "./schema";
 import { bandVars, boxStyle, num, str, styleOf, textStyle } from "./styles";
 import { colorValue, contrastRatio, luminance, type Look, type SiteTheme, type ThemeColorKey } from "./theme";
+import { hiddenAt, removeBlock } from "./tree";
 
 /**
  * A site's second look: dark for a light site, light for a dark one. Visitors change it with the switch
- * (the lookSwitch block, or a button in the corner of every page).
+ * (the lookSwitch block, which `placeSwitch` can put in a corner of the page).
  *
  * The site's own look is what the page tree says and stays exactly as it is. The other one is worked out here, as
  * a theme (`otherTheme`) and a copy of the page's tree with a few colours changed (`otherPage`), which the same
@@ -26,10 +27,8 @@ export const ownLook = (theme: SiteTheme): Look => (isDark(theme.colors.backgrou
 export const otherLook = (theme: SiteTheme): Look => (ownLook(theme) === "dark" ? "light" : "dark");
 
 const hasSwitch = (b: Block): boolean => !b.hidden && (b.type === "lookSwitch" || b.children.some(hasSwitch));
-/** The corner every page's button is in, if there is one. */
-export const cornerButton = (project: Project) => (project.settings.look?.button === "left" || project.settings.look?.button === "right" ? project.settings.look.button : undefined);
-/** Visitors can change the look: there is a button in the corner, or a switch on one of these pages. */
-export const looksOn = (project: Project, roots: Block[]) => !!cornerButton(project) || roots.some(hasSwitch);
+/** Visitors can change the look: there is a switch on one of these pages. */
+export const looksOn = (roots: Block[]) => roots.some(hasSwitch);
 
 // ---------- Colours ----------
 
@@ -206,6 +205,8 @@ function change(b: Block, parent: Block, g: Ground, t: Themes): Block {
   }
   let out = next === s ? b : withStyle(b, next);
   if (b.type === "logo" && g.was && here.now && isDark(here.was) !== isDark(here.now)) out = { ...out, props: { ...out.props, version: isDark(here.now) ? "dark" : "light" } };
+  // A full-screen menu in the page's colours: its logo sits on the page's new background.
+  if (b.type === "mobileMenu" && isDark(t.was.colors.background) !== isDark(t.now.colors.background)) out = { ...out, props: { ...out.props, pageLogo: isDark(t.now.colors.background) ? "dark" : "main" } };
   if (!b.children.length) return out;
   const inner = holds ? { ...here, band: { ...here.band, ...bandVars(boxStyle(s, t.was)), ...bandVars(textStyle(s, true)) } } : here;
   return { ...out, children: b.children.map((k) => change(k, b, inner, t)) };
@@ -235,7 +236,7 @@ const WORDS = {
   "sr-Cyrl": { label: "Тамни изглед", toDark: "Тамни режим", toLight: "Светли режим" },
 };
 
-type Settings = Pick<LookSwitchProps, "kind" | "words" | "own" | "float">;
+type Settings = Pick<LookSwitchProps, "kind" | "words" | "own">;
 const words = (language: string) => (language === "sr" || language === "sr-Cyrl" ? WORDS[language] : WORDS.en);
 
 export function switchSettings(b: Block, project: Project): Settings {
@@ -243,7 +244,56 @@ export function switchSettings(b: Block, project: Project): Settings {
   return { kind: kind === "switch" || kind === "words" ? kind : "icon", words: words(project.settings.language), own: ownLook(project.theme) };
 }
 
-export const cornerSettings = (project: Project): Settings => ({ kind: "icon", words: words(project.settings.language), own: ownLook(project.theme), float: cornerButton(project) });
+export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+/** The free squares nearest to a section's corner on this device; when it is full, under everything on that side. */
+function cornerCell(section: Block, corner: Corner, bp: Breakpoint, size: number): Cell {
+  const cells = layoutCells(section, bp);
+  const rows = sectionRows(section, cells, bp);
+  const frame = frameFor(section, bp);
+  const w = Math.min(size, frame.w);
+  // Empty panels and full-width pictures are what a corner looks like, so the switch goes on top of them.
+  const isBackdrop = (b: Block) => ((b.type === "card" || b.type === "stack") && !b.children.length) || (PICTURES.has(b.type) && (cells.get(b.id)?.w ?? 0) >= frame.w - 1);
+  const shown = shownCells(section, cells, bp);
+  const taken = section.children.filter((c) => shown.has(c.id) && !c.hidden && !isBackdrop(c)).map((c) => shown.get(c.id)!);
+  const [side, end] = corner.split("-") as ["top" | "bottom", "left" | "right"];
+  // In a header or footer bar it takes the full height, which lines it up with the rest.
+  for (const h of rows > 1 && rows <= 3 ? [rows, 1] : [1]) {
+    const spots: { cell: Cell; far: number }[] = [];
+    for (let y = 0; y + h <= rows; y++)
+      for (let x = 0; x + w <= frame.w; x++) spots.push({ cell: { col: end === "left" ? frame.col + x : frame.col + frame.w - w - x, row: side === "top" ? 1 + y : rows - h + 1 - y, w, h }, far: x + y * 2 });
+    const free = spots.sort((a, b) => a.far - b.far).find(({ cell }) => !taken.some((t) => overlaps(cell, t)));
+    if (free) return free.cell;
+  }
+  return { col: end === "left" ? frame.col : frame.col + frame.w - w, row: rows + 1, w, h: 1 };
+}
+
+/** The page's switch, if it has one. */
+export function findSwitch(b: Block): Block | null {
+  if (b.type === "lookSwitch") return b;
+  for (const c of b.children) {
+    const found = findSwitch(c);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * The page with `block` (a new switch, or its own one) in a corner: of the first section for the top, the last for the
+ * bottom. From there it moves like any block. Null when the page has no section to put it in.
+ */
+export function placeSwitch(root: Block, block: Block, corner: Corner): Block | null {
+  const rest = removeBlock(root, block.id);
+  const sections = rest.children.filter((c) => c.type === "section" && !c.hidden && !c.locked && !hiddenAt(c, "desktop"));
+  const found = corner.startsWith("top") ? sections[0] : sections.at(-1);
+  if (!found) return null;
+  const section = migrateSection(found);
+  // Two squares on a tablet, where one is narrower than a fingertip.
+  const place = { desktop: cornerCell(section, corner, "desktop", 1), tablet: cornerCell(section, corner, "tablet", 2), mobile: cornerCell(section, corner, "mobile", 1) };
+  const placed: Block = { ...block, hidden: false, place };
+  const next = settleSection({ ...section, children: [...section.children, placed] });
+  return { ...rest, children: rest.children.map((c) => (c === found ? next : c)) };
+}
 
 export function switchStyle(b: Block, theme: SiteTheme): CSSProperties {
   const s = styleOf(b);
@@ -334,29 +384,6 @@ export const LOOK_CSS = `[data-look="light"] {
 }
 [data-look="dark"] [data-look-switch] [data-knob] {
   transform: translateX(calc(var(--ls, 22px) * 1.04));
-}
-[data-look-switch][data-float] {
-  position: fixed;
-  z-index: 890;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--site-text) 16%, transparent);
-  background: var(--site-surface);
-  color: var(--site-text);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
-}
-[data-look-switch][data-float="left"] {
-  left: 20px;
-}
-[data-look-switch][data-float="right"] {
-  right: 20px;
-}
-/* Above a contact button in the same corner. */
-:has(> [data-contact][data-float="left"]) > [data-look-switch][data-float="left"],
-:has(> [data-contact][data-float="right"]) > [data-look-switch][data-float="right"] {
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-look-switch] [data-knob] {

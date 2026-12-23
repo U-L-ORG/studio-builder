@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { compileSite } from "@/lib/export/compile";
-import { otherPage, otherTheme, ownLook } from "@/lib/looks";
+import { findSwitch, otherPage, otherTheme, ownLook, placeSwitch } from "@/lib/looks";
 import { parseProject, type Project } from "@/lib/project";
 import { SECTIONS } from "@/lib/sections";
 import { styleOf } from "@/lib/styles";
 import { allTemplates } from "@/lib/templates";
 import { BRAND_PALETTES, DEFAULT_THEME, contrastRatio } from "@/lib/theme";
+import { layoutCells, overlaps } from "@/lib/cells";
+import { menuLogo } from "@/lib/mobile-menu";
 import type { Block } from "@/lib/schema";
 import { blk, page, project, root } from "./helpers";
 
 const on = (p: Partial<Project> = {}): Project => {
   const out = project(p);
-  out.settings = { ...out.settings, look: { button: "right", start: "site" } };
+  out.settings = { ...out.settings, look: { start: "device" } };
   return out;
 };
 const compile = (children: Block[], p = on(), props = {}) => {
-  const home = page("/", children);
+  const home = page("/", p.settings.look ? [...children, blk("switch", "lookSwitch")] : children);
   return compileSite({ pages: [{ ...home, root: { ...home.root, props } }], project: p, assetPath: (r) => `/assets/${r.slice(6)}.png` }).files;
 };
 const rule = (css: string, sel: string) => css.split(`:where([data-look="dark"]) ${sel} {`)[1]?.split("}")[0];
@@ -41,7 +43,7 @@ describe("the other look's colours", () => {
     const p = on();
     p.theme = { ...p.theme, otherColors: { background: "#001122" } };
     const saved = parseProject(JSON.parse(JSON.stringify(p)));
-    expect(saved.settings.look).toEqual({ button: "right", start: "site" });
+    expect(saved.settings.look).toEqual({ start: "device" });
     expect(otherTheme(saved.theme).colors.background).toBe("#001122");
   });
 });
@@ -103,16 +105,15 @@ describe("the switch in the export", () => {
     const files = compile([section("a", { bg: "theme:surface" }, [text("t")])]);
     expect(files["app/layout.tsx"]).toContain(`data-look="light" suppressHydrationWarning`);
     expect(files["app/layout.tsx"]).toContain("site-look");
-    expect(files["app/layout.tsx"]).toContain(`"float":"right"`);
+    expect(files["app/layout.tsx"]).toContain("prefers-color-scheme");
     expect(files["app/globals.css"]).toContain(`:root[data-look="dark"] {\n  --site-background: #16181d;`);
     expect(files["components/LookSwitch.tsx"]).toContain("localStorage");
   });
 
-  it("is on when a page has the block, without a corner button", () => {
+  it("is on when a page has the block, with nothing set in the project", () => {
     const files = compile([blk("s", "lookSwitch")], project());
     expect(files["app/page.tsx"]).toContain("<LookSwitch");
     expect(files["app/layout.tsx"]).toContain("data-look");
-    expect(files["app/layout.tsx"]).not.toContain("<LookSwitch");
   });
 
   it("changes only the rules that differ, in place", () => {
@@ -135,4 +136,54 @@ describe("the switch in the export", () => {
     expect(src).toContain(`only-light" src={"/assets/light.png"}`);
     expect(src).toContain(`only-dark" src={"/assets/dark.png"}`);
   });
+});
+
+describe("the switch in a corner of the page", () => {
+  const sw = (p = {}) => blk("sw", "lookSwitch", p);
+
+  it("goes in the first section for the top and the last for the bottom, once", () => {
+    const tall = (id: string) => blk(id, "section", { props: { rows: 6, cellGrid: 18, layered: true } });
+    let r = root([tall("a"), tall("b")]);
+    const at = (id: string) => layoutCells(r.children.find((c) => c.id === id)!, "desktop").get("sw");
+    r = placeSwitch(r, sw(), "top-right")!;
+    expect(at("a")).toEqual({ col: 18, row: 1, w: 1, h: 1 });
+    r = placeSwitch(r, findSwitch(r)!, "bottom-left")!;
+    expect(at("a")).toBeUndefined();
+    expect(at("b")).toEqual({ col: 1, row: 6, w: 1, h: 1 });
+  });
+
+  it("covers nothing in the headers and footers of the templates", async () => {
+    const bad: string[] = [];
+    for (const t of await allTemplates()) {
+      const page = t.pages[0].build();
+      for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"] as const) {
+        const r = placeSwitch(page, sw(), corner)!;
+        const parent = r.children.find((c) => findSwitch(c))!;
+        for (const bp of ["desktop", "tablet", "mobile"] as const) {
+          const cells = layoutCells(parent, bp);
+          for (const c of parent.children) {
+            if (c.id === "sw" || c.hidden || c.visibility?.hiddenOn?.includes(bp) || ((c.type === "card" || c.type === "stack") && !c.children.length) || c.type === "image" || c.type === "video") continue;
+            if (overlaps(cells.get(c.id)!, cells.get("sw")!)) bad.push(`${t.id} ${corner} ${bp}: ${c.type}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("finds no corner on a page without sections", () => {
+    expect(placeSwitch(root([]), sw(), "top-right")).toBeNull();
+  });
+});
+
+it("gives a full-screen menu in the page's colours the logo for its new background", () => {
+  const menu = (look: string) => menuLogo(otherPage(root([section("a", {}, [blk("m", "mobileMenu", { props: { look } })])]), DEFAULT_THEME).root.children[0].children[0])!.props.version;
+  expect([menu("page"), menu("dark")]).toEqual(["dark", "dark"]);
+});
+
+it("exports both logos in a full-screen menu", () => {
+  const p = on();
+  p.theme = { ...p.theme, logo: "asset:light", logoDark: "asset:dark" };
+  const src = compile([blk("m", "mobileMenu", { props: { items: [{ label: "Home", href: "/" }] } })], p)["app/page.tsx"];
+  expect(src).toMatch(/only-light" src=\{"\/assets\/light\.png"\}.*only-dark" src=\{"\/assets\/dark\.png"\}/s);
 });

@@ -7,7 +7,7 @@ import { useEffect, useMemo, type CSSProperties } from "react";
 import { PAGE_ENTER_CSS, TEXT_FX_CSS } from "@/lib/motion/textfx";
 import { fillVars, splitVars, type Effect } from "@/lib/data/app";
 import { pageTheme, pageVars } from "@/lib/page-color";
-import { looksOn, otherPage } from "@/lib/looks";
+import { otherPage } from "@/lib/looks";
 import { useUi } from "@/store/ui";
 import { toastStyles } from "@/lib/widgets";
 import { useEditor } from "@/store/editor";
@@ -42,7 +42,7 @@ function applyStyle(el: HTMLElement, style: CSSProperties) {
 function shownTheme() {
   const { project } = useProject.getState();
   const { root } = useEditor.getState().page;
-  return useUi.getState().otherLook && looksOn(project, [root]) ? otherPage(root, project.theme).theme : pageTheme(project.theme, root);
+  return useUi.getState().otherLook ? otherPage(root, project.theme).theme : pageTheme(project.theme, root);
 }
 
 /** Shows a message at the bottom of the window for a few seconds, announced to screen readers. */

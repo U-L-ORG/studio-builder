@@ -6,14 +6,14 @@ import { useDroppable } from "@dnd-kit/core";
 import type { Block, Breakpoint } from "@/lib/schema";
 import { googleFontsHref } from "@/lib/theme";
 import { pageTheme, pageVars } from "@/lib/page-color";
-import { looksOn, otherPage, ownLook } from "@/lib/looks";
-import { CornerSwitch } from "./Looks";
+import { otherPage, ownLook } from "@/lib/looks";
 import { useEditor } from "@/store/editor";
 import { SiteScope, useProject, useSite } from "@/store/project";
 import { TemplateDialog } from "./Templates";
 import { resolveStyles } from "@/lib/shared-styles";
 import { CellGuides, EditBlock, PreviewBlock, fontsInTree } from "./Renderer";
 import { ConsentPreview } from "./Consent";
+import { CanvasAnnouncement } from "./Announcement";
 import { FloatingButtons } from "./Business";
 import { colsOf, pageBands, type Frame } from "@/lib/cells";
 import { pageGridStyle, sectionGrid } from "@/lib/styles";
@@ -75,7 +75,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
   // The page's own background, with text that can be read on it. Blocks are drawn with this theme.
   // In the other look, both the theme and the page's colours are worked out from its own.
   const wantsOther = useUi((s) => s.otherLook);
-  const other = useMemo(() => (wantsOther && looksOn(project, [root]) ? otherPage(own, project.theme) : null), [wantsOther, project, root, own]);
+  const other = useMemo(() => (wantsOther ? otherPage(own, project.theme) : null), [wantsOther, project, root, own]);
   const shown = other?.root ?? own;
   const theme = useMemo(() => other?.theme ?? pageTheme(project.theme, root), [other, project.theme, root]);
   const site = useMemo(() => (theme === project.theme ? null : { ...project, theme }), [project, theme]);
@@ -284,6 +284,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
         </div>
       )}
       <div ref={frameRef} style={frame} data-look={other?.theme.look ?? ownLook(project.theme)} aria-label={`Page, ${bp} ${width} px`} role="region">
+        {loaded && <CanvasAnnouncement key={String(preview)} preview={preview} />}
         <div
           ref={preview ? undefined : drop.setNodeRef}
           data-children-of={root.id}
@@ -297,11 +298,7 @@ export function Canvas({ onZoom }: { onZoom: (z: number) => void }) {
             ? shown.children.map((c) => <PreviewBlock key={c.id} block={c} bp={bp} parent={shown} />)
             : withGaps(shown, bp, showFiller)}
           {preview && <ConsentPreview />}
-          {preview && (
-            <FloatingButtons>
-              <CornerSwitch />
-            </FloatingButtons>
-          )}
+          {preview && <FloatingButtons />}
           {loaded && root.children.length === 0 && <EmptyPage preview={preview} readOnly={readOnly} overlay={showFiller} />}
           {showFiller && <FillerSquares bp={bp} rows={Math.max(2, Math.ceil(areaH / zoom / (width / colsOf(bp))))} />}
           {!loaded && <LoadingPage />}
