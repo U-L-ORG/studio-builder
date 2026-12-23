@@ -430,6 +430,9 @@ button.sb-home-ws:hover, button.sb-home-ws[aria-expanded="true"], .sb-home-me:ho
 .sb-menu[data-align="right"] { left: auto; right: 0; }
 .sb-menu button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 14px; text-align: left; }
 .sb-menu button:hover:not(:disabled), .sb-menu button:focus-visible { background: var(--sunken); outline: none; }
+.sb-menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-menu [aria-checked="true"] { font-weight: 600; }
+.sb-menu [aria-checked="true"] .sb-menu-icon { color: var(--accentink); }
 .sb-menu kbd { margin-left: auto; }
 .sb-menu button[data-danger] { color: var(--danger); }
 .sb-menu-icon { width: 18px; flex: none; display: grid; place-items: center; color: var(--muted); }
@@ -510,10 +513,11 @@ button.sb-home-ws:hover, button.sb-home-ws[aria-expanded="true"], .sb-home-me:ho
 /* ─── Pages, data, formatting, commands ─── */
 .sb-crumb { max-width: 220px; min-width: 40px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; font-size: 18px; font-weight: 700; }
 /* The open page: the icon sits on the select, which is the whole button. */
-.sb-page-pick { position: relative; display: flex; align-items: center; flex: none; }
-.sb-page-pick svg { position: absolute; left: 12px; pointer-events: none; }
-.sb-page-switch { max-width: 170px; height: 40px; padding: 0 10px 0 35px; border: 0; border-radius: 12px; background: var(--sunken); color: var(--ink); font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; }
-.sb-page-switch:hover { background: var(--w3); }
+.sb-page-switch { max-width: 200px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--sunken); color: var(--ink); font-size: 14.5px; font-weight: 600; }
+.sb-page-switch:hover, .sb-page-switch[aria-expanded="true"] { background: var(--w3); }
+.sb-page-switch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-page-switch svg { flex: none; }
+.sb-page-switch svg:last-child { color: var(--muted); }
 @media (max-width: 1360px) { .sb-wide { display: none; } }
 .sb-status-btn { border: 0; background: none; padding: 4px 0; color: var(--muted); font-size: 13px; }
 .sb-status-btn:hover { color: var(--ink); }
@@ -926,9 +930,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .sb-sec-kinds small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .sb-sec-kinds h3 { margin: 14px 10px 4px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
 .sb-sec-kinds > div { display: flex; flex-direction: column; gap: 2px; flex: none; }
-.sb-sec-bar select, .sb-sec-pick select { min-height: 36px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); color: var(--ink); font-size: 13.5px; }
-.sb-sec-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 0 4px; }
-.sb-sec-pick select:first-child { grid-column: 1 / -1; }
+.sb-sec-bar select { min-height: 36px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); color: var(--ink); font-size: 13.5px; }
 /* Previews stand still: no moving backgrounds, and no extra height for sections that hold while the page scrolls. */
 .sb-sec-preview *, .sb-sec-preview *::before, .sb-sec-preview *::after { animation-play-state: paused !important; }
 .sb-sec-preview [data-fx-hold]::after { display: none !important; }

@@ -97,21 +97,23 @@ export function AskDialog({
 
 export type MenuItem = { label: string; icon?: string; danger?: boolean; checked?: boolean; disabled?: boolean; keys?: string; run: () => void } | "line";
 
-/** A button that opens a list of actions. Arrow keys move, Escape closes. `beside`: opens to the right of the button, out of any scrolling list it sits in. */
-export function Menu({ label, className, trigger, items, align = "left", beside, pressed }: { label: string; className: string; trigger: ReactNode; items: MenuItem[]; align?: "left" | "right"; beside?: boolean; pressed?: boolean }) {
+/** A button that opens a list of actions. Arrow keys move, Escape closes. `beside` and `below`: opens there, out of any scrolling list or bar it sits in. */
+export function Menu({ label, className, trigger, items, align = "left", beside, below, pressed }: { label: string; className: string; trigger: ReactNode; items: MenuItem[]; align?: "left" | "right"; beside?: boolean; below?: boolean; pressed?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const buttons = () => [...(box.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
   const [spot, setSpot] = useState<CSSProperties>();
   useLayoutEffect(() => {
     const list = box.current?.querySelector<HTMLElement>(".sb-menu");
-    if (!open || !beside || !list) return;
+    if (!open || !(beside || below) || !list) return;
     const at = box.current!.getBoundingClientRect();
+    if (below) return setSpot({ position: "fixed", left: Math.max(8, Math.min(at.left, innerWidth - list.offsetWidth - 8)), top: at.bottom + 6 });
     setSpot({ position: "fixed", left: at.right + 6, top: Math.max(8, Math.min(at.top, innerHeight - list.offsetHeight - 8)), bottom: "auto" });
-  }, [open, beside]);
+  }, [open, beside, below]);
   useEffect(() => {
     if (!open) return;
-    buttons()[0]?.focus();
+    const list = buttons();
+    (list.find((b) => b.ariaChecked === "true") ?? list[0])?.focus();
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -139,7 +141,7 @@ export function Menu({ label, className, trigger, items, align = "left", beside,
         {trigger}
       </button>
       {open && (
-        <div className="sb-menu" role="menu" aria-label={label} data-align={align} style={beside ? spot : undefined}>
+        <div className="sb-menu" role="menu" aria-label={label} data-align={align} style={beside || below ? spot : undefined}>
           {items.map((it, i) =>
             it === "line" ? (
               <hr key={i} />
@@ -157,7 +159,7 @@ export function Menu({ label, className, trigger, items, align = "left", beside,
                 }}
               >
                 <span className="sb-menu-icon">{it.checked ? <Icon name="check" size={14} /> : it.icon ? <Icon name={it.icon} size={15} /> : null}</span>
-                {it.label}
+                <span className="sb-menu-text">{it.label}</span>
                 {it.keys && <kbd>{it.keys}</kbd>}
               </button>
             ),
