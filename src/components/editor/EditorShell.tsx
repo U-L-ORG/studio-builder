@@ -49,6 +49,7 @@ import { useFx } from "@/store/fx";
 import { usePages } from "@/store/pages";
 import { PANEL_KEYS, useUi, type Mode, type Panel } from "@/store/ui";
 import { AnnouncementPanel } from "./Announcement";
+import { ChatPanel } from "./Chat";
 import { CmsView, SettingsView } from "./views";
 import { CloudContext, type CloudInfo } from "@/components/cloud/context";
 import { CommentsPanel } from "@/components/cloud/CommentsPanel";
@@ -82,6 +83,7 @@ const PANELS: PanelDef[] = [
   { id: "data", label: "Data", icon: "table", place: "rail" },
   { id: "check", label: "Check", icon: "check", place: "foot" },
   { id: "announcement", label: "Announcement bar", icon: "announcement", place: "more" },
+  { id: "chat", label: "Chat bubble", icon: "contactButton", place: "more" },
   { id: "history", label: "History", icon: "history", place: "more" },
   { id: "settings", label: "Settings", icon: "settings", place: "more" },
   { id: "comments", label: "Comments", icon: "comment", place: "bar" },
@@ -394,6 +396,7 @@ export function EditorShell({ cloud = null, warning = null }: { cloud?: CloudInf
               {panel === "assets" && <AssetsPanel />}
               {panel === "theme" && <ThemePanel />}
               {panel === "announcement" && <AnnouncementPanel />}
+              {panel === "chat" && <ChatPanel />}
               {panel === "history" && <HistoryPanel />}
               {panel === "check" && <SiteCheckPanel />}
               {panel === "comments" && <CommentsPanel />}

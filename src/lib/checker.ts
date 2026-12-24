@@ -14,12 +14,13 @@ import { contrastRatio } from "./theme";
 import { looksOn, otherLook, otherTheme } from "./looks";
 import { dropdownOptions, isDropdown } from "./dropdown";
 import { announcementOff, hasAnnouncement } from "./announcement";
+import { chatProblems, hasChat } from "./chat";
 import { menuCta, menuLinks } from "./mobile-menu";
 import { embedOf } from "./embed";
 import { slides } from "./widgets";
 import { compareOf, storyOf } from "./effects/blocks";
 import { formFields } from "./data/blocks";
-import { contactHref, contactSettings, hoursOf, mapSrc, mapWait, socialItems } from "./business";
+import { contactHref, contactSettings, floats, hoursOf, mapSrc, mapWait, socialItems } from "./business";
 import { photosOf } from "./gallery";
 import { CONSENT_SETTINGS_HREF } from "./consent";
 import { PASSWORD_ENV, isLocked } from "./access";
@@ -42,8 +43,8 @@ export type Issue = {
   fix?: string;
   pageId?: string;
   blockId?: string;
-  /** Where the fix is made, for site-wide issues: Settings, the Brand kit, the CMS or the announcement bar. */
-  panel?: "settings" | "theme" | "cms" | "announcement";
+  /** Where the fix is made, for site-wide issues: Settings, the Brand kit, the CMS, the announcement bar or the chat bubble. */
+  panel?: "settings" | "theme" | "cms" | "announcement" | "chat";
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -354,11 +355,25 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
     }
   }
 
+  const { chat } = project;
+  if (chat.enabled) {
+    const panel = "chat" as const;
+    for (const { field, problem } of chatProblems(chat)) {
+      const whose = field === "viberPhone" ? "The chat bubble's Viber number" : "The chat bubble's number";
+      if (problem === "empty") add({ level: "fix", area: "Links", message: "The chat bubble has no phone number, so visitors don't see it.", fix: "Type the number or turn the bubble off.", panel });
+      else if (problem === "country") add({ level: "fix", area: "Links", message: `${whose} has no country code, so it can't open a chat.`, fix: "Write it like +381 64 123 4567.", panel });
+      else add({ level: "fix", area: "Links", message: `${whose} isn't a phone number.`, fix: "Write it like +381 64 123 4567.", panel });
+    }
+  }
+
   // Cookie consent: a way back to the choice, and tracking code that would skip the banner.
   const all = pages.flatMap((p) => [...walk(p.root)].map((b) => ({ p, b })));
   const reopen = all.some(({ b }) => linksIn(b).includes(CONSENT_SETTINGS_HREF) || str(b.props.text).includes(`(${CONSENT_SETTINGS_HREF})`));
   if (project.consent.enabled && !reopen) add({ level: "review", area: "Launch", message: "Visitors can't change their cookie choice later.", fix: `Add a link to ${CONSENT_SETTINGS_HREF} in the footer (a button or [Cookie settings](${CONSENT_SETTINGS_HREF}) in text).` });
   for (const { p, b } of all) {
+    if (hasChat(chat) && floats(b) && b.props.position === chat.side && "href" in contactHref(b)) {
+      add({ level: "review", area: "Content", message: `A contact button on “${pageName(p)}” sits in the same corner as the chat bubble.`, fix: "Move one to the other corner, or delete the button.", pageId: p.id, blockId: b.id });
+    }
     if (b.type === "embed" && b.props.mode === "html" && /gtag\(|googletagmanager|fbq\(|connect\.facebook\.net|hotjar|clarity\.ms/i.test(str(b.props.code))) {
       add({ level: "fix", area: "Launch", message: `An embed on “${pageName(p)}” has tracking code, which runs before visitors agree to cookies.`, fix: "Move it to Settings › Cookie consent › Scripts that need consent.", pageId: p.id, blockId: b.id });
     }
