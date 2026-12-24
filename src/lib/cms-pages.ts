@@ -1,3 +1,4 @@
+import { LETTERS } from "@/site/search";
 import { isRich, type CmsCollection, type CmsField } from "./project";
 
 /**
@@ -5,15 +6,11 @@ import { isRich, type CmsCollection, type CmsField } from "./project";
  * that shows a different item per address. The canvas, Preview and the export all use these rules.
  */
 
-const CYRILLIC: Record<string, string> = Object.fromEntries(
-  "а:a б:b в:v г:g д:d ђ:dj е:e ж:z з:z и:i ј:j к:k л:l љ:lj м:m н:n њ:nj о:o п:p р:r с:s т:t ћ:c у:u ф:f х:h ц:c ч:c џ:dz ш:s đ:dj ß:ss ł:l ø:o æ:ae œ:oe".split(" ").map((p) => p.split(":")),
-);
-
 /** Words as part of an address: "Ana Đorđević" → "ana-djordjevic". Empty when nothing is left. */
 export const addressPart = (s: string) =>
   s
     .toLowerCase()
-    .replace(/[а-џđßłøæœ]/g, (c) => CYRILLIC[c] ?? c)
+    .replace(/[а-џđßłøæœ]/g, (c) => LETTERS[c] ?? c)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")

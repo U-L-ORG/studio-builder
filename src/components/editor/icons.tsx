@@ -408,6 +408,13 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6" />
     </>
   ),
+  siteSearch: (
+    <>
+      <rect x="2.5" y="6.5" width="19" height="11" rx="3" />
+      <circle cx="8" cy="11.5" r="2.3" />
+      <path d="m9.7 13.2 1.6 1.6M14 12h4" />
+    </>
+  ),
   lookSwitch: (
     <>
       <circle cx="12" cy="12" r="8.5" />

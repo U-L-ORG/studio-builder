@@ -15,8 +15,8 @@ import { Segmented } from "./controls";
 import { Icon } from "./icons";
 import { VarText } from "./SiteRuntime";
 
-/** In Preview the menu covers the page's frame instead of the whole window. */
-function coverFrame(menu: HTMLDialogElement) {
+/** In Preview the menu (or search) covers the page's frame instead of the whole window. */
+export function coverFrame(menu: HTMLDialogElement) {
   const page = menu.closest("[data-page-root]")?.parentElement;
   const area = menu.closest(".sb-canvas");
   if (!page || !area) return;
