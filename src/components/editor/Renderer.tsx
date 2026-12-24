@@ -74,6 +74,7 @@ import { GalleryBlock } from "./Gallery";
 import { ContactBlock, ContactFormBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
 import { BookingBlock } from "./Booking";
 import { CountdownBlock } from "./Countdown";
+import { SiteSearchBlock } from "./SiteSearch";
 import { LookSwitchBlock } from "./Looks";
 import { hoverCss, hoverOf } from "@/lib/hover";
 import { cropAt, withCrop, zoomsIn } from "@/lib/crop";
@@ -506,6 +507,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       return <ContactBlock b={b} editable={editable} />;
     case "countdown":
       return <CountdownBlock b={b} editable={editable} />;
+    case "siteSearch":
+      return <SiteSearchBlock b={b} editable={editable} />;
     case "lookSwitch":
       return <LookSwitchBlock b={b} editable={editable} />;
     case "socialLinks":

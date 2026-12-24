@@ -129,6 +129,8 @@ const home: Page = {
     mk("booking", { link: "https://www.fresha.com/a/ana" }),
     mk("countdown", { until: "2030-06-01T20:00" }),
     mk("countdown", { until: "2030-06-01T20:00", smallest: "days", look: "clock", after: "hide", words: { days: "sleeps" }, style: { color: "theme:accent" } }),
+    mk("siteSearch"),
+    mk("siteSearch", { look: "word", label: "Find", skip: ["pages"], pictures: false }),
     mk("lookSwitch"),
     mk("lookSwitch", { kind: "switch" }),
     mk("lookSwitch", { kind: "words" }),

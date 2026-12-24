@@ -75,6 +75,7 @@ Needs a Supabase project to run; see docs/SUPABASE.md. Access rules are tested a
    ✅ Announcement bar (More › Announcement bar): one line above every page, with a link, a close button and first and last day; stays closed for a visitor until the text changes (`src/site/AnnouncementBar.tsx`, `src/lib/announcement.ts`)
    ✅ Chat bubble (More › Chat bubble): a WhatsApp or Viber button, or one that offers both, in a corner of every page (`src/site/ChatBubble.tsx`, `src/lib/chat.ts`)
    ✅ Filters for visitors: buttons that narrow a Collection list, a Grid or a Photo gallery to one category (`src/site/Filter.tsx`, `src/lib/filter.ts`)
+   ✅ Site search (Interactive › Search): a box, an icon or an icon with a word that opens a search over pages, blog posts, products and other CMS items; works in Latin and Cyrillic, with or without accents, and leads to the exact place on the page (`src/site/SiteSearch.tsx`, `src/site/search.ts`, `src/lib/site-search.ts`)
 
 ## Phase 6: team workspace
 1. ✅ Workspaces with members: invite someone once (by email or link) and they see all its projects

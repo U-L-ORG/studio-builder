@@ -74,6 +74,7 @@ const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   popup: { w: 3, h: 1 },
   lookSwitch: { w: 2, h: 1 },
   countdown: { w: 9, h: 2 },
+  siteSearch: { w: 5, h: 1 },
   chart: { w: 9, h: 5 },
   embed: { w: 9, h: 6 },
   photoGallery: { w: 18, h: 6 },

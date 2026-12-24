@@ -26,8 +26,8 @@ export type PropField =
   | { key: string; label: string; kind: "tableColumn"; none: string }
   | { key: string; label: string; kind: "tableColumns" }
   | { key: string; label: string; kind: "formFields" }
-  /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx, CategoryFields.tsx). */
-  | { key: string; label: string; kind: "photos" | "categories" | "week" | "specialDays" | "timeZone" | "words" | "contactFields" | "contactSetup" }
+  /** Fields with their own editor (BusinessFields.tsx, PhotosField.tsx, CategoryFields.tsx, SiteSearch.tsx). */
+  | { key: string; label: string; kind: "photos" | "categories" | "week" | "specialDays" | "timeZone" | "words" | "contactFields" | "contactSetup" | "searchSources" }
   /** A date and time, kept as "2026-12-31T20:00". */
   | { key: string; label: string; kind: "dateTime"; hint?: string }
   /** A list of entries, each with the same small set of fields. `item` names one entry ("Tab"). */
@@ -517,6 +517,25 @@ export const BLOCKS: Record<string, BlockDef> = {
       { key: "message", label: "Text", kind: "text", placeholder: "In the site's language", hint: "To see it here, pick a time that has passed." },
       { key: "moves", label: "Numbers slide in", kind: "toggle", hint: "Off for visitors who asked for less movement" },
       { key: "words", label: "Words", kind: "words" },
+    ],
+    style: ["text", "box"],
+  },
+  siteSearch: {
+    type: "siteSearch",
+    label: "Search",
+    category: "Interactive",
+    hint: "Lets visitors search the site: pages, blog posts, products",
+    container: false,
+    defaultSpan: 4,
+    defaultProps: { look: "field", label: "", hint: "", skip: [], pictures: true, size: 22, align: "center", style: {} },
+    fields: [
+      { key: "look", label: "Look", kind: "select", options: ["field", "icon", "word"], labels: ["Search box", "Icon", "Icon and word"] },
+      { key: "label", label: "Word", kind: "text", placeholder: "“Search”, in the site's language" },
+      { key: "hint", label: "Text in the empty box", kind: "text", placeholder: "“What are you looking for?”, in the site's language" },
+      { key: "skip", label: "Looks through", kind: "searchSources" },
+      { key: "pictures", label: "Show pictures in the results", kind: "toggle" },
+      { key: "size", label: "Icon size", kind: "number", min: 14, max: 48, step: 2, unit: "px" },
+      textAlign,
     ],
     style: ["text", "box"],
   },

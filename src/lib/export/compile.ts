@@ -75,6 +75,7 @@ import {
 import { googleFontsHref } from "../theme";
 import { pageTheme, pageVars } from "../page-color";
 import { BOOKING_CSS, asksForBooking, bookingSettings, bookingStyle } from "../booking";
+import { SEARCH_CSS, searchEntries, searchSettings, searchStyle } from "../site-search";
 import { COUNTDOWN_CSS, countdownSettings, countdownStyle } from "../countdown";
 import { LOOK_CSS, lookScript, looksOn, otherLook, otherPage, otherTheme, switchSettings, switchStyle, type Look } from "../looks";
 import { EFFECTS_CSS } from "../effects/css";
@@ -263,11 +264,11 @@ function checkLink(href: string, ctx: Ctx) {
   if (/^\/(?!\/)/.test(path) && !ctx.routes.has(path) && ![...ctx.routes].some((r) => matchRoute(r, path) !== null)) ctx.warnings.push(`“${ctx.page}” links to ${path}, which isn't a page in this project.`);
 }
 
-type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown" | "Booking";
+type SiteBlock = "Article" | "Filter" | "PhotoGallery" | "OpeningHours" | "MapEmbed" | "ContactForm" | "ContactButton" | "SocialLinks" | "LookSwitch" | "Countdown" | "SiteSearch" | "Booking";
 type Widget = "Tabs" | "Carousel" | "Popup" | "EmbedCode" | "Compare" | "Dropdown" | "FullMenu" | SiteBlock;
-const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"], Booking: SITE_SOURCES["Booking.tsx"] };
+const WIDGET_SOURCE: Record<Widget, string> = { Tabs: TABS_COMPONENT, Carousel: CAROUSEL_COMPONENT, Popup: POPUP_COMPONENT, EmbedCode: EMBED_CODE_COMPONENT, Compare: COMPARE_COMPONENT, Dropdown: SITE_SOURCES["Dropdown.tsx"], FullMenu: SITE_SOURCES["FullMenu.tsx"], Article: SITE_SOURCES["Article.tsx"], Filter: SITE_SOURCES["Filter.tsx"], PhotoGallery: SITE_SOURCES["PhotoGallery.tsx"], OpeningHours: SITE_SOURCES["OpeningHours.tsx"], MapEmbed: SITE_SOURCES["MapEmbed.tsx"], ContactForm: SITE_SOURCES["ContactForm.tsx"], ContactButton: SITE_SOURCES["ContactButton.tsx"], SocialLinks: SITE_SOURCES["SocialLinks.tsx"], LookSwitch: SITE_SOURCES["LookSwitch.tsx"], Countdown: SITE_SOURCES["Countdown.tsx"], SiteSearch: SITE_SOURCES["SiteSearch.tsx"], Booking: SITE_SOURCES["Booking.tsx"] };
 /** CSS shared by every block of a kind; each block only sets variables. */
-const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS, Booking: BOOKING_CSS };
+const WIDGET_CSS: Partial<Record<Widget, string>> = { Article: ARTICLE_CSS, Filter: FILTER_CSS, Dropdown: DROPDOWN_CSS, FullMenu: MENU_CSS, PhotoGallery: GALLERY_CSS, OpeningHours: HOURS_CSS, MapEmbed: MAP_CSS, ContactForm: CONTACT_FORM_CSS, ContactButton: CONTACT_CSS, SocialLinks: SOCIAL_CSS, LookSwitch: LOOK_CSS, Countdown: COUNTDOWN_CSS, SiteSearch: SEARCH_CSS, Booking: BOOKING_CSS };
 
 type Ctx = {
   /** The site's contact forms, by the name each one sends along. */
@@ -809,6 +810,7 @@ function emit(b: Block, parent: Block, ctx: Ctx): string {
     case "contactForm":
     case "contactButton":
     case "countdown":
+    case "siteSearch":
     case "lookSwitch":
     case "socialLinks": {
       const inner = siteBlock(b, parent, ctx, c, fill);
@@ -1133,6 +1135,9 @@ function siteBlock(b: Block, parent: Block, ctx: Ctx, c: string, fill: (bp: Brea
       }
       ctx.sheet.add(`.${c}__e`, () => contactStyle(b, theme));
       return use("ContactButton", contactSettings(b, language));
+    case "siteSearch":
+      ctx.sheet.add(`.${c}__e`, () => searchStyle(b, theme));
+      return use("SiteSearch", searchSettings(b, ctx.project));
     case "lookSwitch":
       ctx.sheet.add(`.${c}__e`, () => switchStyle(b, theme));
       return use("LookSwitch", switchSettings(b, ctx.project));
@@ -1968,6 +1973,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     const col = project.collections.find((c) => c.slug === slug);
     if (col) content[`content/${slug}.json`] = collectionJson(col, ctx);
   }
+  if (used.widgets.has("SiteSearch")) {
+    // Twice the size they are shown at, for sharp screens.
+    const found = searchEntries(pages, project, { picture: (src) => media(ctx, src, 160) });
+    if (!found.length) ctx.warnings.push("The site has a search, but nothing it can find yet: no open page has text and no collection is shown.");
+    content["public/search.json"] = JSON.stringify(found);
+  }
   // Every place that shows a picture has asked for its copies by now.
   const copies = ctx.pictures.list();
   const prepare = copies.length ? "node scripts/pictures.mjs && " : "";
@@ -2013,7 +2024,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       ) + "\n",
     "next.config.mjs": `/** @type {import('next').NextConfig} */\nconst nextConfig = {${copies.length ? `\n  // The copies of a picture never change, so browsers may keep them.\n  headers: async () => [{ source: "/assets/img/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }],\n` : ""}};\n\nexport default nextConfig;\n`,
     ".gitignore": "node_modules\n.next\nout\n.env*.local\nnext-env.d.ts\n*.tsbuildinfo\n.DS_Store\n" + (copies.length ? "public/assets/img\n" : ""),
-    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save || Object.keys(ctx.contactForms).length ? DATA_NOTE : ""}${Object.keys(ctx.contactForms).length ? "- `app/api/contact`: saves contact form messages to the `contact_messages` table and emails them. Who gets them is in `lib/contact-forms.ts`\n" : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
+    "README.md": `# ${settings.name}\n\nExported from Studio Builder.\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n\nThen open http://localhost:3000.\n\n- \`app/page.tsx\`: the home page${pages.length > 1 ? "; other pages have their own folder" : ""}\n- \`app/globals.css\`: theme and block styles (tablet at 1100px and below, mobile at 640px and below)\n- \`public/assets\`: uploaded images and videos\n${copies.length ? "- `scripts/pictures.mjs`: makes the smaller copies of the pictures listed in `pictures.json`, before every build\n" : ""}${used.table || used.form || used.row || used.save || Object.keys(ctx.contactForms).length ? DATA_NOTE : ""}${Object.keys(ctx.contactForms).length ? "- `app/api/contact`: saves contact form messages to the `contact_messages` table and emails them. Who gets them is in `lib/contact-forms.ts`\n" : ""}${used.content.size ? "- `content/`: CMS collections (published items only)\n" : ""}${used.widgets.has("SiteSearch") ? "- `public/search.json`: what the site's search can find, made when the site was exported\n" : ""}${locked.length ? `- \`middleware.ts\`: ${locked.map((p) => p.route).join(", ")} ${locked.length > 1 ? "ask" : "asks"} for the site password first. Set \`${PASSWORD_ENV}\` in \`.env.local\`, and in your host's environment variables when you publish\n` : ""}`,
     "app/layout.tsx": layout,
     ...pageFiles,
     "app/globals.css": locked.length ? `${css}\n/* Password page */\n\n${UNLOCK_CSS}\n` : css,
@@ -2066,6 +2077,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (files["components/Filter.tsx"]) files["components/categories.ts"] = SITE_SOURCES["categories.ts"];
   if (used.widgets.has("OpeningHours")) files["components/hours.ts"] = SITE_SOURCES["hours.ts"];
   if (used.widgets.has("MapEmbed") || used.widgets.has("Booking")) files["components/use-consent.ts"] = SITE_SOURCES["use-consent.ts"];
+  if (used.widgets.has("SiteSearch")) files["components/search.ts"] = SITE_SOURCES["search.ts"];
   if (used.widgets.has("Countdown")) files["components/time-left.ts"] = SITE_SOURCES["time-left.ts"];
   if (used.site || ctx.toasts || ctx.saveEffects) files["components/Site.tsx"] = siteComponent(project.variables);
   if (used.textFxObserver) files["components/TextFx.tsx"] = TEXT_FX_COMPONENT;

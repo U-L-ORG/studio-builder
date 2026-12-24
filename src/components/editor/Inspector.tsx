@@ -33,6 +33,8 @@ import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
 import { ContactFields, ContactSetup } from "./ContactFields";
 import { bookingButton, bookingShow, isCalendly } from "@/lib/booking";
+import { searchLook } from "@/lib/site-search";
+import { SearchSources } from "./SiteSearch";
 import { isDropdown } from "@/lib/dropdown";
 
 const BPS: { bp: Breakpoint; label: string }[] = [
@@ -295,6 +297,8 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       return <WordsField key={b.id} b={b} disabled={disabled} onChange={onChange} />;
     case "contactFields":
       return <ContactFields key={b.id} b={b} disabled={disabled} onChange={onChange} />;
+    case "searchSources":
+      return <SearchSources key={b.id} b={b} disabled={disabled} onChange={onChange} />;
     case "contactSetup":
       return <ContactSetup key={b.id} />;
     case "formFields":
@@ -422,6 +426,7 @@ function hiddenField(b: Block, key: string): boolean {
     if (key === "words") return bookingShow(b) === "tab";
     return ["label", "variant", "fullWidth"].includes(key) && !bookingButton(b);
   }
+  if (b.type === "siteSearch") return (key === "align" && searchLook(b) === "field") || (key === "label" && searchLook(b) !== "word");
   if (b.type === "contactButton") {
     const channel = b.props.channel;
     const corner = b.props.position === "left" || b.props.position === "right";
