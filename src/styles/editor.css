@@ -171,9 +171,17 @@ button.sb-lib-group-head { width: 100%; display: flex; align-items: center; gap:
 .sb-block[data-selected] { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A dropdown's list shown on the canvas lies over the sections and blocks after it. */
 .sb-block:has([data-dropdown-canvas], [data-menu-canvas]) { z-index: 25 !important; }
-/* Over the announcement bar: a click opens its settings. */
+/* Over the announcement bar and the chat bubble: a click opens their settings. */
 .sb-bar-edit { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .sb-bar-edit:is(:hover, :focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The chat bubble: at the bottom of the canvas, like it is at the bottom of the site's window.
+   While editing, the canvas's own padding keeps it clear of the bar with the zoom buttons. */
+.sb-chat { position: sticky; bottom: 0; z-index: 29; grid-column: 1 / -1; align-self: end; width: 100%; height: 0; }
+.sb-chat .site-chat { position: absolute; bottom: 20px; }
+.sb-chat-spot { position: absolute; right: 20px; bottom: 20px; max-width: calc(100% - 40px); }
+.sb-chat-spot[data-side="left"] { right: auto; left: 20px; }
+.sb-chat-spot .site-chat { position: static; max-width: none; }
+.sb-chat-spot > .sb-bar-edit { border-radius: 999px; }
 .sb-block[data-locked]:hover { outline-style: dashed; }
 .sb-block[data-dragging] { opacity: 0.4; }
 .sb-block[data-file-over] { outline: 3px dashed var(--accent); outline-offset: 4px; }
@@ -958,6 +966,8 @@ a.sb-rail-btn, a.sb-rail-btn:hover { text-decoration: none; }
 .sb-sec-bar select { min-height: 36px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); color: var(--ink); font-size: 13.5px; }
 /* Previews stand still: no moving backgrounds, and no extra height for sections that hold while the page scrolls. */
 .sb-sec-preview *, .sb-sec-preview *::before, .sb-sec-preview *::after { animation-play-state: paused !important; }
+/* Letters and numbers that come in would be held at their first, invisible step. */
+.sb-sec-preview .fx-u, .sb-sec-preview .cd-n { animation: none !important; }
 .sb-sec-preview [data-fx-hold]::after { display: none !important; }
 .sb-sec-preview [data-fx-hold] { margin-bottom: 0 !important; }
 /* A section is being dragged out of the dialog: out of sight, but still laid out, as the drag began on it. */

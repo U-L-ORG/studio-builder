@@ -26,6 +26,7 @@ const motion = (id: string) => MOTION_PRESETS.find((m) => m.id === id)!.motion;
 const project: Project = {
   ...structuredClone(DEFAULT_PROJECT),
   announcement: { enabled: true, text: "Free <b>delivery</b> \"today\"", linkLabel: "Shop now", href: "/work/case", newTab: false, look: "dark", closable: true, from: "", until: "2099-12-31" },
+  chat: { enabled: true, apps: "both", phone: "+381 64 123 4567", viberPhone: "", message: "Hi! \"I'd\" like <b>more</b>", label: "Chat {with} us", side: "right", colors: "app" },
   consent: {
     enabled: true,
     position: "bottom",
