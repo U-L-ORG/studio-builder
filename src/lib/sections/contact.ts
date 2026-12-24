@@ -108,6 +108,14 @@ export const CONTACT: LibrarySection[] = [
       at("contactButton", { channel: "viber", phone: PHONE, label: "Viber", fullWidth: true }, 13, 4, 5, 1, { motion: rise(140) }),
       at("contactButton", { channel: "call", phone: PHONE, label: "Call us", fullWidth: true }, 13, 5, 5, 1, { motion: rise(180) }),
     ]), "Beauty", "Fitness", "Health"),
+  s("contact-calendar", "Pick a time", "A headline beside a booking calendar from Calendly or a similar service", () =>
+    section(11, [
+      at("text", label("Bookings"), 2, 2, 6, 1, { motion: fade() }),
+      at("heading", h("Pick a time that suits you", "h2", { size: 60 }), 2, 3, 6, 3, { motion: rise() }),
+      at("text", t("Choose a day and an hour. You get a confirmation by email, and you can move it if something comes up.", "lg"), 2, 6, 6, 2, { motion: rise(80) }),
+      at("contactButton", { channel: "call", phone: PHONE, label: "Or call us", variant: "secondary" }, 2, 8, 6, 1, { motion: fade(120) }),
+      at("booking", {}, 9, 2, 9, 9, { motion: fade(100) }),
+    ]), "Beauty", "Fitness", "Law", "Health"),
   s("contact-social", "Follow along", "Large social icons with a headline and four square pictures", () =>
     band("theme:surface", 9, [
       at("heading", h("Follow along", "h2", { size: 72, align: "center" }), 2, 2, 16, 1, { motion: rise(), m: spot(1, 2, 6, 1) }),

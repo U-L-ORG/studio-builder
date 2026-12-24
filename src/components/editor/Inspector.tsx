@@ -32,6 +32,7 @@ import { SpecialDaysField, TimeZoneField, WeekField, WordsField } from "./Busine
 import { PhotosField } from "./PhotosField";
 import { clickAction } from "@/lib/data/app";
 import { ContactFields, ContactSetup } from "./ContactFields";
+import { bookingButton, bookingShow, isCalendly } from "@/lib/booking";
 import { searchLook } from "@/lib/site-search";
 import { SearchSources } from "./SiteSearch";
 import { isDropdown } from "@/lib/dropdown";
@@ -313,11 +314,11 @@ function Field({ b, field: f, disabled, onChange }: { b: Block; field: PropField
       if (b.type === "image" && f.key === "height" && (onSquares || b.props.fit !== false)) return null;
       if (b.type === "image" && f.key === "focus") return null;
       // Carousels and charts on squares take their block's height.
-      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "mapEmbed" || b.type === "compare") && f.key === "height" && onSquares) return null;
+      if ((b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "mapEmbed" || b.type === "booking" || b.type === "compare") && f.key === "height" && onSquares) return null;
       return <NumberField label={f.label} value={value} min={f.min} max={f.max} step={f.step} unit={f.unit} disabled={disabled} onChange={(v) => v !== undefined && onChange(v)} />;
     case "select":
       if (f.options.length <= 4) {
-        return <Segmented label={f.label} value={String(value ?? f.options[0])} disabled={disabled} options={f.options.map((o, i) => ({ value: o, label: f.labels?.[i] ?? cap(o) }))} onChange={onChange} />;
+        return <Segmented label={f.label} hint={f.hint} value={String(value ?? f.options[0])} disabled={disabled} options={f.options.map((o, i) => ({ value: o, label: f.labels?.[i] ?? cap(o) }))} onChange={onChange} />;
       }
       if (b.type === "image" && f.key === "focus" && b.props.fit !== false) return null;
       const byHand = b.type === "image" && f.key === "focus" && !!b.props.crop;
@@ -418,6 +419,13 @@ function hiddenField(b: Block, key: string): boolean {
   if (b.type === "photoGallery") return (key === "shape" && b.props.layout === "masonry") || (key === "zoom" && b.props.opens === false);
   if (b.type === "openingHours") return key === "group" && b.props.show === "status";
   if (b.type === "countdown") return key === "message" && b.props.after !== "message";
+  if (b.type === "booking") {
+    if (key === "siteColors") return bookingShow(b) === "tab" || !isCalendly(b);
+    if (key === "openLink") return bookingShow(b) === "tab";
+    if (key === "load" || key === "height") return bookingButton(b);
+    if (key === "words") return bookingShow(b) === "tab";
+    return ["label", "variant", "fullWidth"].includes(key) && !bookingButton(b);
+  }
   if (b.type === "siteSearch") return (key === "align" && searchLook(b) === "field") || (key === "label" && searchLook(b) !== "word");
   if (b.type === "contactButton") {
     const channel = b.props.channel;

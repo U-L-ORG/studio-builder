@@ -72,6 +72,7 @@ import { EmbedBlock } from "./EmbedBlock";
 import { isDropdown } from "@/lib/dropdown";
 import { GalleryBlock } from "./Gallery";
 import { ContactBlock, ContactFormBlock, HoursBlock, MapBlock, SocialBlock } from "./Business";
+import { BookingBlock } from "./Booking";
 import { CountdownBlock } from "./Countdown";
 import { SiteSearchBlock } from "./SiteSearch";
 import { LookSwitchBlock } from "./Looks";
@@ -498,6 +499,8 @@ function LeafContent({ block: b, bp, editable, onText, fill }: ContentProps) {
       return <HoursBlock b={b} />;
     case "mapEmbed":
       return <MapBlock b={b} editable={editable} fill={!!fill} />;
+    case "booking":
+      return <BookingBlock b={b} bp={bp} editable={editable} fill={!!fill} />;
     case "contactForm":
       return <ContactFormBlock b={b} editable={editable} />;
     case "contactButton":

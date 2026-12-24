@@ -4,6 +4,7 @@ import type { Project } from "./project";
 import { linkedSection, linksIn, sectionAnchors, type Anchor } from "./anchors";
 import { hiddenAt } from "./tree";
 import { BLOCKS } from "./blocks";
+import { bookingShow, bookingUrl, bookingWait } from "./booking";
 import { countdownEnd } from "./countdown";
 import { pageName } from "./pages";
 import { SEO_LIMITS, pageSeo, siteOrigin } from "./seo";
@@ -305,6 +306,10 @@ export function checkSite(pages: Page[], project: Project): Issue[] {
           if (!project.data.prod) add({ level: "fix", area: "Launch", message: `The contact form on “${name}” needs a database to save messages in${project.data.dev ? " on the live site" : ""}.`, fix: `Connect ${project.data.dev ? "Prod" : "one"} in App › Data, then set it up from the form's settings.`, ...here });
           break;
         }
+        case "booking":
+          if (!bookingUrl(b)) add({ level: "fix", area: "Links", message: str(b.props.link).trim() ? `The booking block on “${name}” has a link that isn't a booking page.` : `The booking block on “${name}” has no booking link, so visitors don't see it.`, fix: "Paste the link you would send to a client, or delete the block.", ...here });
+          else if (bookingShow(b) === "page" && bookingWait(b, project.consent.enabled) === "no") add({ level: "review", area: "Launch", message: `The booking calendar on “${name}” loads from its service before visitors agree to cookies.`, fix: "Turn on the cookie banner in Settings, or set the calendar to load after a click.", ...here });
+          break;
         case "contactButton": {
           const to = contactHref(b);
           if (!("problem" in to)) break;

@@ -292,7 +292,7 @@ function spanPlace(b: Block, bp: Breakpoint, parent: Block | null, live: number 
 }
 
 /** On a section's squares, media fills its block's area. */
-export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video" || b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "mapEmbed" || b.type === "story" || b.type === "compare";
+export const fills = (b: Block, _bp?: Breakpoint) => b.type === "image" || b.type === "video" || b.type === "carousel" || b.type === "chart" || b.type === "embed" || b.type === "mapEmbed" || b.type === "booking" || b.type === "story" || b.type === "compare";
 
 const textAlign = (b: Block) => str(b.props.align, "center") as CSSProperties["textAlign"];
 

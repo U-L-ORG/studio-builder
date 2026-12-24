@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { asksForBooking } from "@/lib/booking";
 import { asksForMaps } from "@/lib/business";
 import { CONSENT_CSS, CONSENT_EVENT, CONSENT_SETTINGS_HREF, consentWords, usedCategories, type ConsentCategory, type ConsentScript } from "@/lib/consent";
 import { newId } from "@/lib/tree";
@@ -35,6 +36,7 @@ export function ConsentPreview() {
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<Record<ConsentCategory, boolean>>({ analytics: false, marketing: false, external: false });
   const maps = useEditor((s) => asksForMaps([s.page.root], language));
+  const booking = useEditor((s) => asksForBooking([s.page.root]));
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!(e.target as Element | null)?.closest?.(`a[href="${CONSENT_SETTINGS_HREF}"]`)) return;
@@ -46,9 +48,9 @@ export function ConsentPreview() {
     return () => document.removeEventListener("click", onClick);
   }, []);
   if (!consent.enabled || !open) return null;
-  const w = consentWords(consent, language);
-  const kinds = usedCategories(consent, maps);
-  // Maps in Preview follow the choice, as on the site.
+  const w = consentWords(consent, language, { maps, booking });
+  const kinds = usedCategories(consent, maps || booking);
+  // Maps and booking calendars in Preview follow the choice, as on the site.
   const close = (choice: Record<ConsentCategory, boolean>) => {
     setPicked(choice);
     window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: choice }));

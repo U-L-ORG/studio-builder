@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { LookSwitchProps } from "@/site/LookSwitch";
 import { isContainer } from "./blocks";
+import { bookingButton } from "./booking";
 import { frameFor, isCellParent, layoutCells, migrateSection, overlaps, sectionRows, settleSection, shownCells, stackZ } from "./cells";
 import { mix, pageBg, pageTheme, pageVars } from "./page-color";
 import type { Project } from "./project";
@@ -195,7 +196,7 @@ function change(b: Block, parent: Block, g: Ground, t: Themes): Block {
     }
   }
   // Colours picked by hand, made readable on what is behind them now. No more than they were before.
-  const filled = ["button", "dropdown", "popup", "contactButton"].includes(b.type) && str(b.props.variant, "primary") === "primary";
+  const filled = (["button", "dropdown", "popup", "contactButton"].includes(b.type) || bookingButton(b)) && str(b.props.variant, "primary") === "primary";
   const behind = !s.bg && filled ? here.button : here.now;
   const color = colorValue(s.color, t.now);
   if (known(color) && behind) {

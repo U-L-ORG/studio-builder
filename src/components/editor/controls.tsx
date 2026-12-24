@@ -221,7 +221,7 @@ export function NumberField({
   );
 }
 
-export function Segmented({ label, value, options, onChange, disabled }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; disabled?: boolean }) {
+export function Segmented({ label, hint, value, options, onChange, disabled }: { label: string; hint?: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; disabled?: boolean }) {
   return (
     <div className="sb-field">
       <span>{label}</span>
@@ -232,6 +232,7 @@ export function Segmented({ label, value, options, onChange, disabled }: { label
           </button>
         ))}
       </div>
+      {hint && <small className="sb-hint">{hint}</small>}
     </div>
   );
 }
